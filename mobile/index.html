@@ -52,25 +52,13 @@
   </div>
 </section>
 
-<!-- 历史 -->
-<section class="view" id="v-history">
+<!-- 回顾（统计 + 历史合并） -->
+<section class="view" id="v-review">
   <div class="wrap">
     <div class="pagetop">
-      <h2 class="serif">历史</h2>
+      <h2 class="serif">回顾</h2>
       <div class="sub" id="histSum">—</div>
     </div>
-    <div class="search">
-      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-      <input id="q" placeholder="搜索以前记过的事" autocomplete="off">
-    </div>
-    <div id="histList"></div>
-  </div>
-</section>
-
-<!-- 统计 -->
-<section class="view" id="v-stats">
-  <div class="wrap">
-    <div class="pagetop"><h2 class="serif">统计</h2></div>
 
     <div class="shero">
       <div class="big" id="bigRate">0<span class="pct">%</span></div>
@@ -99,15 +87,12 @@
         <span class="legend">少<i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i>多</span>
       </div>
     </div>
-    <div class="opcard">
-      <button class="oprow" id="exportBtn"><span>导出备份</span><b>›</b></button>
-      <button class="oprow" id="importBtn"><span>导入备份</span><b>›</b></button>
-      <button class="oprow" id="updateBtn"><span>检查更新</span><b>›</b></button>
-      <button class="oprow" id="diagBtn"><span>诊断日志</span><b>›</b></button>
+
+    <div class="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+      <input id="q" placeholder="搜索以前记过的事" autocomplete="off">
     </div>
-    <p class="note" id="verLine">更新从 GitHub Releases 拉取</p>
-    <p class="note" id="note">数据只存在这台设备，不会上传到任何服务器。换手机或清理浏览器数据前，先导出备份。</p>
-    <input type="file" id="fileInput" accept=".json,.zip,application/json,application/zip" hidden>
+    <div id="histList"></div>
   </div>
 </section>
 
@@ -131,8 +116,10 @@
       <button class="snav" id="rngClose" aria-label="关闭">×</button>
     </div>
     <div class="rng">
-      <label>开始<input type="date" id="rngStart"></label>
-      <label>结束<input type="date" id="rngEnd"></label>
+      <div><div class="rlab">开始</div><button class="datefield" id="rngStartBtn" type="button"><span id="rngStartTxt">未设置</span><i>›</i></button></div>
+      <div><div class="rlab">结束</div><button class="datefield" id="rngEndBtn" type="button"><span id="rngEndTxt">未设置</span><i>›</i></button></div>
+      <input id="rngStart" type="hidden" value="">
+      <input id="rngEnd" type="hidden" value="">
     </div>
     <div class="sheetfoot">
       <span class="h"><i></i>最长一年</span>
@@ -149,7 +136,9 @@
     </div>
     <div class="cform">
       <label>事项<input id="dueTitle" maxlength="120" placeholder="比如 交房租、体检、上线"></label>
-      <label>截止日期<input type="date" id="dueDate"></label>
+      <div class="flab">截止日期</div>
+      <button class="datefield" id="dueDateBtn" type="button"><span id="dueDateTxt">未设置</span><i>›</i></button>
+      <input id="dueDate" type="hidden" value="">
     </div>
     <div class="crow">
       <span>到期提醒</span>
@@ -274,17 +263,19 @@
     </div>
 
     <div class="sgroup">
-      <div class="gtitle">日志</div>
+      <div class="gtitle">诊断日志</div>
       <div class="srow">
         <div class="lab"><span>记录级别</span><em id="setLogNote"></em></div>
         <div class="segs" id="setLogSegs"></div>
+        <p class="shelp">记录哪些事件写进诊断日志文件。选「仅错误」时只留失败和异常。</p>
       </div>
       <div class="srow">
-        <div class="lab"><span>面板保留条数</span><em id="setLimNote"></em></div>
+        <div class="lab"><span>面板显示条数</span><em id="setLimNote"></em></div>
         <div class="segs" id="setLimSegs"></div>
         <div class="limrow" id="limRow" hidden>
           <input id="limCustom" type="number" inputmode="numeric" min="50" max="5000" placeholder="50–5000，输完收键盘就生效" autocomplete="off" enterkeyhint="done">
         </div>
+        <p class="shelp">只决定诊断面板里列出多少条，日志文件本身不截断，导出时是全部。</p>
       </div>
       <div class="crow">
         <span>错误单独保留，不被普通日志挤掉</span>
@@ -293,11 +284,14 @@
     </div>
 
     <div class="sgroup">
-      <div class="gtitle">清单</div>
-      <div class="crow">
-        <span>按住可拖动排序</span>
-        <button class="switch" id="setReorder" role="switch" aria-checked="false" aria-label="按住可拖动排序"><i></i></button>
-      </div>
+      <div class="gtitle">数据</div>
+      <button class="oprow" id="exportBtn"><span>导出备份</span><b>›</b></button>
+      <button class="oprow" id="importBtn"><span>导入备份</span><b>›</b></button>
+      <button class="oprow" id="updateBtn"><span>检查更新</span><b>›</b></button>
+      <button class="oprow" id="diagBtn"><span>诊断日志</span><b>›</b></button>
+      <p class="shelp" id="verLine">更新从 GitHub Releases 拉取</p>
+      <p class="shelp" id="note">数据只存在这台设备，不会上传到任何服务器。换设备或清理应用数据前，先导出备份。</p>
+      <input type="file" id="fileInput" accept=".json,.zip,application/json,application/zip" hidden>
     </div>
 
     <div class="sgroup">
@@ -357,14 +351,11 @@
     <button class="tab" data-view="count" aria-label="倒计时">
       <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13.6" r="7.4"/><path d="M12 9.8v4l2.6 1.6M9.6 3.4h4.8M12 3.4v2.8"/></svg>
     </button>
-    <button class="tab" data-view="history" aria-label="历史">
-      <svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-    </button>
-    <button class="tab" data-view="stats" aria-label="统计">
-      <svg class="ic" viewBox="0 0 24 24"><path d="M5 19V11M12 19V5M19 19v-6"/></svg>
+    <button class="tab" data-view="review" aria-label="回顾">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h9"/><circle cx="18.6" cy="17.8" r="2.2"/></svg>
     </button>
     <button class="tab" data-view="settings" aria-label="设置">
-      <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 4.2v2.2M12 17.6v2.2M4.2 12h2.2M17.6 12h2.2M6.5 6.5l1.6 1.6M15.9 15.9l1.6 1.6M17.5 6.5l-1.6 1.6M8.1 15.9l-1.6 1.6"/></svg>
+      <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.8"/><path d="M12 3.6l1 2.2a6.6 6.6 0 0 1 2.1.9l2.3-.9 1.9 1.9-.9 2.3a6.6 6.6 0 0 1 .9 2.1l2.2 1v2.7l-2.2 1a6.6 6.6 0 0 1-.9 2.1l.9 2.3-1.9 1.9-2.3-.9a6.6 6.6 0 0 1-2.1.9l-1 2.2h-2.7l-1-2.2a6.6 6.6 0 0 1-2.1-.9l-2.3.9-1.9-1.9.9-2.3a6.6 6.6 0 0 1-.9-2.1l-2.2-1v-2.7l2.2-1a6.6 6.6 0 0 1 .9-2.1l-.9-2.3 1.9-1.9 2.3.9a6.6 6.6 0 0 1 2.1-.9l1-2.2z"/></svg>
     </button>
   </nav>
 </div>
@@ -372,6 +363,24 @@
 <button class="fab" id="addBtn" aria-label="添加一条计划">
   <svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg>
 </button>
+
+<div class="veil" id="pickVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <button class="snav" id="pickPrevY" aria-label="上一年">‹‹</button>
+      <button class="snav" id="pickPrev" aria-label="上个月">‹</button>
+      <div class="t serif" id="pickTitle">—</div>
+      <button class="snav" id="pickNext" aria-label="下个月">›</button>
+      <button class="snav" id="pickNextY" aria-label="下一年">››</button>
+    </div>
+    <div class="wk"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+    <div class="grid" id="pickGrid"></div>
+    <div class="sheetfoot">
+      <button id="pickClear">清除</button>
+      <button id="pickToday">今天</button>
+    </div>
+  </div>
+</div>
 
 <div class="veil" id="veil">
   <div class="sheet">

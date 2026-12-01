@@ -838,11 +838,26 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web != null && web.canGoBack()) {
-            web.goBack();
-        } else {
-            super.onBackPressed();
+        // 先让页面处理（关浮层 / 退回上一页），页面说没处理才退到系统
+        if (web == null) {
+            moveTaskToBack(true);
+            return;
         }
+        final MainActivity self = this;
+        web.evaluateJavascript("!!(window.__back && window.__back())", new ValueCallback<String>() {
+            @Override
+            public void onReceiveValue(String value) {
+                if (value == null || !value.contains("true")) {
+                    self.runOnUiThread(new Runnable() {
+                        public void run() {
+                            moveTaskToBack(true);
+                        }
+                    });
+                }
+            }
+        });
     }
 }
+
+
 

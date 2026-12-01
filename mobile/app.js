@@ -206,7 +206,7 @@
     const items = itemsOf(day);
     const list = $('list');
     list.innerHTML = '';
-    list.classList.toggle('reorder', !!set().reorder);
+    list.classList.add('reorder');
     if (!items.length) {
       list.innerHTML = '<li class="empty"><div class="bubble"><span>＋</span></div><p>这一天还没有计划</p><small>点＋就能写一条</small></li>';
       const bub = list.querySelector('.bubble');
@@ -226,7 +226,10 @@
       const txt = document.createElement('div');
       txt.className = 'txt';
       txt.textContent = it.content;
-      txt.addEventListener('click', () => editItem(it, txt));
+      txt.addEventListener('click', (e) => {
+        if (activeEdit) return;      // 正在编辑时点输入框只移动光标
+        editItem(it, txt);
+      });
 
       const del = document.createElement('button');
       del.className = 'del';
@@ -281,6 +284,8 @@
   let activeEdit = null;
 
   function editItem(it, node, isNew) {
+    // 已经在改这一条：别重建输入框，否则光标每次都被踢回末尾
+    if (activeEdit && activeEdit.input && activeEdit.input.parentNode === node) return;
     const old = it.content;
     const input = document.createElement('input');
     input.value = old;
@@ -575,11 +580,11 @@
 
   function openRangeSheet() {
     const st = $('rngStart'), en = $('rngEnd'), t = todayStr();
-    st.max = t; en.max = t;
     // 结束日期默认就是「使用者的今天」
     en.value = t;
     const keepStart = hmRange && hmRange.mode === 'custom' && hmRange.end === t && hmRange.start <= t;
     st.value = keepStart ? hmRange.start : shift(t, -29);
+    syncRngStart(); syncRngEnd();
     $('rngApply').onclick = applyRange;
     $('rngClose').onclick = () => $('rngVeil').classList.remove('show');
     $('rngVeil').classList.add('show');
@@ -714,6 +719,68 @@
   }
   function showCal() { calY = Number(day.slice(0, 4)); calM = Number(day.slice(5, 7)); renderCalendar(); $('veil').classList.add('show'); }
   function hideCal() { $('veil').classList.remove('show'); }
+
+  // ── 日期选择：WebView 里原生 input[type=date] 弹不出选择器，统一用自绘日历 ──
+  let pickY = 0, pickM = 0, pickCur = '', pickCb = null, pickAllowClear = false;
+
+  function renderPick() {
+    $('pickTitle').textContent = pickY + ' 年 ' + pickM + ' 月';
+    const grid = $('pickGrid');
+    grid.innerHTML = '';
+    const lead = new Date(pickY, pickM - 1, 1).getDay();
+    const total = new Date(pickY, pickM, 0).getDate();
+    const t = todayStr();
+    for (let i = 0; i < lead; i++) {
+      const c = document.createElement('div'); c.className = 'cell';
+      const b = document.createElement('button'); b.className = 'blank';
+      c.appendChild(b); grid.appendChild(c);
+    }
+    for (let n = 1; n <= total; n++) {
+      const ds = pickY + '-' + pad(pickM) + '-' + pad(n);
+      const c = document.createElement('div'); c.className = 'cell';
+      const b = document.createElement('button');
+      b.textContent = n;
+      if (ds === t) b.classList.add('today');
+      if (ds === pickCur) b.classList.add('sel');
+      b.addEventListener('click', () => {
+        const cb = pickCb; pickCb = null;
+        closePick();
+        if (cb) cb(ds);
+      });
+      c.appendChild(b); grid.appendChild(c);
+    }
+  }
+  function openPick(cur, opts) {
+    opts = opts || {};
+    pickCb = opts.onPick || null;
+    pickAllowClear = !!opts.allowClear;
+    pickCur = /^\d{4}-\d{2}-\d{2}$/.test(cur || '') ? cur : '';
+    const base = pickCur || todayStr();
+    pickY = Number(base.slice(0, 4));
+    pickM = Number(base.slice(5, 7));
+    $('pickClear').style.display = pickAllowClear ? 'block' : 'none';
+    renderPick();
+    $('pickVeil').classList.add('show');
+  }
+  function closePick() { $('pickVeil').classList.remove('show'); }
+
+  /** 把「按钮 + 隐藏输入」这一对绑成日期字段 */
+  function bindDate(btnId, txtId, inputId, opts) {
+    const sync = () => {
+      const v = $(inputId).value;
+      $(txtId).textContent = /^\d{4}-\d{2}-\d{2}$/.test(v)
+        ? cnDate(v) + ' · ' + WEEK[dateOf(v).getDay()]
+        : '未设置';
+    };
+    $(btnId).addEventListener('click', () => {
+      openPick($(inputId).value, {
+        allowClear: !!(opts && opts.allowClear),
+        onPick: (v) => { $(inputId).value = v; sync(); }
+      });
+    });
+    sync();
+    return sync;
+  }
 
   // ── 备份 ──
   function exportFile() {
@@ -880,7 +947,7 @@
       const tt = document.createElement('b');
       tt.className = 'ctt';
       tt.tabIndex = 0;
-      tt.addEventListener('click', (e) => { e.stopPropagation(); editCd(c, tt); });
+      tt.addEventListener('click', (e) => { e.stopPropagation(); if (activeEdit) return; editCd(c, tt); });
       tt.textContent = c.title;
       const mt = document.createElement('span');
       mt.className = 'cmeta';
@@ -924,6 +991,7 @@
 
   function editCd(c, node, isNew) {
     if (c.done) { toast('这条已完成，先取消完成再改'); return; }
+    if (activeEdit && activeEdit.input && activeEdit.input.parentNode === node) return;
     const old = c.title;
     const input = document.createElement('input');
     input.value = old;
@@ -982,6 +1050,7 @@
     cdEdit = c || null;
     $('dueTitle').value = c ? c.title : '';
     $('dueDate').value = (c && c.due) ? c.due : '';
+    syncDue();
     $('dueRemind').setAttribute('aria-checked', (!c || c.remind !== false) ? 'true' : 'false');
     $('dueDone').setAttribute('aria-checked', (c && c.done) ? 'true' : 'false');
     $('dueDel').style.display = c ? 'block' : 'none';
@@ -1065,7 +1134,6 @@
       logEvent('action', '启动慢提醒改为「' + BOOT_LABEL[v] + '」');
     });
     $('setProtect').setAttribute('aria-checked', st.protectErr ? 'true' : 'false');
-    $('setReorder').setAttribute('aria-checked', st.reorder ? 'true' : 'false');
     $('pairCodeBtn').textContent = fmtCode(ownCode());
     renderLan();
     renderPeers();
@@ -1267,7 +1335,7 @@
   function setView(v) {
     if (view !== 'settings' && v !== view) lastView = view;
     view = v;
-    ['today', 'history', 'stats', 'count', 'settings'].forEach((k) => $('v-' + k).classList.toggle('on', k === v));
+    ['today', 'review', 'count', 'settings'].forEach((k) => $('v-' + k).classList.toggle('on', k === v));
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
     $('dock').style.display = v === 'today' ? 'block' : 'none';
     document.body.classList.toggle('nodock', v !== 'today');
@@ -1280,11 +1348,28 @@
   }
   function refresh() {
     if (view === 'today') renderToday();
-    else if (view === 'history') renderHistory();
+    else if (view === 'review') { renderStats(); renderHistory(); }
     else if (view === 'count') renderCount();
-    else if (view === 'settings') renderSettings();
-    else renderStats();
+    else renderSettings();
   }
+
+  // ── 返回键：先收掉最上层的编辑/浮层，再退回上一页；都处理不了才交回系统 ──
+  function __back() {
+    if (activeEdit && activeEdit.close) { activeEdit.close(false); return true; }
+    if ($('camVeil').classList.contains('show')) { closeCam(); return true; }
+    if ($('cfmVeil').classList.contains('show')) { closeCfm(); return true; }
+    if ($('pickVeil').classList.contains('show')) { closePick(); return true; }
+    if ($('dueVeil').classList.contains('show')) { closeDue(); return true; }
+    if ($('pairVeil').classList.contains('show')) { closePair(); return true; }
+    if ($('scanVeil').classList.contains('show')) { $('scanVeil').classList.remove('show'); return true; }
+    if ($('qrVeil').classList.contains('show')) { $('qrVeil').classList.remove('show'); return true; }
+    if ($('rngVeil').classList.contains('show')) { $('rngVeil').classList.remove('show'); return true; }
+    if ($('diagVeil').classList.contains('show')) { $('diagVeil').classList.remove('show'); return true; }
+    if ($('veil').classList.contains('show')) { hideCal(); return true; }
+    if (view !== 'today') { setView(lastView || 'today'); return true; }
+    return false;
+  }
+  window.__back = __back;
 
   function toast(msg, action) {
     const el = $('toast');
@@ -1314,10 +1399,30 @@
   $('fileInput').addEventListener('change', (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ''; });
 
   // 倒计时：点＋就地新建、编辑、提醒开关
+  const syncDue = bindDate('dueDateBtn', 'dueDateTxt', 'dueDate', { allowClear: false });
+  const syncRngStart = bindDate('rngStartBtn', 'rngStartTxt', 'rngStart');
+  const syncRngEnd = bindDate('rngEndBtn', 'rngEndTxt', 'rngEnd');
+  $('pickPrev').addEventListener('click', () => { pickM--; if (pickM < 1) { pickM = 12; pickY--; } renderPick(); });
+  $('pickNext').addEventListener('click', () => { pickM++; if (pickM > 12) { pickM = 1; pickY++; } renderPick(); });
+  $('pickPrevY').addEventListener('click', () => { pickY--; renderPick(); });
+  $('pickNextY').addEventListener('click', () => { pickY++; renderPick(); });
+  $('pickToday').addEventListener('click', () => {
+    const cb = pickCb; pickCb = null;
+    const t = todayStr();
+    closePick();
+    if (cb) cb(t);
+  });
+  $('pickClear').addEventListener('click', () => {
+    const cb = pickCb; pickCb = null;
+    closePick();
+    if (cb) cb('');
+  });
+  $('pickVeil').addEventListener('click', (e) => { if (e.target === $('pickVeil')) closePick(); });
+
   $('dueClose').addEventListener('click', closeDue);
   $('dueSave').addEventListener('click', saveDue);
   $('dueDel').addEventListener('click', delDue);
-  $('dueClear').addEventListener('click', () => { $('dueDate').value = ''; });
+  $('dueClear').addEventListener('click', () => { $('dueDate').value = ''; syncDue(); });
   $('dueRemind').addEventListener('click', () => {
     const on = $('dueRemind').getAttribute('aria-checked') !== 'true';
     $('dueRemind').setAttribute('aria-checked', on ? 'true' : 'false');
@@ -1353,12 +1458,6 @@
     const st = set();
     st.protectErr = !st.protectErr;
     save(); buzz(6); trimLogs(); renderSettings();
-  });
-  $('setReorder').addEventListener('click', () => {
-    const st = set();
-    st.reorder = !st.reorder;
-    save(); buzz(6); renderSettings(); renderToday();
-    logEvent('action', '按住拖动排序：' + (st.reorder ? '开' : '关'));
   });
   $('setReset').addEventListener('click', () => {
     db.settings = normSet(null);
@@ -1982,7 +2081,6 @@
   let dg = null, suppressTill = 0;
 
   function dragBegin(li, y, x) {
-    if (!set().reorder) return;
     dg = { li, y, x, active: false, base: 0, off: 0 };
     dg.timer = setTimeout(dragStart, 300);
   }
@@ -2079,7 +2177,7 @@
   $('list').addEventListener('click', (e) => {
     if (Date.now() < suppressTill) { e.stopPropagation(); e.preventDefault(); }
   }, true);
-  $('list').addEventListener('contextmenu', (e) => { if (set().reorder) e.preventDefault(); });
+  $('list').addEventListener('contextmenu', (e) => e.preventDefault());
 
   function applyLim(silent) {
     const st = set();
@@ -2120,7 +2218,7 @@
       if (v && noteLogged !== at) { noteLogged = at; logEvent('action', '写下小结：' + at + ' · ' + v.length + ' 字'); }
     }, 600);
   });
-  $('q').addEventListener('input', () => { if (view === 'history') renderHistory(); });
+  $('q').addEventListener('input', () => { if (view === 'review') renderHistory(); });
   document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
 
   let sx = 0, sy = 0;
