@@ -178,15 +178,26 @@ public class Updater {
         return ctx.getSharedPreferences("planbook.update", Context.MODE_PRIVATE);
     }
 
-    /** 已下载但还没装成功的包：同版本才认，别的版本当过期删掉 */
+    /** 已下载但还没装成功的包：同版本才认；比当前版本还旧、或者已经装上了，就当没用了清掉 */
     private File pendingApk(String tag) {
         String path = prefs().getString("apkPath", "");
         long size = prefs().getLong("apkSize", 0);
         String savedTag = prefs().getString("apkTag", "");
+        int savedCode = prefs().getInt("apkCode", 0);
         if (path == null || path.length() == 0 || size <= 0) return null;
         File f = new File(path);
         if (!f.exists() || f.length() != size) return null;
         if (tag != null && tag.length() > 0 && !tag.equals(savedTag)) return null;
+        // 这个包已经装到机器上了（当前版本号已经不小于它），留着没意义
+        if (savedCode > 0 && savedCode <= currentCode()) {
+            try { if (f.exists()) f.delete(); } catch (Exception ignored) {
+            }
+            try {
+                prefs().edit().remove("apkPath").remove("apkTag").remove("apkSize").remove("apkCode").apply();
+            } catch (Exception ignored) {
+            }
+            return null;
+        }
         return f;
     }
 
@@ -308,6 +319,7 @@ public class Updater {
                 prefs().edit()
                         .putString("apkPath", out.getAbsolutePath())
                         .putString("apkTag", tag == null ? "" : tag)
+                        .putInt("apkCode", codeFromTag(tag))
                         .putLong("apkSize", out.length())
                         .putLong("apkAt", System.currentTimeMillis())
                         .apply();
