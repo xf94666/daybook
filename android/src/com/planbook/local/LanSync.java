@@ -363,7 +363,79 @@ public class LanSync {
         t.start();
     }
 
-    /** 主动同步：拉对方 → 页面合并 → 推回对方 */
+    private volatile String previewJson = "";
+    private volatile String previewHost = "";
+    private volatile int previewPort = 0;
+    private volatile String previewCode = "";
+
+    /** 预检：只把对方快照拉回来交给页面算「会新增多少」，不写入、不推回 */
+    public void preview(final String host, final int prt, final String code) {
+        status = "{\"state\":\"previewing\"}";
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String remote = httpGet("http://" + host + ":" + prt + "/export?code=" + code, 8000);
+                    if (remote == null || remote.length() == 0) {
+                        status = "{\"state\":\"fail\",\"err\":\"pull\"}";
+                        return;
+                    }
+                    previewJson = remote;
+                    previewHost = host;
+                    previewPort = prt;
+                    previewCode = code;
+                    status = "{\"state\":\"previewed\",\"json\":" + JSONObject.quote(remote) + "}";
+                } catch (Exception e) {
+                    status = "{\"state\":\"fail\",\"err\":" + JSONObject.quote(e.getMessage() == null ? "io" : e.getMessage()) + "}";
+                }
+            }
+        }, "lan-preview");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** 用户确认后：用刚才那份快照合并（写入本机）再推回对方 */
+    public void commit() {
+        final String remote = previewJson;
+        final String host = previewHost;
+        final int prt = previewPort;
+        final String code = previewCode;
+        if (remote == null || remote.length() == 0) {
+            status = "{\"state\":\"fail\",\"err\":\"preview\"}";
+            return;
+        }
+        status = "{\"state\":\"merging\"}";
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String merged = mergeWithPage(remote);
+                    if (merged == null) {
+                        status = "{\"state\":\"fail\",\"err\":\"merge\"}";
+                        return;
+                    }
+                    JSONObject r = new JSONObject(merged);
+                    String out = r.optString("json", "");
+                    int added = r.optInt("added", 0) + r.optInt("changed", 0);
+                    if (out.length() == 0) {
+                        status = "{\"state\":\"fail\",\"err\":\"merge\"}";
+                        return;
+                    }
+                    status = "{\"state\":\"pushing\",\"added\":" + added + "}";
+                    String res = httpPost("http://" + host + ":" + prt + "/import?code=" + code, out, 8000);
+                    if (res == null) {
+                        status = "{\"state\":\"fail\",\"err\":\"push\"}";
+                        return;
+                    }
+                    status = "{\"state\":\"done\",\"added\":" + added + "}";
+                } catch (Exception e) {
+                    status = "{\"state\":\"fail\",\"err\":" + JSONObject.quote(e.getMessage() == null ? "io" : e.getMessage()) + "}";
+                }
+            }
+        }, "lan-commit");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** 主动同步：拉对方 → 页面合并 → 推回对方（附近设备列表那条路走这个） */
     public void sync(final String host, final int prt, final String code) {
         status = "{\"state\":\"pulling\"}";
         Thread t = new Thread(new Runnable() {

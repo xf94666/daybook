@@ -192,6 +192,34 @@
   </div>
 </div>
 
+<div class="veil" id="cfmVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">确认同步</div>
+      <button class="snav" id="cfmClose" aria-label="关闭">×</button>
+    </div>
+    <div class="cfmlines">
+      <div class="cfmline"><b id="cfmPeer"></b><span id="cfmCode"></span></div>
+      <div class="cfmtip" id="cfmTip">正在读取对方的数据…</div>
+    </div>
+    <div class="sheetfoot"><button id="cfmOk" disabled>同步</button></div>
+  </div>
+</div>
+
+<div class="veil" id="camVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">扫对方的码</div>
+      <button class="snav" id="camClose" aria-label="关闭">×</button>
+    </div>
+    <div class="cambox">
+      <video id="camVideo" playsinline muted autoplay></video>
+      <canvas id="camCanvas"></canvas>
+    </div>
+    <div class="sheetfoot"><span class="h" id="camTip">对准对方的二维码</span></div>
+  </div>
+</div>
+
 <div class="veil" id="pairVeil">
   <div class="sheet">
     <div class="sheethead">
@@ -292,6 +320,10 @@
       <div class="srow">
         <div class="lab"><span>本机二维码</span><em id="qrNote"></em></div>
         <div class="segs"><button class="seg" id="qrBtn" type="button">显示</button></div>
+      </div>
+      <div class="srow">
+        <div class="lab"><span>扫码连接</span><em id="camNote"></em></div>
+        <div class="segs"><button class="seg" id="camBtn" type="button">扫一扫</button></div>
       </div>
       <div id="pairList"></div>
     </div>

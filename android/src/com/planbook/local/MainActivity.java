@@ -18,6 +18,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -56,12 +57,14 @@ public class MainActivity extends Activity {
     private static final String START = "https://" + HOST + "/index.html";
     private static final int REQ_PICK = 1001;
     private static final int REQ_NOTIFY = 1002;
+    private static final int REQ_CAM = 1003;
     private static final int READY_TIMEOUT = 9000;
     private static final String PREF_BOOT = "planbook.boot";
 
     private WebView web;
     private LanSync lan;
     private ValueCallback<Uri[]> fileCb;
+    private PermissionRequest pendingCam; // 等系统相机授权弹窗时先存着
     private FrameLayout root;
     private LinearLayout mask;
     private TextView maskTip;
@@ -206,6 +209,30 @@ public class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this, "没有可用的文件选择器", Toast.LENGTH_SHORT).show();
                     return false;
                 }
+            }
+
+            /** 页面要开相机（扫码）：有权限就直接放行，没有就先弹系统授权 */
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        boolean video = false;
+                        String[] res = request.getResources();
+                        if (res != null) {
+                            for (String r : res) {
+                                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) video = true;
+                            }
+                        }
+                        if (!video) { request.deny(); return; }
+                        if (checkSelfPermission("android.permission.CAMERA")
+                                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                            return;
+                        }
+                        pendingCam = request;
+                        requestPermissions(new String[]{"android.permission.CAMERA"}, REQ_CAM);
+                    }
+                });
             }
         });
 
@@ -647,6 +674,39 @@ public class MainActivity extends Activity {
             if (!(act instanceof MainActivity)) return "{}";
             return ((MainActivity) act).lanSelf();
         }
+
+        /** 扫码后先预检：只拉对方数据算差异 */
+        @JavascriptInterface
+        public void lanPreview(String host, int port, String code) {
+            if (act instanceof MainActivity) ((MainActivity) act).lanPreview(host, port, code);
+        }
+
+        /** 用户在确认弹层点了「同步」 */
+        @JavascriptInterface
+        public void lanCommit() {
+            if (act instanceof MainActivity) ((MainActivity) act).lanCommit();
+        }
+
+        /** 扫码用：相机权限现在有没有 */
+        @JavascriptInterface
+        public String cameraState() {
+            boolean ok = act.checkSelfPermission("android.permission.CAMERA")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            return ok ? "granted" : "ask";
+        }
+
+        /** 扫码用：去要相机权限，结果通过 window.__camPerm 回调 */
+        @JavascriptInterface
+        public void cameraAsk() {
+            if (act instanceof MainActivity) {
+                final MainActivity m = (MainActivity) act;
+                m.runOnUiThread(new Runnable() {
+                    public void run() {
+                        m.askCamera();
+                    }
+                });
+            }
+        }
     }
 
     // ── 局域网同步：页面只和这几个方法打交道，真正的 socket 在 LanSync 里 ──
@@ -665,6 +725,12 @@ public class MainActivity extends Activity {
     }
     void lanSync(String host, int port, String code) {
         if (lan != null) lan.sync(host, port, code);
+    }
+    void lanPreview(String host, int port, String code) {
+        if (lan != null) lan.preview(host, port, code);
+    }
+    void lanCommit() {
+        if (lan != null) lan.commit();
     }
     String lanStatus() {
         return lan == null ? "{\"state\":\"idle\"}" : lan.status();
@@ -696,12 +762,40 @@ public class MainActivity extends Activity {
         requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIFY);
     }
 
+    /** 扫码前先要相机权限（页面通过 PlanApp.cameraAsk() 触发） */
+    void askCamera() {
+        if (checkSelfPermission("android.permission.CAMERA")
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notifyCam(true);
+            return;
+        }
+        requestPermissions(new String[]{"android.permission.CAMERA"}, REQ_CAM);
+    }
+
+    private void notifyCam(boolean ok) {
+        if (web == null) return;
+        try {
+            web.evaluateJavascript("window.__camPerm && window.__camPerm('" + (ok ? "granted" : "denied") + "')", null);
+        } catch (Exception ignore) {}
+    }
+
     @Override
     public void onRequestPermissionsResult(int req, String[] perm, int[] res) {
         if (req == REQ_NOTIFY) {
             boolean ok = res != null && res.length > 0
                     && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
             Toast.makeText(this, ok ? "提醒已开启" : "没有通知权限，到期不会弹提醒", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (req == REQ_CAM) {
+            boolean ok = res != null && res.length > 0
+                    && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            if (pendingCam != null) {
+                if (ok) pendingCam.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                else pendingCam.deny();
+                pendingCam = null;
+            }
+            notifyCam(ok);
             return;
         }
         super.onRequestPermissionsResult(req, perm, res);
@@ -751,3 +845,4 @@ public class MainActivity extends Activity {
         }
     }
 }
+

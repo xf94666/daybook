@@ -1614,6 +1614,7 @@
     return m;
   }
   window.__qrMatrix = qrMatrix; // 调试/自测用
+  window.__camHit = camHit; // 调试/自测用：跳过相机直接走扫码结果
 
   function ownPayload() {
     const st = lanState();
@@ -1693,6 +1694,10 @@
     const peer = pendingPeer;
     pendingPeer = null;
     closePair();
+    syncWith(peer, digits);
+  }
+  /** 拿到对方的地址和码之后要做的都一样：拉、合、推，然后轮询结果 */
+  function syncWith(peer, digits) {
     toast('正在同步…');
     window.PlanApp.lanSync(peer.host, peer.port, digits);
     clearInterval(syncTimer);
@@ -1721,6 +1726,213 @@
     }, 500);
   }
 
+  // ── 扫码连接：相机 + BarcodeDetector（壳里已补了 CAMERA 权限和 onPermissionRequest）
+  let camStream = null, camTimer = 0, camAsk = null;
+  window.__camPerm = function (r) {
+    if (!camAsk) return;
+    const f = camAsk;
+    camAsk = null;
+    f(r === 'granted');
+  };
+  function stopCam() {
+    clearTimeout(camTimer);
+    camTimer = 0;
+    if (camStream) {
+      camStream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
+      camStream = null;
+    }
+    const v = $('camVideo');
+    if (v) { try { v.srcObject = null; } catch (e) {} }
+  }
+  function closeCam() {
+    stopCam();
+    $('camVeil').classList.remove('show');
+  }
+  function askCam() {
+    return new Promise((resolve) => {
+      if (!window.PlanApp.cameraState || window.PlanApp.cameraState() === 'granted') { resolve(true); return; }
+      camAsk = resolve;
+      window.PlanApp.cameraAsk();
+      setTimeout(() => { if (camAsk) { camAsk = null; resolve(false); } }, 12000);
+    });
+  }
+  function camHit(host, port, code) {
+    closeCam();
+    if (code === ownCode()) { toast('这是本机的二维码，请扫描对方设备'); return; }
+    buzz(10);
+    logEvent('action', '扫码：' + host + ':' + port);
+    openCfm({ name: '对方', host: host, port: port }, code);
+  }
+
+  // ── 扫到之后先看差异、再确认：只拉对方数据算「会新增多少」，不写入
+  let cfmPeer = null, cfmCode = '', cfmTimer = 0;
+  function diffWith(remote) {
+    let add = 0, done = 0;
+    (remote.items || []).forEach((i) => {
+      if (!i || !i.content) return;
+      const hit = (db.items || []).filter((x) => x.day === i.day && x.content === i.content)[0];
+      if (!hit) add++;
+      else if (i.done && !hit.done) done++;
+    });
+    const notes = remote.notes || {};
+    Object.keys(notes).forEach((d) => { if (!db.notes[d] && notes[d]) add++; });
+    (remote.countdowns || []).forEach((c) => {
+      if (!c || !c.title) return;
+      const due = (/^\d{4}-\d{2}-\d{2}$/.test(c.due) ? c.due : null);
+      if (!(db.countdowns || []).some((x) => x.title === c.title && x.due === due)) add++;
+    });
+    return { add: add, done: done };
+  }
+  function openCfm(peer, code) {
+    if (!window.PlanApp || !window.PlanApp.lanPreview) { toast('这个版本还不支持'); return; }
+    cfmPeer = peer;
+    cfmCode = code;
+    $('cfmPeer').textContent = peer.host + ' : ' + peer.port;
+    $('cfmCode').textContent = fmtCode(code);
+    $('cfmTip').textContent = '正在读取对方数据…';
+    $('cfmOk').disabled = true;
+    $('cfmVeil').classList.add('show');
+    clearInterval(cfmTimer);
+    window.PlanApp.lanPreview(peer.host, peer.port, code);
+    let n = 0;
+    cfmTimer = setInterval(() => {
+      n++;
+      let st = {};
+      try { st = JSON.parse(window.PlanApp.lanStatus()); } catch (e) {}
+      if (st.state === 'previewed') {
+        clearInterval(cfmTimer);
+        let remote = {};
+        try { remote = JSON.parse(st.json || '{}'); } catch (e) { remote = {}; }
+        const d = diffWith(remote);
+        let tip;
+        if (d.add === 0 && d.done === 0) tip = '没有新内容，同步时会把本机数据推送到对方';
+        else if (d.add === 0) tip = d.done + ' 条待办将标记为已完成';
+        else tip = '将新增 ' + d.add + ' 条' + (d.done ? '，另有 ' + d.done + ' 条标记为已完成' : '');
+        $('cfmTip').textContent = tip;
+        $('cfmOk').disabled = false;
+      } else if (st.state === 'fail') {
+        clearInterval(cfmTimer);
+        $('cfmTip').textContent = st.err === 'pull' ? '无法连接对方，请确认配对码是否正确' : '读取对方数据失败';
+        $('cfmOk').disabled = true;
+      } else if (n > 24) {
+        clearInterval(cfmTimer);
+        $('cfmTip').textContent = '对方无响应，请重试';
+      }
+    }, 400);
+  }
+  function closeCfm() {
+    clearInterval(cfmTimer);
+    $('cfmVeil').classList.remove('show');
+  }
+  function commitCfm() {
+    if ($('cfmOk').disabled || !cfmPeer) return;
+    const peer = cfmPeer;
+    const code = cfmCode;
+    $('cfmOk').disabled = true;
+    $('cfmTip').textContent = '正在同步…';
+    clearInterval(cfmTimer);
+    window.PlanApp.lanCommit();
+    let n = 0;
+    cfmTimer = setInterval(() => {
+      n++;
+      let st = {};
+      try { st = JSON.parse(window.PlanApp.lanStatus()); } catch (e) {}
+      if (st.state === 'done') {
+        clearInterval(cfmTimer);
+        db.peers = db.peers || [];
+        if (!db.peers.some((p) => p.code === code && p.host === peer.host)) {
+          db.peers.push({ code: code, name: peer.name, host: peer.host, at: new Date().toISOString() });
+        }
+        save(); renderSettings(); buzz(10);
+        closeCfm();
+        toast(st.added ? '同步完成，共更新 ' + st.added + ' 条' : '同步完成，没有新内容');
+        logEvent('action', '扫码同步完成：' + peer.host + ' ' + (st.added || 0) + ' 条');
+      } else if (st.state === 'fail') {
+        clearInterval(cfmTimer);
+        $('cfmOk').disabled = false;
+        $('cfmTip').textContent = '同步失败，请稍后重试';
+        logEvent('error', '扫码同步失败：' + (st.err || 'unknown'));
+      } else if (n > 24) {
+        clearInterval(cfmTimer);
+        $('cfmOk').disabled = false;
+        $('cfmTip').textContent = '同步超时，请重试';
+      }
+    }, 500);
+  }
+  /** 开相机：刚授权完那一下 WebView 偶尔会失败，重试两轮，再不行才报错 */
+  function grabCam() {
+    const tries = [
+      () => navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }),
+      () => navigator.mediaDevices.getUserMedia({ video: true, audio: false }),
+    ];
+    let i = 0;
+    const next = () => {
+      if (i >= tries.length) return Promise.resolve(null);
+      const wait = i === 0 ? 0 : 600;
+      return new Promise((r) => setTimeout(r, wait))
+        .then(() => tries[i]())
+        .catch(() => { i++; return next(); });
+    };
+    return next().then((s) => {
+      if (s) return s;
+      return new Promise((r) => setTimeout(r, 700))
+        .then(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false }))
+        .catch(() => null);
+    });
+  }
+  async function openCam() {
+    if (!window.PlanApp || !window.PlanApp.cameraAsk) { toast('这个版本还不支持'); return; }
+    if (!('BarcodeDetector' in window)) { toast('这个版本不支持扫码'); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('打不开相机'); return; }
+    const ok = await askCam();
+    if (!ok) { toast('要相机权限才能扫'); return; }
+    $('camTip').textContent = '对准对方的二维码';
+    $('camVeil').classList.add('show');
+    camStream = await grabCam();
+    if (!camStream) {
+      closeCam();
+      toast('相机没打开，检查一下权限');
+      return;
+    }
+    const v = $('camVideo');
+    v.srcObject = camStream;
+    try { await v.play(); } catch (e) {}
+    camLoop();
+  }
+  function camLoop() {
+    let det = null;
+    try { det = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { det = null; }
+    if (!det) { closeCam(); toast('这个版本不支持扫码'); return; }
+    const cv = $('camCanvas');
+    let busy = false;
+    const tick = () => {
+      if (!camStream) return;
+      camTimer = setTimeout(tick, 240);
+      if (busy) return;
+      const v = $('camVideo');
+      if (!v || !v.videoWidth) return;
+      busy = true;
+      Promise.resolve()
+        .then(() => {
+          cv.width = v.videoWidth;
+          cv.height = v.videoHeight;
+          cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+          return det.detect(cv);
+        })
+        .then((codes) => {
+          busy = false;
+          if (!codes || !codes.length) return;
+          const text = String(codes[0].rawValue || '');
+          const m = /^pb1\|([0-9A-Za-z.\-]+)\|(\d{1,5})\|(\d{6})$/.exec(text);
+          if (m) camHit(m[1], Number(m[2]), m[3]);
+          else $('camTip').textContent = '这不是每日计划的码';
+        })
+        .catch(() => { busy = false; });
+    };
+    tick();
+  }
+
+
   $('setDiscover').addEventListener('click', () => {
     if (!window.PlanApp || !window.PlanApp.lanStart) { toast('这个版本还不支持'); return; }
     if (lanState().on) {
@@ -1737,6 +1949,12 @@
     logEvent('action', '允许被发现：' + (lanState().on ? '开' : '关'));
   });
   $('qrBtn').addEventListener('click', openQr);
+  $('camBtn').addEventListener('click', openCam);
+  $('camClose').addEventListener('click', closeCam);
+  $('camVeil').addEventListener('click', (e) => { if (e.target === $('camVeil')) closeCam(); });
+  $('cfmOk').addEventListener('click', commitCfm);
+  $('cfmClose').addEventListener('click', closeCfm);
+  $('cfmVeil').addEventListener('click', (e) => { if (e.target === $('cfmVeil')) closeCfm(); });
   $('qrClose').addEventListener('click', () => $('qrVeil').classList.remove('show'));
   $('qrVeil').addEventListener('click', (e) => { if (e.target === $('qrVeil')) $('qrVeil').classList.remove('show'); });
   $('lanScanBtn').addEventListener('click', openScan);

@@ -42,6 +42,7 @@
 ## 五、还没做的（下一轮候选）
 
 - **删除同步**：现在删掉的条目可能在对面还活着、下次同步又回来。要做就得加墓碑（`deletedAt`）+ 唯一的 `uid`，这会把合并逻辑从「并集补全」升级成「带版本的三方合并」。
-- **本机二维码（已做显示，扫码还没做）**：设置页「本机二维码 → 显示」，把 `pb1|ip|port|配对码` 编成一张码。编码器是手写的（`app.js` 里的 `qrMatrix`，只做版本 4 / 纠错 L / 掩码 0，够装 40 字节左右），所以不用引第三方库。已在真机上用 `BarcodeDetector` 和独立解码器解出原字符串验证过。扫码那一半还要补 `CAMERA` 权限与 `onPermissionRequest`。
+- **本机二维码 + 扫码连接（已做）**：设置页「本机二维码 → 显示」，把 `pb1|ip|port|配对码` 编成一张码。编码器是手写的（`app.js` 里的 `qrMatrix`，只做版本 4 / 纠错 L / 掩码 0，够装 40 字节左右），所以不用引第三方库。扫码一侧用 WebView 的 `getUserMedia` + `BarcodeDetector`，清单里加了 `CAMERA` 权限，`MainActivity.onPermissionRequest` 只放行 `RESOURCE_VIDEO_CAPTURE`，首次授权后自动重试取流。
+  扫到之后不直接写入：`LanSync.preview()` 只拉 `/export` 把对方快照交给页面，页面按同一套合并规则算出「会新增几条、几条会变已完成」，弹「确认同步」让用户点；确认后 `LanSync.commit()` 用缓存的快照走合并、写本机，再推回对方。
 - **蓝牙 / Wi‑Fi Direct**：蓝牙 RFCOMM 要运行时权限且系统配对弹窗会和自建配对码重叠；Wi‑Fi Direct 会挤掉正常 Wi‑Fi。都排在扫码之后再看。
 - 多台设备串行同步（一台一台补）现在就支持，不需要额外协议。
