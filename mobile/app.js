@@ -997,12 +997,65 @@
     const done = () => { toast('已复制到剪贴板'); };
     const fail = () => { toast('复制失败，改用“导出日志”'); };
     try {
+      if (window.PlanApp && window.PlanApp.copy) { window.PlanApp.copy(txt, '已复制到剪贴板'); return; }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(txt).then(done).catch(fail);
         return;
       }
     } catch (e) {}
     fail();
+  }
+
+  // ── 一键反馈：带诊断信息跳到 GitHub 新建 issue（GitHub 本身没有免登录上报接口，这是最省的做法）──
+  function reportText(maxLogs) {
+    const st = set();
+    const L = ['[每日计划] 反馈', ''];
+    let ver = '浏览器';
+    try { if (window.PlanApp) ver = 'App ' + window.PlanApp.version(); } catch (e) {}
+    L.push('- 版本：' + ver);
+    try { if (window.PlanApp && window.PlanApp.device) L.push('- 设备：' + window.PlanApp.device()); } catch (e) {}
+    try {
+      if (window.PlanApp && window.PlanApp.bootInfo) {
+        const b = JSON.parse(window.PlanApp.bootInfo());
+        L.push('- 启动：就绪 ' + (b.readyMs || 0) + ' ms · 超时 ' + (b.timeouts || 0) + ' 次 · 重建 '
+          + (b.crashes || 0) + ' 次' + (b.lastAt ? ' · ' + b.lastAt : ''));
+        const h = String(b.history || '').split(';').filter((x) => x).map((x) => x.split('@')[0]);
+        if (h.length) L.push('- 最近启动：' + h.join(' / ') + ' ms');
+      }
+    } catch (e) {}
+    L.push('- 数据：' + db.items.length + ' 条计划 / ' + (db.countdowns || []).length
+      + ' 个倒计时 / ' + (db.trash || []).length + ' 条回收站');
+    L.push('- 日志：' + logs.length + ' 条（级别 ' + LEVEL_LABEL[st.logLevel] + '）');
+    L.push('', '**发生了什么**：', '（写一下当时的情况，比如白屏多久、之前做了什么）', '');
+    const tail = logs.slice(-maxLogs);
+    if (tail.length) {
+      L.push('最近日志：');
+      tail.forEach((l) => L.push(fmtLogTime(l.t) + ' [' + l.k + '] ' + l.m));
+    }
+    return L.join('\n');
+  }
+
+  function reportIssue() {
+    const full = reportText(30);
+    const short = reportText(6);
+    let ver = '';
+    try { ver = window.PlanApp ? 'App ' + window.PlanApp.version() : '网页版'; } catch (e) {}
+    const url = 'https://github.com/xf94666/daybook/issues/new?title='
+      + encodeURIComponent('反馈：' + ver)
+      + '&body=' + encodeURIComponent(short.slice(0, 1100));
+    try {
+      if (window.PlanApp && window.PlanApp.copy) {
+        window.PlanApp.copy(full, '完整诊断已复制；在 GitHub 页面里直接粘贴即可');
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(full).catch(() => {});
+        toast('完整诊断已复制');
+      }
+    } catch (e) {}
+    try {
+      if (window.PlanApp && window.PlanApp.openExternal) window.PlanApp.openExternal(url);
+      else window.open(url, '_blank');
+    } catch (e) {}
+    logEvent('action', '打开 GitHub 反馈页');
   }
 
   // ── 视图 ──
@@ -1079,6 +1132,7 @@
   });
   $('diagExport').addEventListener('click', exportLogs);
   $('diagCopy').addEventListener('click', copyLogs);
+  $('diagReport').addEventListener('click', reportIssue);
   $('diagVeil').addEventListener('click', (e) => { if (e.target === $('diagVeil')) $('diagVeil').classList.remove('show'); });
 
   // 设置

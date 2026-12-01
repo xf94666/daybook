@@ -200,6 +200,7 @@
   .dinfo b{color:#93a2b8;font-weight:400}
   .dinfo span{color:#33455f;word-break:break-all}
   .dlogbox{max-height:44vh;overflow-y:auto;border-top:1px solid var(--line2);padding:8px 4px 2px}
+  .dreport{margin:8px 0 2px;width:100%;padding:11px 0;border:1px solid var(--line2);border-radius:12px;background:#fff;color:#3d6fb4;font-size:13px;font-family:inherit}
   .dlog{display:flex;gap:9px;padding:6px 6px;border-radius:10px;font-size:12px;line-height:1.5}
   .dlog+.dlog{border-top:1px solid rgba(70,95,135,.06)}
   .dlog time{flex:none;color:#a3b1c6;font-variant-numeric:tabular-nums}

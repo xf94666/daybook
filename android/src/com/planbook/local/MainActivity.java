@@ -358,6 +358,43 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** 反馈用：机型 + 系统版本，一行字符串 */
+        @JavascriptInterface
+        public String device() {
+            try {
+                return (Build.MANUFACTURER + " " + Build.MODEL + " · Android " + Build.VERSION.RELEASE
+                        + " · SDK " + Build.VERSION.SDK_INT).replace("  ", " ");
+            } catch (Exception e) {
+                return "未知设备";
+            }
+        }
+
+        @JavascriptInterface
+        public void copy(String text, String tip) {
+            if (text == null) return;
+            try {
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager) act.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("反馈内容", text));
+                if (tip != null && tip.length() > 0) {
+                    Toast.makeText(act, tip, Toast.LENGTH_LONG).show();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        /** 外部链接交给系统浏览器（GitHub 提交页需要登录，自己的 Cookie 才有用） */
+        @JavascriptInterface
+        public void openExternal(String url) {
+            if (url == null || url.length() == 0) return;
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                act.startActivity(i);
+            } catch (Exception ignored) {
+            }
+        }
+
         private void copyLink(String url) {
             try {
                 android.content.ClipboardManager cm =
