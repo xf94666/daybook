@@ -188,9 +188,18 @@
     background:#fff;border:1px solid var(--line2);border-radius:20px;
     padding:15px 16px 13px;margin-bottom:12px;box-shadow:0 10px 28px -26px rgba(20,50,110,.95);
   }
-  .hmhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:13px}
+  .hmhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:13px}
   .hmhead h3{margin:0;font-size:14.5px;font-weight:600;color:#22304a;letter-spacing:.4px}
   .hmhead span{font-size:11px;color:#93a2b8}
+  .hm-range{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+  .hm-seg{border:1px solid rgba(37,99,235,.16);background:#fff;color:#8296b3;font-family:inherit;font-size:10.5px;line-height:1;padding:5px 8px;border-radius:999px;transition:background .16s,color .16s,border-color .16s}
+  .hm-seg.on{background:#e8f0ff;border-color:#cfe0ff;color:#1c56cf;font-weight:600}
+  .hm-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .hm-scroll::-webkit-scrollbar{display:none}
+  .rng{display:flex;gap:10px;padding:8px 4px 4px}
+  .rng label{flex:1;font-size:11.5px;color:var(--muted)}
+  .rng input{display:block;width:100%;margin-top:6px;box-sizing:border-box;border:1px solid var(--line2);
+    border-radius:12px;padding:10px;font-size:13.5px;font-family:inherit;color:#22304a;background:#fafcff}
   .hm-inner{width:max-content;margin:0 auto}
   .hm-months{display:grid;grid-template-columns:repeat(16,14px);gap:5px;margin:0 0 6px 14px;height:13px}
   .hm-months span{font-size:9.5px;color:#a3b1c6;white-space:nowrap;line-height:13px;overflow:visible}
@@ -373,12 +382,14 @@
     </div>
 
     <div class="hmcard">
-      <div class="hmhead"><h3>活跃记录</h3><span>最近 16 周</span></div>
-      <div class="hm-inner">
-        <div class="hm-months" id="hmMonths"></div>
-        <div class="hm-body">
-          <div class="hm-days"><span>日</span><span></span><span>二</span><span></span><span>四</span><span></span><span>六</span></div>
-          <div class="hm-grid" id="hmGrid"></div>
+      <div class="hmhead"><h3>活跃记录</h3><div class="hm-range" id="hmRange"></div></div>
+      <div class="hm-scroll">
+        <div class="hm-inner">
+          <div class="hm-months" id="hmMonths"></div>
+          <div class="hm-body">
+            <div class="hm-days"><span>日</span><span></span><span>二</span><span></span><span>四</span><span></span><span>六</span></div>
+            <div class="hm-grid" id="hmGrid"></div>
+          </div>
         </div>
       </div>
       <div class="hm-foot">
@@ -390,10 +401,32 @@
       <button class="tool" id="exportBtn">导出备份</button>
       <button class="tool" id="importBtn">导入</button>
     </div>
+    <div class="tools2">
+      <button class="tool" id="updateBtn">检查更新</button>
+    </div>
+    <p class="note" id="verLine">更新从 GitHub Releases 拉取</p>
     <p class="note" id="note">数据只存在这台设备，不会上传到任何服务器。换手机或清理浏览器数据前，先导出备份。</p>
     <input type="file" id="fileInput" accept=".json,application/json" hidden>
   </div>
 </section>
+
+<!-- 自定义范围 -->
+<div class="veil" id="rngVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">自定义范围</div>
+      <button class="snav" id="rngClose" aria-label="关闭">×</button>
+    </div>
+    <div class="rng">
+      <label>开始<input type="date" id="rngStart"></label>
+      <label>结束<input type="date" id="rngEnd"></label>
+    </div>
+    <div class="sheetfoot">
+      <span class="h"><i></i>最长一年</span>
+      <button id="rngApply">应用</button>
+    </div>
+  </div>
+</div>
 
 <div class="pad"></div>
 
@@ -705,7 +738,87 @@
   }
 
   // ── 统计 ──
-  const WEEKS = 16;
+  const HM_KEY = 'planbook.hmRange';
+  const HM_MAX_DAYS = 366;
+  const HM_PRESETS = [
+    { k: 'week', label: '一周', days: 7 },
+    { k: 'month', label: '一月', days: 30 },
+    { k: 'year', label: '一年', days: 365 }
+  ];
+
+  const dateOf = (s) => new Date(s + 'T00:00:00');
+  const diffDays = (a, b) => Math.round((dateOf(b) - dateOf(a)) / 86400000);
+  const cnDate = (s) => Number(s.slice(5, 7)) + '月' + Number(s.slice(8, 10)) + '日';
+
+  function presetRange(k) {
+    const p = HM_PRESETS.filter((x) => x.k === k)[0] || HM_PRESETS[1];
+    const en = todayStr();
+    return { mode: p.k, start: shift(en, -(p.days - 1)), end: en };
+  }
+
+  function loadRange() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(HM_KEY) || 'null');
+      if (raw && typeof raw.start === 'string' && typeof raw.end === 'string'
+        && /^\d{4}-\d{2}-\d{2}$/.test(raw.start) && /^\d{4}-\d{2}-\d{2}$/.test(raw.end)
+        && raw.start <= raw.end && diffDays(raw.start, raw.end) < HM_MAX_DAYS) {
+        const mode = HM_PRESETS.some((p) => p.k === raw.mode) ? raw.mode : 'custom';
+        return { mode, start: raw.start, end: raw.end };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  let hmRange = loadRange() || presetRange('month');
+
+  function saveRange() {
+    try { localStorage.setItem(HM_KEY, JSON.stringify(hmRange)); } catch (e) {}
+  }
+
+  function renderHmRange() {
+    const box = $('hmRange');
+    box.innerHTML = '';
+    HM_PRESETS.forEach((p) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hm-seg' + (hmRange.mode === p.k ? ' on' : '');
+      b.textContent = p.label;
+      b.setAttribute('aria-pressed', hmRange.mode === p.k ? 'true' : 'false');
+      b.addEventListener('click', () => {
+        hmRange = presetRange(p.k);
+        saveRange(); buzz(6); renderStats();
+      });
+      box.appendChild(b);
+    });
+    const c = document.createElement('button');
+    c.type = 'button';
+    c.className = 'hm-seg' + (hmRange.mode === 'custom' ? ' on' : '');
+    c.textContent = '自定义';
+    c.setAttribute('aria-pressed', hmRange.mode === 'custom' ? 'true' : 'false');
+    c.addEventListener('click', openRangeSheet);
+    box.appendChild(c);
+  }
+
+  function openRangeSheet() {
+    const st = $('rngStart'), en = $('rngEnd'), t = todayStr();
+    st.max = t; en.max = t;
+    st.value = hmRange.start; en.value = hmRange.end;
+    $('rngApply').onclick = applyRange;
+    $('rngClose').onclick = () => $('rngVeil').classList.remove('show');
+    $('rngVeil').classList.add('show');
+  }
+
+  function applyRange() {
+    const st = $('rngStart').value, en = $('rngEnd').value;
+    if (!st || !en) { toast('两个日期都要选'); return; }
+    if (st > en) { toast('开始不能晚于结束'); return; }
+    if (diffDays(st, en) >= HM_MAX_DAYS) { toast('范围最长一年'); return; }
+    hmRange = { mode: 'custom', start: st, end: en };
+    saveRange();
+    $('rngVeil').classList.remove('show');
+    buzz(6);
+    renderStats();
+  }
 
   function streaks(daySet, today) {
     let cur = 0, s = today;
@@ -736,19 +849,24 @@
     $('mStreak').textContent = streaks(new Set(days.map((d) => d.day)), todayStr()).cur;
     $('mBest').textContent = streaks(new Set(days.map((d) => d.day)), todayStr()).best;
 
-    // 热力图：以周日为一列，最近 16 周
+    // 热力图：以周日为一列，范围由顶部按钮（一周／一月／一年／自定义）决定
     const grid = $('hmGrid'), months = $('hmMonths');
     grid.innerHTML = ''; months.innerHTML = '';
+    renderHmRange();
+
     const t = todayStr();
-    const now = new Date(t + 'T00:00:00');
-    const colStart = new Date(now); colStart.setDate(now.getDate() - now.getDay());
-    const start = new Date(colStart); start.setDate(colStart.getDate() - (WEEKS - 1) * 7);
+    const st = hmRange.start, en = hmRange.end;
+    const colStart = dateOf(st); colStart.setDate(colStart.getDate() - colStart.getDay());
+    const colEnd = dateOf(en); colEnd.setDate(colEnd.getDate() - colEnd.getDay());
+    const cols = Math.floor(diffDays(ymd(colStart), ymd(colEnd)) / 7) + 1;
+    months.style.gridTemplateColumns = 'repeat(' + cols + ',14px)';
 
     let lastMonth = -1;
-    for (let c = 0; c < WEEKS; c++) {
-      const cs = new Date(start); cs.setDate(start.getDate() + c * 7);
+    for (let c = 0; c < cols; c++) {
+      const cs = new Date(colStart); cs.setDate(colStart.getDate() + c * 7);
       const mid = new Date(cs); mid.setDate(cs.getDate() + 3);
-      const mi = mid.getMonth() + 1;
+      const ref = (ymd(mid) > en || ymd(mid) < st) ? cs : mid;
+      const mi = ref.getMonth() + 1;
       const lab = document.createElement('span');
       if (mi !== lastMonth) { lab.textContent = mi + '月'; lastMonth = mi; }
       months.appendChild(lab);
@@ -759,7 +877,7 @@
         const b = document.createElement('button');
         b.className = 'hm-cell';
         b.style.animationDelay = (c * 13) + 'ms';
-        if (ds > t) {
+        if (ds < st || ds > en || ds > t) {
           b.style.visibility = 'hidden';
         } else {
           const rec = map.get(ds);
@@ -774,9 +892,10 @@
         grid.appendChild(b);
       }
     }
-    $('hmTip').textContent = days.length
+    const spanTxt = st === en ? cnDate(st) : cnDate(st) + ' – ' + cnDate(en);
+    $('hmTip').textContent = spanTxt + ' · ' + (days.length
       ? '点有颜色的格子可跳回那天'
-      : '还没有记录，连着记几天格子就会亮起来';
+      : '还没有记录，连着记几天格子就会亮起来');
   }
 
   // ── 日历 ──
@@ -898,6 +1017,42 @@
       day = shift(day, dx < 0 ? 1 : -1); renderToday();
     }
   }, { passive: true });
+
+  // ── 更新 ──
+  let updateSilent = false;
+  const UP_KEY = 'planbook.updateCheckedAt';
+
+  window.__updateResult = function (r) {
+    const silent = updateSilent;
+    updateSilent = false;
+    if (!r || !r.ok) {
+      if (!silent) toast('检查更新失败：' + ((r && r.error) || '网络错误'));
+      return;
+    }
+    if (!r.hasUpdate) {
+      if (!silent) toast('已是最新版本 ' + (r.current || ''));
+      return;
+    }
+    toast('发现新版本 ' + r.tag + ' · 点此下载', () => {
+      if (window.PlanApp) { toast('开始下载…'); window.PlanApp.update(r.url); }
+    });
+  };
+  window.__updateFailed = function () { toast('下载或安装失败，请稍后再试'); };
+
+  if (window.PlanApp) {
+    try { $('verLine').textContent = '当前版本 ' + window.PlanApp.version() + ' · 更新来自 GitHub Releases'; } catch (e) {}
+    const last = Number(localStorage.getItem(UP_KEY) || 0);
+    if (Date.now() - last > 6 * 3600 * 1000) {
+      localStorage.setItem(UP_KEY, String(Date.now()));
+      setTimeout(() => { updateSilent = true; try { window.PlanApp.check(); } catch (e) {} }, 1500);
+    }
+  }
+
+  $('updateBtn').addEventListener('click', () => {
+    if (!window.PlanApp) { toast('更新只在 App 内可用'); return; }
+    toast('正在检查更新…');
+    window.PlanApp.check();
+  });
 
   setView('today');
 

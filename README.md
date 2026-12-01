@@ -74,6 +74,16 @@ plan/
 └── data/                # 运行时生成：plans.json + password.txt
 ```
 
+## 开发环境
+
+本机开发工具统一在 `D:\Code\Develop`（Android SDK、JDK 17、Gradle、Maven、Node、MySQL…）。装任何工具前先跑：
+
+```powershell
+pwsh -File D:\Code\Develop\check-tools.ps1
+```
+
+已经有了就别再下一份——之前就是重复下了 120 MB 的 build-tools，白费。平板打包见 `android/README.md`。
+
 ## 配置
 
 | 变量 | 默认 | 说明 |

@@ -11,6 +11,7 @@ _shot*.png
 dev/deploy.local.json
 dev/deploy_key
 dev/deploy_key.pub
+dev/github.token
 dev/*.pem
 dev/*.key
 *.local.json
@@ -20,3 +21,10 @@ dev/*.key
 build/
 *.zip
 *.exe
+
+# Android 壳：签名密钥和中间产物一律不入库
+android/.build/
+android/dist/
+*.keystore
+*.jks
+mobile/_*.png
