@@ -436,6 +436,65 @@ public class MainActivity extends Activity {
             if (act instanceof MainActivity) ((MainActivity) act).askNotify();
         }
 
+        /** 日志文件：直接 append 到私有目录，不走 localStorage 的整块重写；满 1 MB 滚动成 .1 */
+        private java.io.File logFile() { return new java.io.File(act.getFilesDir(), "planbook.log"); }
+
+        private java.io.File logBak() { return new java.io.File(act.getFilesDir(), "planbook.log.1"); }
+
+        @JavascriptInterface
+        public void logAppend(String line) {
+            if (line == null || line.length() == 0) return;
+            try {
+                java.io.File f = logFile();
+                if (f.length() > 1024 * 1024) {
+                    java.io.File bak = logBak();
+                    if (bak.exists()) bak.delete();
+                    f.renameTo(bak);
+                }
+                java.io.OutputStream os = new java.io.FileOutputStream(f, true);
+                try {
+                    os.write((line + "\n").getBytes("UTF-8"));
+                } finally {
+                    os.close();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public String logFileInfo() {
+            try {
+                long total = logFile().length() + logBak().length();
+                String s = total >= 1048576 ? String.format("%.1f MB", total / 1048576.0)
+                        : total >= 1024 ? (total / 1024) + " KB" : total + " B";
+                return s + " · 满 1 MB 自动留一份旧的";
+            } catch (Throwable t) {
+                return "";
+            }
+        }
+
+        /** 读回两份文件按时间顺序拼起来，用于「导出日志」（能拿到远超面板上限的条数） */
+        @JavascriptInterface
+        public String logReadAll() {
+            try {
+                StringBuilder sb = new StringBuilder();
+                for (java.io.File f : new java.io.File[]{logBak(), logFile()}) {
+                    if (!f.exists()) continue;
+                    java.io.BufferedReader r = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(new java.io.FileInputStream(f), "UTF-8"));
+                    try {
+                        String s;
+                        while ((s = r.readLine()) != null) sb.append(s).append('\n');
+                    } finally {
+                        r.close();
+                    }
+                }
+                return sb.toString();
+            } catch (Throwable t) {
+                return "";
+            }
+        }
+
         /** 导出备份：写进系统「下载」目录，返回给页面显示的路径；失败返回空串 */
         @JavascriptInterface
         public String saveBackup(String name, String content) {

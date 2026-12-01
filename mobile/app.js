@@ -121,7 +121,7 @@
   }
 
   function trimLogs() {
-    const lim = set().logLimit || 100;
+    const lim = set().logLimit || 1000;
     if (!set().protectErr) {
       if (logs.length > lim) logs.splice(0, logs.length - lim);
       return;
@@ -138,9 +138,14 @@
   function logEvent(kind, msg) {
     try {
       if (!logVisible(kind)) return;
-      logs.push({ t: new Date().toISOString(), k: String(kind || 'info').slice(0, 8), m: String(msg || '').slice(0, 300) });
+      const l = { t: new Date().toISOString(), k: String(kind || 'info').slice(0, 8), m: String(msg || '').slice(0, 300) };
+      logs.push(l);
       trimLogs();
       localStorage.setItem(LOG_KEY, JSON.stringify(logs));
+      // 壳子存在时同时追加进文件：文件是真正的 append，不吃 localStorage 的整块重写代价
+      if (window.PlanApp && window.PlanApp.logAppend) {
+        window.PlanApp.logAppend(l.t + ' [' + l.k + '] ' + l.m);
+      }
     } catch (e) {}
   }
   window.addEventListener('error', (e) => {
@@ -248,6 +253,7 @@
     it.done = !it.done;
     it.doneAt = it.done ? new Date().toISOString() : null;
     save(); hideCal(); refresh(); buzz(12);
+    logEvent('action', (it.done ? '完成：' : '取消完成：') + String(it.content).slice(0, 40));
   }
 
   function editItem(it, node, isNew) {
@@ -268,6 +274,7 @@
         save();
         draftDrop();
         node.textContent = it.content;
+        if (v !== old) logEvent('action', (isNew ? '新增计划：' : '修改计划：') + v.slice(0, 40));
       } else if (isNew) {
         // 新建的空条目：没写字就直接撤掉，不留在列表里
         const i = db.items.findIndex((x) => x.id === it.id);
@@ -931,7 +938,7 @@
     $('setProtect').setAttribute('aria-checked', st.protectErr ? 'true' : 'false');
     $('setStatNote').textContent = STAT_LABEL[st.statsWin];
     $('setLogNote').textContent = LEVEL_LABEL[st.logLevel] === '常规' ? '动作 / 更新 / 错误' : LEVEL_LABEL[st.logLevel];
-    $('setLimNote').textContent = '当前 ' + logs.length + ' 条';
+    $('setLimNote').textContent = '面板 ' + logs.length + ' 条 · 文件不设限';
     $('setBootNote').textContent = st.bootLimit ? '超过 ' + BOOT_LABEL[st.bootLimit] + ' 记一条' : '不记录';
     $('setTrashBtn').textContent = trashOpen ? '收起' : '查看';
     renderTrash();
@@ -975,9 +982,15 @@
       ['版本', ver],
       ['数据', db.items.length + ' 条计划 / ' + (db.countdowns || []).length + ' 个倒计时 / ' + (db.trash || []).length + ' 条回收站'],
       ['本机存储', size ? (Math.round(size / 1024 * 10) / 10) + ' KB' : '—'],
-      ['日志', logs.length + ' 条（上限 ' + set().logLimit + ' · ' + LEVEL_LABEL[set().logLevel]
+      ['日志', logs.length + ' 条（面板保留 ' + set().logLimit + ' · ' + LEVEL_LABEL[set().logLevel]
         + (set().protectErr ? ' · 错误单独保留' : '') + '）']
     ];
+    if (window.PlanApp && window.PlanApp.logFileInfo) {
+      try {
+        const fi = window.PlanApp.logFileInfo();
+        if (fi) rows.push(['日志文件', fi]);
+      } catch (e) {}
+    }
     if (window.PlanApp && window.PlanApp.bootInfo) {
       try {
         const b = JSON.parse(window.PlanApp.bootInfo());
@@ -1026,7 +1039,13 @@
   }
 
   function exportLogs() {
-    const txt = diagText();
+    let txt = diagText();
+    if (window.PlanApp && window.PlanApp.logReadAll) {
+      try {
+        const all = window.PlanApp.logReadAll();
+        if (all && all.trim()) txt = '# 每日计划 完整日志（文件，条数不受面板上限限制）\n' + all;
+      } catch (e) {}
+    }
     const name = 'planbook-logs-' + todayStr() + '.txt';
     if (window.PlanApp && window.PlanApp.saveBackup) {
       let path = '';
@@ -1209,6 +1228,7 @@
 
   // 小结自动保存（停手 600ms 落盘）
   let noteTimer = null;
+  let noteLogged = '';
   $('noteBox').addEventListener('input', () => {
     const box = $('noteBox'), at = day;
     draftSet({ kind: 'note', day: at, text: box.value });
@@ -1220,6 +1240,8 @@
       save();
       draftDrop();
       if (at === day) $('noteCount').textContent = v ? v.length + ' 字' : '自动保存';
+      // 同一天只记一条，免得边打边存把日志刷满
+      if (v && noteLogged !== at) { noteLogged = at; logEvent('action', '写下小结：' + at + ' · ' + v.length + ' 字'); }
     }, 600);
   });
   $('q').addEventListener('input', () => { if (view === 'history') renderHistory(); });
