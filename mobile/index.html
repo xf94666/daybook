@@ -221,6 +221,16 @@
   .dlog .mm{flex:1;min-width:0;color:#3d4f69;word-break:break-word}
   .dempty{padding:22px 8px;text-align:center;color:#a3b1c6;font-size:12.5px}
 
+  /* ═══ 设置 ═══ */
+  .srow{padding:10px 2px 4px}
+  .srow+.srow{border-top:1px solid var(--line2);margin-top:8px}
+  .srow .lab{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px;color:#40506b;margin-bottom:9px}
+  .srow .lab em{font-style:normal;font-size:11px;color:var(--muted)}
+  .segs{display:flex;gap:6px;flex-wrap:wrap}
+  .seg{border:1px solid rgba(37,99,235,.16);background:#fff;color:#8296b3;font-family:inherit;
+    font-size:11.5px;line-height:1;padding:8px 11px;border-radius:10px;transition:background .16s,color .16s,border-color .16s}
+  .seg.on{background:#e8f0ff;border-color:#cfe0ff;color:#1c56cf;font-weight:600}
+
   .trashbox{margin-bottom:10px}
   .trow{display:flex;align-items:center;gap:8px;padding:9px 12px}
   .trow .tt{flex:1;min-width:0;font-size:14px;color:#2c3a52;line-height:1.5;word-break:break-word}
@@ -513,6 +523,9 @@
       <button class="tool" id="updateBtn">检查更新</button>
       <button class="tool" id="diagBtn">诊断日志</button>
     </div>
+    <div class="tools2">
+      <button class="tool" id="setBtn">设置</button>
+    </div>
     <p class="note" id="verLine">更新从 GitHub Releases 拉取</p>
     <p class="note" id="note">数据只存在这台设备，不会上传到任何服务器。换手机或清理浏览器数据前，先导出备份。</p>
     <input type="file" id="fileInput" accept=".json,application/json" hidden>
@@ -599,6 +612,35 @@
   </div>
 </div>
 
+<div class="veil" id="setVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">设置</div>
+      <button class="snav" id="setClose" aria-label="关闭">×</button>
+    </div>
+    <div class="srow">
+      <div class="lab"><span>统计范围</span><em id="setStatNote"></em></div>
+      <div class="segs" id="setStatSegs"></div>
+    </div>
+    <div class="srow">
+      <div class="lab"><span>日志级别</span><em id="setLogNote"></em></div>
+      <div class="segs" id="setLogSegs"></div>
+    </div>
+    <div class="srow">
+      <div class="lab"><span>日志条数上限</span><em id="setLimNote"></em></div>
+      <div class="segs" id="setLimSegs"></div>
+    </div>
+    <div class="crow">
+      <span>错误记录单独保留，不被普通日志挤掉</span>
+      <button class="switch" id="setProtect" role="switch" aria-checked="true" aria-label="错误单独保留"><i></i></button>
+    </div>
+    <div class="sheetfoot">
+      <button id="setReset">恢复默认</button>
+      <button id="setDone">完成</button>
+    </div>
+  </div>
+</div>
+
 <div class="pad"></div>
 
 <div class="bottom" id="bottom">
@@ -656,6 +698,12 @@
   const shift = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
   const todayStr = () => ymd(new Date());
 
+  // ── 设置项（要在 db 初始化之前定义好）──
+  const STAT_WINS = ['all', '365', '90', '30'];
+  const LOG_LEVELS = ['debug', 'info', 'error', 'off'];
+  const LOG_LIMITS = [50, 100, 200, 500];
+  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 100, protectErr: true };
+
   let db = load();
   let day = todayStr();
   let view = 'today';
@@ -665,6 +713,22 @@
   let toastTimer = 0;
 
   // ── 存储 ──
+  /** 把任意来源的 settings 收敛成合法值，缺项补默认 */
+  function normSet(raw) {
+    const s = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    const out = {};
+    out.statsWin = STAT_WINS.indexOf(String(s.statsWin)) >= 0 ? String(s.statsWin) : SET_DEF.statsWin;
+    out.logLevel = LOG_LEVELS.indexOf(String(s.logLevel)) >= 0 ? String(s.logLevel) : SET_DEF.logLevel;
+    const lim = Number(s.logLimit);
+    out.logLimit = LOG_LIMITS.indexOf(lim) >= 0 ? lim : SET_DEF.logLimit;
+    out.protectErr = s.protectErr === false ? false : SET_DEF.protectErr;
+    return out;
+  }
+  function set() {
+    if (!db.settings) db.settings = normSet(null);
+    return db.settings;
+  }
+
   function load() {
     try {
       const raw = localStorage.getItem(KEY);
@@ -676,11 +740,12 @@
           if (!Array.isArray(d.countdowns)) d.countdowns = [];
           if (!Array.isArray(d.trash)) d.trash = [];
           if (!d.cdNextId || typeof d.cdNextId !== 'number') d.cdNextId = d.countdowns.reduce((m, i) => Math.max(m, i.id || 0), 0) + 1;
+          d.settings = normSet(d.settings);
           return d;
         }
       }
     } catch (e) {}
-    return { v: 1, nextId: 1, items: [], notes: {}, countdowns: [], cdNextId: 1, trash: [] };
+    return { v: 1, nextId: 1, items: [], notes: {}, countdowns: [], cdNextId: 1, trash: [], settings: normSet(null) };
   }
   function save() {
     const prev = localStorage.getItem(KEY);
@@ -689,17 +754,42 @@
   }
   const itemsOf = (d) => db.items.filter((i) => i.day === d).sort((a, b) => a.id - b.id);
 
-  // ── 日志（只存本机，环形最多 100 条）──
+  // ── 日志（只存本机，条数与级别在「设置」里可调；错误可单独保留）──
   const LOG_KEY = 'planbook.logs';
   let logs = [];
   try {
     const r = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
-    if (Array.isArray(r)) logs = r.filter((x) => x && x.t && x.m).slice(-100);
+    if (Array.isArray(r)) logs = r.filter((x) => x && x.t && x.m);
   } catch (e) { logs = []; }
+
+  function logVisible(kind) {
+    const lv = set().logLevel;
+    if (lv === 'off') return false;
+    if (lv === 'error') return kind === 'error';
+    if (lv === 'info') return kind !== 'io';
+    return true;                       // debug：四类全记
+  }
+
+  function trimLogs() {
+    const lim = set().logLimit || 100;
+    if (!set().protectErr) {
+      if (logs.length > lim) logs.splice(0, logs.length - lim);
+      return;
+    }
+    // 普通日志按上限裁，错误单独留最多 30 条，谁都挤不掉谁
+    const others = logs.filter((l) => l.k !== 'error');
+    const errs = logs.filter((l) => l.k === 'error');
+    const keepO = others.slice(Math.max(0, others.length - lim));
+    const keepE = errs.slice(Math.max(0, errs.length - 30));
+    logs = keepO.concat(keepE).sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
+  }
+  trimLogs();
+
   function logEvent(kind, msg) {
     try {
+      if (!logVisible(kind)) return;
       logs.push({ t: new Date().toISOString(), k: String(kind || 'info').slice(0, 8), m: String(msg || '').slice(0, 300) });
-      if (logs.length > 100) logs.splice(0, logs.length - 100);
+      trimLogs();
       localStorage.setItem(LOG_KEY, JSON.stringify(logs));
     } catch (e) {}
   }
@@ -1124,21 +1214,27 @@
   }
 
   function renderStats() {
-    const days = dayList();
+    let days = dayList();
+    let its = db.items;
+    const win = set().statsWin;
+    if (win !== 'all') {
+      const cut = shift(todayStr(), -(Number(win) - 1));
+      days = days.filter((d) => d.day >= cut);
+      its = its.filter((i) => i.day >= cut);
+    }
     const map = new Map(days.map((d) => [d.day, d]));
-    const total = db.items.length;
-    const done = db.items.filter((i) => i.done).length;
+    const total = its.length;
+    const done = its.filter((i) => i.done).length;
     const rate = total ? Math.round(done / total * 100) : 0;
 
     $('bigRate').innerHTML = rate + '<span class="pct">%</span>';
     $('bigSub').textContent = total
-      ? '完成率 · ' + total + ' 条计划里完成 ' + done + ' 条'
+      ? '完成率 · ' + total + ' 条计划里完成 ' + done + ' 条' + (win === 'all' ? '' : ' · 最近 ' + win + ' 天')
       : '完成率 · 还没有记录';
     $('mDays').textContent = days.length;
     $('mItems').textContent = total;
     $('mStreak').textContent = streaks(new Set(days.map((d) => d.day)), todayStr()).cur;
     $('mBest').textContent = streaks(new Set(days.map((d) => d.day)), todayStr()).best;
-
     // 热力图：以周日为一列，范围由顶部按钮（一周／一月／一年／自定义）决定
     const grid = $('hmGrid'), months = $('hmMonths');
     grid.innerHTML = ''; months.innerHTML = '';
@@ -1438,6 +1534,42 @@
     toast('已删除');
   }
 
+  // ── 设置 ──
+  const LEVEL_LABEL = { debug: '详细', info: '常规', error: '仅错误', off: '关闭' };
+  const STAT_LABEL = { all: '全部记录', 365: '最近一年', 90: '最近 90 天', 30: '最近 30 天' };
+
+  function segs(boxId, list, cur, onPick) {
+    const box = $(boxId);
+    box.innerHTML = '';
+    list.forEach((it) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'seg' + (String(cur) === String(it.v) ? ' on' : '');
+      b.textContent = it.t;
+      b.setAttribute('aria-pressed', String(cur) === String(it.v) ? 'true' : 'false');
+      b.addEventListener('click', () => onPick(it.v));
+      box.appendChild(b);
+    });
+  }
+
+  function renderSettings() {
+    const st = set();
+    segs('setStatSegs', STAT_WINS.map((v) => ({ v: v, t: STAT_LABEL[v] })), st.statsWin, (v) => {
+      st.statsWin = v; save(); buzz(6); renderSettings(); renderStats();
+    });
+    segs('setLogSegs', LOG_LEVELS.map((v) => ({ v: v, t: LEVEL_LABEL[v] })), st.logLevel, (v) => {
+      st.logLevel = v; save(); buzz(6); renderSettings();
+      logEvent('action', '日志级别改为「' + LEVEL_LABEL[v] + '」');
+    });
+    segs('setLimSegs', LOG_LIMITS.map((v) => ({ v: v, t: String(v) + ' 条' })), st.logLimit, (v) => {
+      st.logLimit = v; save(); buzz(6); trimLogs(); renderSettings();
+    });
+    $('setProtect').setAttribute('aria-checked', st.protectErr ? 'true' : 'false');
+    $('setStatNote').textContent = STAT_LABEL[st.statsWin];
+    $('setLogNote').textContent = LEVEL_LABEL[st.logLevel] === '常规' ? '动作 / 更新 / 错误' : LEVEL_LABEL[st.logLevel];
+    $('setLimNote').textContent = '当前 ' + logs.length + ' 条';
+  }
+
   // ── 诊断 ──
   function fmtLogTime(iso) {
     const d = new Date(iso);
@@ -1462,7 +1594,8 @@
       ['版本', ver],
       ['数据', db.items.length + ' 条计划 / ' + (db.countdowns || []).length + ' 个倒计时 / ' + (db.trash || []).length + ' 条回收站'],
       ['本机存储', size ? (Math.round(size / 1024 * 10) / 10) + ' KB' : '—'],
-      ['日志', logs.length + ' 条（最多留 100）']
+      ['日志', logs.length + ' 条（上限 ' + set().logLimit + ' · ' + LEVEL_LABEL[set().logLevel]
+        + (set().protectErr ? ' · 错误单独保留' : '') + '）']
     ];
     $('dinfo').innerHTML = rows
       .map((r) => '<b>' + r[0] + '</b><span>' + r[1].replace(/</g, '&lt;') + '</span>')
@@ -1592,6 +1725,22 @@
   $('diagExport').addEventListener('click', exportLogs);
   $('diagCopy').addEventListener('click', copyLogs);
   $('diagVeil').addEventListener('click', (e) => { if (e.target === $('diagVeil')) $('diagVeil').classList.remove('show'); });
+
+  // 设置
+  $('setBtn').addEventListener('click', () => { renderSettings(); $('setVeil').classList.add('show'); });
+  $('setClose').addEventListener('click', () => $('setVeil').classList.remove('show'));
+  $('setDone').addEventListener('click', () => $('setVeil').classList.remove('show'));
+  $('setProtect').addEventListener('click', () => {
+    const st = set();
+    st.protectErr = !st.protectErr;
+    save(); buzz(6); trimLogs(); renderSettings();
+  });
+  $('setReset').addEventListener('click', () => {
+    db.settings = normSet(null);
+    save(); trimLogs(); renderSettings(); renderStats();
+    toast('设置已恢复默认');
+  });
+  $('setVeil').addEventListener('click', (e) => { if (e.target === $('setVeil')) $('setVeil').classList.remove('show'); });
 
   // 小结自动保存（停手 600ms 落盘）
   let noteTimer = null;
