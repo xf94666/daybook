@@ -3,6 +3,9 @@ data/
 runtime/
 node_modules/
 *.log
+*.err
+_t.html
+_shot*.png
 
 # 本地真实凭据与私钥，一律不入库
 dev/deploy.local.json
