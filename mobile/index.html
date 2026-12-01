@@ -232,6 +232,7 @@
   .seg.on{background:#e8f0ff;border-color:#cfe0ff;color:#1c56cf;font-weight:600}
 
   .trashbox{margin-bottom:10px}
+  .tempty{padding:12px 6px 14px;font-size:12px;color:#9aa9c1;line-height:1.6}
   .trow{display:flex;align-items:center;gap:8px;padding:9px 12px}
   .trow .tt{flex:1;min-width:0;font-size:14px;color:#2c3a52;line-height:1.5;word-break:break-word}
   .trow .tm{flex:none;font-size:11px;color:#a3b1c6}
@@ -957,7 +958,7 @@
     if (!box) return;
     box.innerHTML = '';
     const list = db.trash || [];
-    if (!list.length) { trashOpen = false; return; }
+    if (!list.length) trashOpen = false;
 
     const card = document.createElement('div');
     card.className = 'hcard trashbox';
@@ -966,7 +967,8 @@
     const t = document.createElement('span'); t.className = 'hdate'; t.textContent = '回收站';
     const n = document.createElement('span'); n.className = 'hwk'; n.textContent = list.length + ' 条';
     const bar = document.createElement('span'); bar.className = 'hbar';
-    const tip = document.createElement('span'); tip.className = 'hnum'; tip.textContent = trashOpen ? '' : '点开可找回';
+    const tip = document.createElement('span'); tip.className = 'hnum';
+    tip.textContent = list.length ? (trashOpen ? '' : '点开可找回') : '空的';
     const chev = document.createElement('span'); chev.className = 'chev'; chev.textContent = trashOpen ? '⌄' : '›';
     row.append(t, n, bar, tip, chev);
     row.addEventListener('click', () => { trashOpen = !trashOpen; renderHistory(); });
@@ -975,6 +977,12 @@
     if (trashOpen) {
       const body = document.createElement('div');
       body.className = 'hbody';
+      if (!list.length) {
+        const hint = document.createElement('div');
+        hint.className = 'tempty';
+        hint.textContent = '删掉的计划会先放到这里，最多留 50 条，可随时恢复';
+        body.appendChild(hint);
+      }
       list.forEach((it) => {
         const r = document.createElement('div');
         r.className = 'trow';
