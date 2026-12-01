@@ -199,7 +199,11 @@
       const go = document.createElement('span');
       go.className = 'tag go';
       go.textContent = '回到今天';
-      go.addEventListener('click', () => { day = todayStr(); renderToday(); });
+      go.addEventListener('click', (e) => {
+        e.stopPropagation();          // 这个标签在日期按钮里，别连带把日历打开
+        day = todayStr();
+        renderToday();
+      });
       tags.appendChild(go);
     }
 
@@ -1221,6 +1225,7 @@
     $('setLogNote').textContent = LEVEL_LABEL[st.logLevel];
     $('setLimNote').textContent = st.logLimit + ' 条';
     $('diagVal').textContent = LEVEL_LABEL[st.logLevel] + ' · ' + logs.length + ' 条';
+    $('exportVal').textContent = (window.PlanApp && window.PlanApp.saveBackupZip) ? '压缩包' : 'JSON';
     $('setProtect').setAttribute('aria-checked', st.protectErr ? 'true' : 'false');
     $('limRow').hidden = !limEditing;
     $('limCustom').placeholder = LIM_MIN + '–' + LIM_MAX;
@@ -1912,7 +1917,15 @@
 
   function openScan() {
     if (!window.PlanApp || !window.PlanApp.lanScan) { toast('这个版本还不支持'); return; }
-    if (!lanState().on) toast('提示：本机没开"允许被发现"，对方搜不到你');
+    // 和「本机二维码」保持一致：要搜别人，就先把本机服务打开，别让用户自己去猜开关
+    let started = false;
+    if (!lanState().on) {
+      const port = window.PlanApp.lanStart(ownCode());
+      if (port) { db.settings.discover = true; save(); started = true; lanPush(); }
+    }
+    renderLan();
+    if (started) toast('已同时打开「允许被发现」');
+    else if (!lanState().on) toast('提示：本机没开「允许被发现」，对方搜不到你');
     $('scanList').innerHTML = '<div class="tempty">正在搜索…</div>';
     $('scanTip').textContent = '搜索中';
     $('scanVeil').classList.add('show');
