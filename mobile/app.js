@@ -16,7 +16,9 @@
   const LIM_MIN = 50, LIM_MAX = 5000;
   const BOOT_LIMITS = [1000, 2000, 4000, 0];
   const BOOT_LABEL = { 1000: '1 秒', 2000: '2 秒', 4000: '4 秒', 0: '关闭' };
-  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000, reorder: false, discover: false };
+  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000, reorder: false, discover: false, tabs: ['today', 'line', 'count', 'review', 'settings'] };
+  const TAB_KEYS = ['today', 'line', 'count', 'review', 'settings'];
+  const TAB_NAME = { today: '今天', line: '时间线', count: '倒计时', review: '回顾', settings: '设置' };
 
   let db = load();
   let day = todayStr();
@@ -40,6 +42,13 @@
     out.bootLimit = BOOT_LIMITS.indexOf(bl) >= 0 ? bl : SET_DEF.bootLimit;
     out.reorder = s.reorder === true;
     out.discover = s.discover === true;
+    // 底栏顺序：只留认识的键，缺的按默认顺序补回末尾，保证五个图标一个不少
+    const want = Array.isArray(s.tabs) ? s.tabs.map(String) : [];
+    const kept = [];
+    want.forEach((k) => { if (TAB_KEYS.indexOf(k) >= 0 && kept.indexOf(k) < 0) kept.push(k); });
+    TAB_KEYS.forEach((k) => { if (kept.indexOf(k) < 0) kept.push(k); });
+    out.tabs = kept;
+    out.lite = s.lite === true;
     return out;
   }
   function set() {
@@ -57,6 +66,8 @@
           if (!d.notes || typeof d.notes !== 'object' || Array.isArray(d.notes)) d.notes = {};
           if (!Array.isArray(d.countdowns)) d.countdowns = [];
           if (!Array.isArray(d.trash)) d.trash = [];
+          if (!Array.isArray(d.recs)) d.recs = [];
+          if (typeof d.recNextId !== 'number') d.recNextId = d.recs.reduce((m, i) => Math.max(m, i.id || 0), 0) + 1;
           if (!Array.isArray(d.peers)) d.peers = [];
           if (!/^\d{6}$/.test(String(d.pairCode || ''))) d.pairCode = genPairCode();
           if (!d.cdNextId || typeof d.cdNextId !== 'number') d.cdNextId = d.countdowns.reduce((m, i) => Math.max(m, i.id || 0), 0) + 1;
@@ -65,7 +76,7 @@
         }
       }
     } catch (e) {}
-    return { v: 1, nextId: 1, items: [], notes: {}, countdowns: [], cdNextId: 1, trash: [], settings: normSet(null), pairCode: genPairCode(), peers: [] };
+    return { v: 1, nextId: 1, items: [], notes: {}, countdowns: [], cdNextId: 1, trash: [], recs: [], recNextId: 1, settings: normSet(null), pairCode: genPairCode(), peers: [] };
   }
   function save() {
     const prev = localStorage.getItem(KEY);
@@ -420,6 +431,146 @@
     if (!list.length) { bar.hidden = true; return; }
     $('carryTxt').textContent = '昨天还有 ' + list.length + ' 条没做完';
     bar.hidden = false;
+  }
+
+  // ── 时间线：随手记，一分钟内的连续记录合成一条 ──
+  const REC_WIN = 60000;   // 合并窗口：60 秒
+  const hhmm = (iso) => {
+    const d = new Date(iso);
+    return pad(d.getHours()) + ':' + pad(d.getMinutes());
+  };
+  const recsOf = (d) => (db.recs || [])
+    .filter((r) => r.day === d)
+    .sort((a, b) => new Date(a.at) - new Date(b.at) || (a.id - b.id));
+
+  function renderLine() {
+    const rs = recsOf(day);
+    const sum = $('lineSum');
+    if (sum) {
+      sum.textContent = rs.length
+        ? cnDate(day) + ' · ' + rs.length + ' 条 · ' + hhmm(rs[0].at) + ' – ' + hhmm(rs[rs.length - 1].at)
+        : cnDate(day) + ' · 这天还没记';
+    }
+    const list = $('lineList');
+    if (!list) return;
+    list.innerHTML = '';
+    $('lineEmpty').hidden = !!rs.length;
+    rs.forEach((r) => {
+      const li = document.createElement('li');
+      li.className = 'tl-row';
+      const t = document.createElement('span'); t.className = 'tl-t'; t.textContent = hhmm(r.at);
+      const rail = document.createElement('span'); rail.className = 'tl-rail'; rail.appendChild(document.createElement('i'));
+      const txt = document.createElement('span'); txt.className = 'tl-txt'; txt.textContent = r.text;
+      const x = document.createElement('button'); x.className = 'tl-x'; x.textContent = '×';
+      x.setAttribute('aria-label', '删除这条记录');
+      x.addEventListener('click', (e) => { e.stopPropagation(); delRec(r); });
+      li.addEventListener('click', () => openRec(r));
+      li.append(t, rail, txt, x);
+      list.appendChild(li);
+    });
+  }
+
+  /** 记一条：和上一条差不到 60 秒就接在后面；force 就强制另起 */
+  function addRec(text, force) {
+    const body = String(text || '').trim().slice(0, 300);
+    if (!body) return false;
+    const now = Date.now();
+    const rs = recsOf(day);
+    const last = rs.length ? rs[rs.length - 1] : null;
+    const lastMs = last ? new Date(last.upd || last.at).getTime() : 0;
+    if (!force && last && now - lastMs <= REC_WIN) {
+      last.text = (String(last.text) + ' · ' + body).slice(0, 500);
+      last.upd = new Date(now).toISOString();
+      logEvent('action', '记录追加到 ' + hhmm(last.at) + '：' + body.slice(0, 40));
+    } else {
+      db.recs.push({ id: db.recNextId++, day, at: new Date(now).toISOString(), upd: new Date(now).toISOString(), text: body });
+      logEvent('action', '记录一条：' + body.slice(0, 40));
+    }
+    save();
+    return true;
+  }
+
+  function delRec(r) {
+    const idx = db.recs.findIndex((x) => x.id === r.id);
+    if (idx < 0) return;
+    const gone = db.recs[idx];
+    db.recs.splice(idx, 1);
+    save(); renderLine(); buzz(8);
+    toast('已删除 · 点此撤销', () => {
+      db.recs.splice(Math.min(idx, db.recs.length), 0, gone);
+      save(); renderLine(); toast('已恢复');
+    });
+  }
+
+  // 输入条：新建 / 改一条共用；长按「记」= 强制另起一条
+  let recEditId = 0;
+  function openRec(rec) {
+    recEditId = rec ? rec.id : 0;
+    const bar = $('recBar');
+    bar.hidden = false;
+    $('recTxt').value = rec ? rec.text : '';
+    $('recTxt').placeholder = rec ? '改这一条，回车就存' : '记下这一刻，回车就存';
+    $('recSend').textContent = rec ? '存' : '记';
+    setTimeout(() => { try { $('recTxt').focus(); } catch (e) {} }, 80);
+  }
+  function closeRec() {
+    recEditId = 0;
+    $('recBar').hidden = true;
+    $('recTxt').value = '';
+    try { $('recTxt').blur(); } catch (e) {}
+  }
+  function submitRec(force) {
+    const v = $('recTxt').value;
+    if (!String(v || '').trim()) { toast('先写点什么'); return; }
+    if (recEditId) {
+      const r = db.recs.find((x) => x.id === recEditId);
+      if (r) { r.text = String(v).trim().slice(0, 300); r.upd = new Date().toISOString(); save(); }
+      closeRec(); renderLine(); refreshTodayIfShown(); toast('改好了');
+      return;
+    }
+    const ok = addRec(v, force);
+    closeRec(); renderLine();
+    if (ok) { toast(force ? '另起了一条' : '记下了'); buzz(8); }
+  }
+
+  // 底栏顺序：设置里能上下移动，按 order 排
+  function applyTabOrder() {
+    const order = set().tabs || TAB_KEYS;
+    document.querySelectorAll('.tab').forEach((b) => {
+      const i = order.indexOf(b.dataset.view);
+      b.style.order = i >= 0 ? String(i) : '99';
+    });
+  }
+  function renderOrd() {
+    const box = $('ordList');
+    if (!box) return;
+    const order = (set().tabs || TAB_KEYS.slice()).slice();
+    box.innerHTML = '';
+    order.forEach((k, i) => {
+      const row = document.createElement('div');
+      row.className = 'ordrow';
+      const nm = document.createElement('span');
+      nm.className = 'ordn';
+      nm.textContent = (i + 1) + '. ' + (TAB_NAME[k] || k);
+      const up = document.createElement('button');
+      up.className = 'ordb'; up.textContent = '↑'; up.disabled = i === 0;
+      up.addEventListener('click', () => moveTab(i, -1));
+      const dn = document.createElement('button');
+      dn.className = 'ordb'; dn.textContent = '↓'; dn.disabled = i === order.length - 1;
+      dn.addEventListener('click', () => moveTab(i, 1));
+      row.append(nm, up, dn);
+      box.appendChild(row);
+    });
+  }
+  function moveTab(i, d) {
+    const order = (set().tabs || TAB_KEYS.slice()).slice();
+    const j = i + d;
+    if (j < 0 || j >= order.length) return;
+    const tmp = order[i];
+    order[i] = order[j];
+    order[j] = tmp;
+    db.settings = Object.assign({}, set(), { tabs: order });
+    save(); applyTabOrder(); renderOrd(); buzz(8);
   }
 
   /** 点＋：直接在列表里插一条空的，就地输入（回车或点别处保存） */
@@ -975,6 +1126,14 @@
       });
       added++;
     });
+    const rcs = (incoming && Array.isArray(incoming.recs)) ? incoming.recs : [];
+    rcs.forEach((r) => {
+      if (!r || !r.day || !r.text || !r.at) return;
+      const at = String(r.at);
+      if (db.recs.some((x) => x.day === r.day && String(x.at) === at && x.text === String(r.text).slice(0, 500))) return;
+      db.recs.push({ id: db.recNextId++, day: String(r.day), at: at, upd: r.upd || at, text: String(r.text).slice(0, 500) });
+      added++;
+    });
     const cds = (incoming && Array.isArray(incoming.countdowns)) ? incoming.countdowns : [];
     cds.forEach((c) => {
       if (!c || !c.title) return;
@@ -1282,6 +1441,11 @@
     $('setBootNote').textContent = st.bootLimit ? '超过 ' + BOOT_LABEL[st.bootLimit] : '不记录';
     $('setLogNote').textContent = LEVEL_LABEL[st.logLevel];
     $('setLimNote').textContent = st.logLimit + ' 条';
+    $('setOrderNote').textContent = '5 个 · 第 ' + (st.tabs.indexOf('line') + 1) + ' 位是时间线';
+    try {
+      const ed = envData();
+      $('storeVal').textContent = fmtB((Number(ed.cacheSize) || 0) + (Number(ed.dataSize) || 0) + (Number(ed.apkSize) || 0));
+    } catch (e) { $('storeVal').textContent = '—'; }
     $('diagVal').textContent = LEVEL_LABEL[st.logLevel] + ' · ' + logs.length + ' 条';
     $('exportVal').textContent = (window.PlanApp && window.PlanApp.saveBackupZip) ? '压缩包' : 'JSON';
     $('setProtect').setAttribute('aria-checked', st.protectErr ? 'true' : 'false');
@@ -1492,7 +1656,7 @@
   function setView(v) {
     if (view !== 'settings' && v !== view) lastView = view;
     view = v;
-    ['today', 'review', 'count', 'settings'].forEach((k) => $('v-' + k).classList.toggle('on', k === v));
+    ['today', 'line', 'review', 'count', 'settings'].forEach((k) => $('v-' + k).classList.toggle('on', k === v));
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
     $('dock').style.display = v === 'today' ? 'block' : 'none';
     document.body.classList.toggle('nodock', v !== 'today');
@@ -1505,6 +1669,7 @@
   }
   function refresh() {
     if (view === 'today') renderToday();
+    else if (view === 'line') renderLine();
     else if (view === 'review') { renderStats(); renderHistory(); }
     else if (view === 'count') renderCount();
     else renderSettings();
@@ -1513,6 +1678,10 @@
   // ── 返回键：先收掉最上层的编辑/浮层，再退回上一页；都处理不了才交回系统 ──
   function __back() {
     if (activeEdit && activeEdit.close) { activeEdit.close(false); return true; }
+    if (!$('recBar').hidden) { closeRec(); return true; }
+    if ($('envVeil').classList.contains('show')) { $('envVeil').classList.remove('show'); return true; }
+    if ($('storeVeil').classList.contains('show')) { $('storeVeil').classList.remove('show'); return true; }
+    if ($('ordVeil').classList.contains('show')) { $('ordVeil').classList.remove('show'); return true; }
     if ($('camVeil').classList.contains('show')) { closeCam(); return true; }
     if ($('cfmVeil').classList.contains('show')) { closeCfm(); return true; }
     if ($('pickVeil').classList.contains('show')) { closePick(); return true; }
@@ -1695,7 +1864,7 @@
     return db.pairCode;
   }
   function dump() {
-    return JSON.stringify({ v: 1, items: db.items, notes: db.notes || {}, countdowns: db.countdowns || [] });
+    return JSON.stringify({ v: 1, items: db.items, notes: db.notes || {}, countdowns: db.countdowns || [], recs: db.recs || [] });
   }
   /** 把当前数据推给壳子，别的设备来拉时拿到的就是它 */
   function lanPush() {
@@ -1728,6 +1897,16 @@
     const notes = remote.notes || {};
     Object.keys(notes).forEach((d) => {
       if (!db.notes[d] && notes[d]) { db.notes[d] = String(notes[d]).slice(0, 5000); changed++; }
+    });
+    (remote.recs || []).forEach((r) => {
+      if (!r || !r.day || !r.text || !r.at) return;
+      const at = String(r.at);
+      if (db.recs.some((x) => x.day === r.day && String(x.at) === at && x.text === String(r.text).slice(0, 500))) return;
+      db.recs.push({
+        id: db.recNextId++, day: String(r.day), at: at,
+        upd: r.upd || at, text: String(r.text).slice(0, 500)
+      });
+      added++;
     });
     (remote.countdowns || []).forEach((c) => {
       if (!c || !c.title) return;
@@ -2669,7 +2848,136 @@
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
     $('updateBtn').addEventListener(ev, () => clearTimeout(updHold)));
 
+  // ── 时间线页与底栏顺序的交互 ──
+  $('recAdd').addEventListener('click', () => { openRec(null); buzz(8); });
+  $('recSend').addEventListener('click', () => submitRec(false));
+  $('recTxt').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); submitRec(false); }
+  });
+  // 长按「记/存」= 跳过一分钟窗口，强制另起一条
+  let recHold = 0;
+  $('recSend').addEventListener('pointerdown', () => {
+    recHold = setTimeout(() => { recHold = 0; buzz(10); submitRec(true); }, 520);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
+    $('recSend').addEventListener(ev, () => { if (recHold) clearTimeout(recHold); recHold = 0; }));
+  $('linePrev').addEventListener('click', () => { if (!recEditId) closeRec(); day = shift(day, -1); renderLine(); });
+  $('lineNext').addEventListener('click', () => { if (!recEditId) closeRec(); day = shift(day, 1); renderLine(); });
+  $('rowOrder').addEventListener('click', () => { renderOrd(); $('ordVeil').classList.add('show'); });
+  $('ordClose').addEventListener('click', () => $('ordVeil').classList.remove('show'));
+  $('ordVeil').addEventListener('click', (e) => { if (e.target === $('ordVeil')) $('ordVeil').classList.remove('show'); });
+
+  // 设备：环境检测 / 存储占用
+  $('rowEnv').addEventListener('click', () => { renderEnv(); $('envVeil').classList.add('show'); });
+  $('envClose').addEventListener('click', () => $('envVeil').classList.remove('show'));
+  $('envVeil').addEventListener('click', (e) => { if (e.target === $('envVeil')) $('envVeil').classList.remove('show'); });
+  $('envAgain').addEventListener('click', () => { renderEnv(); toast('已重新检测'); });
+  $('envReload').addEventListener('click', () => {
+    if (!(window.PlanApp && window.PlanApp.reloadPage)) { toast('重建页面只在 App 内可用'); return; }
+    logEvent('action', '手动重建页面');
+    window.PlanApp.reloadPage();
+  });
+  $('liteSwitch').addEventListener('click', () => {
+    db.settings = Object.assign({}, set(), { lite: !set().lite });
+    save(); applyLite();
+    toast(set().lite ? '平稳模式已开 · 背景渐变关掉' : '平稳模式已关');
+  });
+  $('rowStore').addEventListener('click', () => { renderStore(); $('storeVeil').classList.add('show'); });
+  $('storeClose').addEventListener('click', () => $('storeVeil').classList.remove('show'));
+  $('storeVeil').addEventListener('click', (e) => { if (e.target === $('storeVeil')) $('storeVeil').classList.remove('show'); });
+  $('storeClear').addEventListener('click', (e) => clearCacheNow(e.currentTarget));
+
+  // ── 环境检测 / 存储占用 ──
+  const fmtB = (b) => {
+    const n = Number(b) || 0;
+    if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+    if (n >= 1024) return Math.round(n / 1024) + ' KB';
+    return Math.round(n) + ' B';
+  };
+  const fmtMB = (mb) => {
+    const n = Number(mb) || 0;
+    return n >= 1024 ? (n / 1024).toFixed(1) + ' GB' : Math.round(n) + ' MB';
+  };
+  function envData() {
+    try {
+      if (window.PlanApp && window.PlanApp.envInfo) return JSON.parse(window.PlanApp.envInfo());
+    } catch (e) {}
+    return { ok: false, model: '浏览器预览', sdk: 0, wvVer: navigator.userAgent };
+  }
+  function envRow(label, value, hint) {
+    const r = document.createElement('div');
+    r.className = 'erow';
+    const l = document.createElement('span'); l.className = 'elab'; l.textContent = label;
+    const box = document.createElement('span'); box.className = 'emain';
+    const v = document.createElement('span'); v.className = 'eval'; v.textContent = value == null ? '—' : String(value);
+    box.appendChild(v);
+    if (hint) {
+      const h = document.createElement('span'); h.className = 'ehint'; h.textContent = hint;
+      box.appendChild(h);
+    }
+    r.append(l, box);
+    return r;
+  }
+  function applyLite() {
+    const on = !!set().lite;
+    document.body.classList.toggle('lite', on);
+    const sw = $('liteSwitch');
+    if (sw) sw.setAttribute('aria-checked', on ? 'true' : 'false');
+  }
+  function renderEnv() {
+    const d = envData();
+    const box = $('envList');
+    if (!box) return;
+    box.innerHTML = '';
+    const wv = (d.wvVer ? String(d.wvVer).split(' ')[0] : '') || '未知';
+    box.append(
+      envRow('机型', (d.brand ? d.brand + ' ' : '') + (d.model || '—')),
+      envRow('系统', 'Android ' + (d.release || '—') + '（SDK ' + (d.sdk || '—') + '）'),
+      envRow('WebView 内核', wv),
+      envRow('屏幕', (d.w ? d.w + ' × ' + d.h + ' dp' : '—') + (d.dpr ? ' · ' + Number(d.dpr).toFixed(2) + 'x' : '')),
+      envRow('内存可用', d.memAvail ? d.memAvail + ' MB / ' + d.memTotal + ' MB' : '—', d.lowMem ? '内存偏低' : ''),
+      envRow('存储可用', d.storFree ? fmtMB(d.storFree) + ' / ' + fmtMB(d.storTotal) : '—'),
+      envRow('渲染', d.hw === false ? '未开硬件加速' : '硬件加速正常',
+        '重建 ' + (d.crashes || 0) + ' 次 · 超时 ' + (d.timeouts || 0) + ' 次' + (d.bootMs ? ' · 上次启动 ' + d.bootMs + ' ms' : ''))
+    );
+    const tip = $('envTip');
+    if (tip) tip.textContent = d.ok === false ? '仅浏览器环境' : '当前 1 秒前';
+    applyLite();
+  }
+  function renderStore() {
+    const d = envData();
+    const box = $('storeList');
+    if (!box) return;
+    box.innerHTML = '';
+    const cache = Number(d.cacheSize) || 0;
+    const data = Number(d.dataSize) || 0;
+    const apk = Number(d.apkSize) || 0;
+    box.append(
+      envRow('缓存', fmtB(cache), '页面缓存、临时文件'),
+      envRow('数据', fmtB(data), '备份包、已下载的安装包'),
+      envRow('安装包', fmtB(apk), 'App 本身体积'),
+      envRow('合计', fmtB(cache + data + apk)),
+      envRow('可用空间', d.storFree ? fmtMB(d.storFree) + ' / ' + fmtMB(d.storTotal) : '—')
+    );
+    const tip = $('storeTip');
+    if (tip) tip.textContent = '清缓存不影响计划和记录';
+    const val = $('storeVal');
+    if (val) val.textContent = fmtB(cache + data + apk);
+  }
+  function clearCacheNow(btn) {
+    if (!window.PlanApp || !window.PlanApp.clearCache) { toast('清理只在 App 内可用'); return; }
+    let freed = 0;
+    try { freed = Number(JSON.parse(window.PlanApp.clearCache()).freed) || 0; } catch (e) {}
+    logEvent('action', '清缓存，释放 ' + freed + ' 字节');
+    renderStore(); renderEnv();
+    toast(freed > 0 ? '清掉了 ' + fmtB(freed) : '没什么可清的');
+    if (btn) { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 800); }
+  }
+
   restoreDraft();
+  applyLite();
+  applyTabOrder();
   setView('today');
   syncLanBoot();
   syncReminders();
@@ -2689,6 +2997,7 @@
     bootReport();
   }
 })();
+
 
 
 

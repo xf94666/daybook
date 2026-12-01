@@ -58,6 +58,28 @@
   </div>
 </section>
 
+<!-- 时间线（随手记 + 按时刻排的流水账） -->
+<section class="view" id="v-line">
+  <div class="wrap">
+    <div class="pagetop">
+      <h2 class="serif">时间线</h2>
+      <div class="sub" id="lineSum">—</div>
+      <button class="minibtn" id="linePrev">‹</button>
+      <button class="minibtn" id="lineNext">›</button>
+    </div>
+
+    <div class="tlwrap">
+      <ul class="tllist" id="lineList"></ul>
+      <div class="tlempty" id="lineEmpty" hidden>
+        <b>这天还没记</b>
+        <span>点右下角的 ＋，记下这一刻在做的事</span>
+      </div>
+    </div>
+
+    <button class="add tladd" id="recAdd" aria-label="记一条">＋</button>
+  </div>
+</section>
+
 <!-- 回顾（统计 + 历史合并） -->
 <section class="view" id="v-review">
   <div class="wrap">
@@ -347,6 +369,10 @@
 
     <div class="sgroup">
       <div class="gtitle">偏好</div>
+      <button class="rrow" id="rowOrder">
+        <span class="rmain"><span class="rname">底栏顺序</span><span class="rsub">五个图标谁排在哪，自己调</span></span>
+        <span class="rval" id="setOrderNote">—</span><b class="rchev">›</b>
+      </button>
       <button class="rrow" id="rowStat">
         <span class="rmain"><span class="rname">统计范围</span><span class="rsub">回顾页的完成率、天数按哪段时间算</span></span>
         <span class="rval" id="setStatNote">—</span><b class="rchev">›</b>
@@ -370,6 +396,18 @@
       <div class="limrow" id="limRow" hidden>
         <input id="limCustom" type="number" inputmode="numeric" min="50" max="5000" placeholder="50–5000，输完收键盘就生效" autocomplete="off" enterkeyhint="done">
       </div>
+    </div>
+
+    <div class="sgroup">
+      <div class="gtitle">设备</div>
+      <button class="rrow" id="rowEnv">
+        <span class="rmain"><span class="rname">环境检测</span><span class="rsub">系统、WebView、内存、渲染进程一看就知道</span></span>
+        <span class="rval">查看</span><b class="rchev">›</b>
+      </button>
+      <button class="rrow" id="rowStore">
+        <span class="rmain"><span class="rname">存储占用</span><span class="rsub">缓存、数据、安装包各占多少，能当场清</span></span>
+        <span class="rval" id="storeVal">—</span><b class="rchev">›</b>
+      </button>
     </div>
 
     <div class="sgroup">
@@ -401,6 +439,55 @@
   </div>
 </section>
 
+<div class="veil" id="envVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">环境检测</div>
+      <button class="snav" id="envClose" aria-label="关闭">×</button>
+    </div>
+    <div class="envbox" id="envList"></div>
+    <div class="rrow asrow">
+      <span class="rmain"><span class="rname">平稳模式</span><span class="rsub">关掉背景渐变，画面不闪、也省点电</span></span>
+      <button class="switch" id="liteSwitch" role="switch" aria-checked="false" aria-label="平稳模式"><i></i></button>
+    </div>
+    <div class="sheetfoot">
+      <span class="h" id="envTip"></span>
+      <button id="envAgain">重新检测</button>
+      <button id="envReload">重建页面</button>
+    </div>
+  </div>
+</div>
+
+<div class="veil" id="storeVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">存储占用</div>
+      <button class="snav" id="storeClose" aria-label="关闭">×</button>
+    </div>
+    <div class="envbox" id="storeList"></div>
+    <div class="sheetfoot">
+      <span class="h" id="storeTip"></span>
+      <button id="storeClear">清理缓存</button>
+    </div>
+  </div>
+</div>
+
+<div class="veil" id="ordVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">底栏顺序</div>
+      <button class="snav" id="ordClose" aria-label="关闭">×</button>
+    </div>
+    <div class="ordlist" id="ordList"></div>
+    <p class="ordtip">上下移动就够了，改完立刻生效</p>
+  </div>
+</div>
+
+<div class="recbar" id="recBar" hidden>
+  <input id="recTxt" placeholder="记下这一刻，回车就存" autocomplete="off" enterkeyhint="done">
+  <button class="recsend" id="recSend">记</button>
+</div>
+
 <div class="upbar" id="upBar">
   <span id="upTxt">正在下载更新</span>
   <div class="uptrack"><i id="upFill"></i></div>
@@ -414,6 +501,9 @@
   <nav class="tabs">
     <button class="tab on" data-view="today" aria-label="今天">
       <svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M8 3v3.5M16 3v3.5M3.5 9.5h17"/></svg>
+    </button>
+    <button class="tab" data-view="line" aria-label="时间线">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M7 4.6v14.8"/><circle cx="7" cy="7" r="2"/><circle cx="7" cy="17" r="2"/><path d="M11.6 7h8M11.6 17h5.6"/></svg>
     </button>
     <button class="tab" data-view="count" aria-label="倒计时">
       <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13.6" r="7.4"/><path d="M12 9.8v4l2.6 1.6M9.6 3.4h4.8M12 3.4v2.8"/></svg>

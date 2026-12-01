@@ -410,6 +410,126 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** 环境检测：系统、WebView、内存、存储一起打包给设置页看 */
+        @JavascriptInterface
+        public String envInfo() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("ok", true);
+                o.put("model", nz(Build.MODEL));
+                o.put("brand", nz(Build.MANUFACTURER));
+                o.put("sdk", Build.VERSION.SDK_INT);
+                o.put("release", nz(Build.VERSION.RELEASE));
+                String wvName = "", wvVer = "";
+                try {
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        android.content.pm.PackageInfo pi = WebView.getCurrentWebViewPackage();
+                        if (pi != null) { wvName = nz(pi.packageName); wvVer = nz(pi.versionName); }
+                    }
+                } catch (Exception ignored) {}
+                o.put("wvName", wvName);
+                o.put("wvVer", wvVer);
+                try {
+                    android.app.ActivityManager am = (android.app.ActivityManager) act.getSystemService(Activity.ACTIVITY_SERVICE);
+                    android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+                    am.getMemoryInfo(mi);
+                    o.put("memTotal", mi.totalMem / 1048576L);
+                    o.put("memAvail", mi.availMem / 1048576L);
+                    o.put("lowMem", mi.lowMemory);
+                } catch (Exception ignored) {}
+                try {
+                    android.os.StatFs sf = new android.os.StatFs(act.getFilesDir().getAbsolutePath());
+                    o.put("storFree", sf.getAvailableBytes() / 1048576L);
+                    o.put("storTotal", sf.getTotalBytes() / 1048576L);
+                } catch (Exception ignored) {}
+                o.put("cacheSize", sizeOf(act.getCacheDir()));
+                long ext = act.getExternalFilesDir(null) == null ? 0 : sizeOf(act.getExternalFilesDir(null));
+                o.put("dataSize", sizeOf(act.getFilesDir()) + ext);
+                long apk = 0;
+                try {
+                    apk = new File(act.getPackageManager().getApplicationInfo(act.getPackageName(), 0).sourceDir).length();
+                } catch (Exception ignored) {}
+                o.put("apkSize", apk);
+                try {
+                    android.util.DisplayMetrics dm = act.getResources().getDisplayMetrics();
+                    o.put("dpr", (double) dm.density);
+                    o.put("w", Math.round(dm.widthPixels / dm.density));
+                    o.put("h", Math.round(dm.heightPixels / dm.density));
+                } catch (Exception ignored) {}
+                SharedPreferences sp = act.getSharedPreferences(PREF_BOOT, MODE_PRIVATE);
+                o.put("crashes", sp.getInt("crashes", 0));
+                o.put("timeouts", sp.getInt("timeouts", 0));
+                o.put("bootMs", sp.getLong("lastMs", 0));
+                WebView wv = wv();
+                if (wv != null) {
+                    try { o.put("hw", wv.isHardwareAccelerated()); } catch (Exception ignored) {}
+                    try { o.put("ua", nz(wv.getSettings().getUserAgentString())); } catch (Exception ignored) {}
+                }
+            } catch (Exception e) {
+                try { o.put("ok", false); } catch (Exception ignored) {}
+            }
+            return o.toString();
+        }
+
+        /** 清缓存：浏览器缓存 + 缓存目录，返回腾出来多少字节 */
+        @JavascriptInterface
+        public String clearCache() {
+            long freed = 0;
+            WebView wv = wv();
+            try { if (wv != null) { wv.clearCache(true); wv.clearFormData(); } } catch (Exception ignored) {}
+            try { freed += wipe(act.getCacheDir()); } catch (Exception ignored) {}
+            try { if (wv != null) wv.clearHistory(); } catch (Exception ignored) {}
+            uiLog("清理缓存，释放 " + freed + " 字节");
+            return "{\"freed\":" + freed + "}";
+        }
+
+        /** 页面重开：显示不全或卡住时能当场重来一遍 */
+        @JavascriptInterface
+        public void reloadPage() {
+            final WebView wv = wv();
+            if (wv == null) return;
+            act.runOnUiThread(new Runnable() {
+                public void run() { try { wv.reload(); } catch (Exception ignored) {} }
+            });
+        }
+
+        private WebView wv() {
+            return (act instanceof MainActivity) ? ((MainActivity) act).web : null;
+        }
+
+        private static String nz(String s) {
+            return s == null ? "" : s.replace('"', ' ').replace('\\', ' ');
+        }
+
+        private static long sizeOf(File f) {
+            if (f == null || !f.exists()) return 0;
+            if (f.isFile()) return f.length();
+            File[] kids = f.listFiles();
+            if (kids == null) return 0;
+            long sum = 0;
+            for (File k : kids) sum += sizeOf(k);
+            return sum;
+        }
+
+        private static long wipe(File dir) {
+            if (dir == null || !dir.isDirectory()) return 0;
+            long sum = 0;
+            File[] kids = dir.listFiles();
+            if (kids == null) return 0;
+            for (File k : kids) {
+                sum += sizeOf(k);
+                del(k);
+            }
+            return sum;
+        }
+
+        private static void del(File f) {
+            if (f == null || !f.exists()) return;
+            File[] kids = f.isDirectory() ? f.listFiles() : null;
+            if (kids != null) for (File k : kids) del(k);
+            try { f.delete(); } catch (Exception ignored) {}
+        }
+
         /** 默认路径：不弹选择框，直接在 App 内下载并拉起安装器 */
         @JavascriptInterface
         public void updateNow(final String url, final String tag) {
@@ -895,6 +1015,8 @@ public class MainActivity extends Activity {
         });
     }
 }
+
+
 
 
 

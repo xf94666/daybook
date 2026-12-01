@@ -23,7 +23,7 @@
       radial-gradient(760px 420px at 92% -8%, #e6efff 0%, rgba(230,239,232,0) 62%),
       radial-gradient(700px 420px at -6% 104%, #eef4ff 0%, rgba(248,237,221,0) 58%),
       var(--bg);
-    background-attachment:fixed;
+    background-attachment:scroll;
   }
   .serif{font-family:"Songti SC","Source Han Serif SC",Georgia,serif}
   .wrap{max-width:560px;margin:0 auto;padding:0 16px}
@@ -35,6 +35,74 @@
 
   .view{display:none;padding-bottom:26px}
   .view.on{display:block}
+
+  /* ═══ 时间线 ═══ */
+  #v-line .wrap{padding-bottom:110px}
+  .tlwrap{margin-top:4px}
+  .tllist{list-style:none;margin:0;padding:0}
+  .tl-row{display:grid;grid-template-columns:46px 20px 1fr 26px;align-items:flex-start;padding:9px 0}
+  .tl-t{
+    font-size:12.5px;color:#8695ad;padding-top:3px;
+    font-variant-numeric:tabular-nums;letter-spacing:.2px;
+  }
+  .tl-rail{position:relative;display:flex;justify-content:center;align-self:stretch}
+  .tl-rail::before{content:'';position:absolute;top:0;bottom:-9px;width:1.5px;background:#dde7f6}
+  .tl-row:last-child .tl-rail::before{display:none}
+  .tl-rail i{position:relative;width:7px;height:7px;margin-top:8px;border-radius:50%;
+    background:var(--primary);box-shadow:0 0 0 3px #eaf1ff}
+  .tl-txt{font-size:14.5px;line-height:1.55;color:#22314a;padding-top:1px;word-break:break-word}
+  .tl-x{
+    width:24px;height:24px;border:0;border-radius:50%;background:none;color:#c6d2e4;
+    font-size:16px;line-height:1;font-family:inherit;padding:0;
+  }
+  .tl-x:active{background:#f2f6fd;color:#7b8ba3}
+  .tlempty{padding:56px 12px;text-align:center;color:#8d9cb3}
+  .tlempty b{display:block;font-size:15px;color:#41506b;margin-bottom:6px}
+  .tlempty span{font-size:12.5px}
+  .tladd{position:fixed;right:18px;bottom:calc(env(safe-area-inset-bottom) + 80px);z-index:5}
+  .recbar{
+    position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 62px);z-index:6;
+    display:flex;gap:8px;padding:10px 14px;background:#fff;
+    box-shadow:0 -12px 26px -20px rgba(16,30,58,.55);
+  }
+  .recbar[hidden]{display:none}
+  #recTxt{
+    flex:1;min-width:0;border:1px solid var(--line2);border-radius:12px;
+    padding:9px 12px;font-size:14px;font-family:inherit;background:var(--soft2);color:var(--ink);
+  }
+  #recTxt:focus{outline:none;border-color:#b9cdf0;background:#fff}
+  .recsend{
+    flex:none;border:0;border-radius:12px;padding:0 16px;min-width:52px;
+    color:#fff;font-size:14px;font-family:inherit;
+    background:linear-gradient(145deg,var(--primary2),var(--primary));
+  }
+  .recsend:active{transform:translateY(1px)}
+
+  /* 底栏顺序 */
+  .ordlist{border-top:1px solid #eef3fb}
+  .ordrow{display:flex;align-items:center;gap:8px;padding:8px 6px;border-bottom:1px solid #eef3fb}
+  .ordn{flex:1;font-size:14px;color:var(--ink2)}
+  .ordb{
+    width:36px;height:34px;border:1px solid #dbe5f4;border-radius:10px;
+    background:var(--soft2);color:#3d6fb4;font-size:15px;font-family:inherit;
+  }
+  .ordb:disabled{opacity:.35}
+  .ordtip{margin:10px 6px 2px;font-size:12px;color:#93a2b8}
+
+  /* 环境检测 / 存储占用 */
+  .envbox{margin:2px 0 6px;border-top:1px solid #eef3fb}
+  .erow{display:flex;align-items:flex-start;gap:10px;padding:9px 6px;border-bottom:1px solid #eef3fb}
+  .elab{flex:none;width:84px;font-size:12.5px;color:var(--muted);padding-top:1px}
+  .emain{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .eval{font-size:13.5px;color:var(--ink2);word-break:break-all}
+  .ehint{font-size:11.5px;color:#9aa9bf;word-break:break-all}
+  body.lite{background:#f6f9ff}
+  body.lite .pcard,body.lite .ncard{box-shadow:none}
+  /* 平稳模式：把重绘贵的层都关掉，滚动手感更稳 */
+  body.lite .bottom{background:#f7faff}
+  body.lite .item,body.lite .sgroup,body.lite .shero,body.lite .hmcard{box-shadow:none}
+  body.lite .add{box-shadow:none}
+  body.lite .veil{backdrop-filter:none}
 
   /* ═══ 顶部 ═══ */
   .hero{padding:calc(env(safe-area-inset-top) + 20px) 0 16px;display:flex;align-items:flex-start;gap:6px}
@@ -757,3 +825,7 @@
   .hm-inner{margin:0 auto}
   .hm-foot{margin-top:14px}
 }
+
+@media (min-width:820px){ .recbar{left:50%;right:auto;transform:translateX(-50%);width:min(880px,100vw);border-radius:18px 18px 0 0} }
+
+
