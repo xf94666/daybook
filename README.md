@@ -23,6 +23,7 @@ android/                # Android WebView 壳
   src/com/planbook/local/MainActivity.java   # WebView 壳 + 与前端通信的桥
   src/com/planbook/local/Updater.java        # 从 GitHub Releases 检查/下载更新
   src/com/planbook/local/ApkProvider.java    # 最小 FileProvider，把安装包交给系统安装器
+  src/com/planbook/local/LanSync.java        # 局域网同步：UDP 发现 + HTTP 拉取/推回
   src/com/planbook/local/Reminders.java      # 倒计时闹钟与通知
 ```
 
@@ -71,3 +72,19 @@ cd android
 - App 数据在 `/data/data/com.planbook.local/app_webview/Local Storage/leveldb`（origin `https://app.local`）
 - 清浏览器缓存、手机管家清理都不会动它；只有「清除应用数据 / 卸载 / 恢复出厂」才会丢
 - 「统计」页有「导出备份 / 导入备份」，导出的是 zip（内含 `planbook.json`），也认 zip 导入，建议定期导一份到网盘或电脑
+
+## 局域网同步（两台设备互相补条目）
+
+两台设备连同一个 Wi-Fi，就能把计划互相补齐，不需要账号、不需要云。
+
+1. 两边都在「设置 → 局域网」打开「允许被发现」（第一次打开时会显示本机 IP + 端口，如 `192.168.31.129 : 8731`）
+2. 在任一台点「附近设备 → 搜索」，会列出同一 Wi-Fi 里开着被发现的设备
+3. 点对方的设备 → 输入对方屏幕上那 6 位配对码 → 同步
+
+同步做的事是「合并」，不是覆盖：按「日期 + 内容」去重补齐条目，对方完成的条目本机会变完成，缺失的每日小结会补上，倒计时按「标题 + 截止日」去重。所以两边各写各的，合完是并集，重复同步也不会重复添加。
+
+协议很简单，方便以后换通道：
+
+- UDP `8732` 应答广播 `PLANBOOK_DISCOVER`，让对方搜到自己
+- HTTP `8731`（被占就顺序往后试到 8740）三个接口：`/info`、`/export?code=六位码`、`/import?code=六位码`，配对码不对一律 403
+- 因为走的是明文 HTTP，`AndroidManifest.xml` 里开了 `usesCleartextTraffic`

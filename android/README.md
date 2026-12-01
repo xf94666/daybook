@@ -61,6 +61,17 @@ pwsh -File .\release.ps1 -Draft           # 先发草稿
 
 覆盖安装保留数据，签名一致（`planbook.keystore`）所以升级不会冲突。
 
+## 局域网同步（LanSync.java）
+
+`LanSync.java` 在 App 里起一个极小的 HTTP 服务 + UDP 发现，**只有用户手动打开「允许被发现」才启动**，关掉就停、App 退出也会停（设置里开着的话，下次开 App 会自动恢复）。
+
+- UDP `8732`：应答 `PLANBOOK_DISCOVER` 广播，回自己的名字与端口
+- TCP `8731`（被占就试到 8740）：`/info`、`/export?code=`、`/import?code=`；配对码不符返回 403
+- 合并逻辑不在 Java 里：拉回来的快照交给页面（`window.__lanMerge`）合并，再把合并后的整份推回对方，这样规则只有一份
+- 走明文 HTTP，所以清单里开了 `android:usesCleartextTraffic="true"`
+
+联调用的电脑端假设备（Node，HTTP 9000 + UDP 8732）在 `dist/t/peer.js`，只用于本地测试，不进包。
+
 ## 不发 token 的发版方式（网页）
 
 不想在本机存 token 时，直接在网页上发也一样：

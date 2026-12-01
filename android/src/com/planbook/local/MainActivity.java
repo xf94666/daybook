@@ -31,6 +31,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -59,6 +60,7 @@ public class MainActivity extends Activity {
     private static final String PREF_BOOT = "planbook.boot";
 
     private WebView web;
+    private LanSync lan;
     private ValueCallback<Uri[]> fileCb;
     private FrameLayout root;
     private LinearLayout mask;
@@ -122,6 +124,7 @@ public class MainActivity extends Activity {
 
     /** 建一个 WebView 并挂到容器里（渲染进程被回收时会重建） */
     private void buildWeb() {
+        if (lan != null) lan.stop();
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#F5F8FD"));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -206,6 +209,7 @@ public class MainActivity extends Activity {
             }
         });
 
+        lan = new LanSync(this, web);
         web.addJavascriptInterface(new Bridge(this, new Updater(this, web)), "PlanApp");
         // WebView 必须在遮罩下面，遮罩覆盖在最上层
         root.addView(web, new FrameLayout.LayoutParams(
@@ -578,8 +582,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        /** 导入 zip：页面把文件转成 base64，这里解出第一个文件的内容 */
-        @JavascriptInterface
+        /** 导入 zip：页面把文件转成 base64，这里解出第一个文件的内容 */        @JavascriptInterface
         public String unzipText(String b64) {
             try {
                 byte[] raw = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
@@ -599,6 +602,90 @@ public class MainActivity extends Activity {
                 return "";
             }
         }
+
+        // ── 局域网同步（页面侧 API）──
+        @JavascriptInterface
+        public void lanSetSnapshot(String json) {
+            if (act instanceof MainActivity) ((MainActivity) act).lanSetSnapshot(json);
+        }
+
+        @JavascriptInterface
+        public String lanStart(String code) {
+            if (!(act instanceof MainActivity)) return "";
+            return ((MainActivity) act).lanStart(code);
+        }
+
+        @JavascriptInterface
+        public void lanStop() {
+            if (act instanceof MainActivity) ((MainActivity) act).lanStop();
+        }
+
+        @JavascriptInterface
+        public void lanScan() {
+            if (act instanceof MainActivity) ((MainActivity) act).lanScan();
+        }
+
+        @JavascriptInterface
+        public String lanDevices() {
+            if (!(act instanceof MainActivity)) return "[]";
+            return ((MainActivity) act).lanDevices();
+        }
+
+        @JavascriptInterface
+        public void lanSync(String host, int port, String code) {
+            if (act instanceof MainActivity) ((MainActivity) act).lanSync(host, port, code);
+        }
+
+        @JavascriptInterface
+        public String lanStatus() {
+            if (!(act instanceof MainActivity)) return "{\"state\":\"idle\"}";
+            return ((MainActivity) act).lanStatus();
+        }
+
+        @JavascriptInterface
+        public String lanSelf() {
+            if (!(act instanceof MainActivity)) return "{}";
+            return ((MainActivity) act).lanSelf();
+        }
+    }
+
+    // ── 局域网同步：页面只和这几个方法打交道，真正的 socket 在 LanSync 里 ──
+    String lanStart(String code) {
+        if (lan == null) return "";
+        return lan.start(code);
+    }
+    void lanStop() {
+        if (lan != null) lan.stop();
+    }
+    void lanScan() {
+        if (lan != null) lan.scan();
+    }
+    String lanDevices() {
+        return lan == null ? "[]" : lan.devices();
+    }
+    void lanSync(String host, int port, String code) {
+        if (lan != null) lan.sync(host, port, code);
+    }
+    String lanStatus() {
+        return lan == null ? "{\"state\":\"idle\"}" : lan.status();
+    }
+    void lanSetSnapshot(String json) {
+        if (lan != null) lan.setSnapshot(json);
+    }
+    String lanSelf() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("ip", LanSync.localIp());
+            o.put("port", lan == null ? 0 : lan.port());
+            o.put("on", lan != null && lan.isRunning());
+        } catch (Exception ignored) {}
+        return o.toString();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (lan != null) lan.stop();
+        super.onDestroy();
     }
 
     /** Android 13 起通知要单独授权，开关一开就来要一次 */

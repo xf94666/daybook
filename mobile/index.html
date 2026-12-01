@@ -167,6 +167,35 @@
   </div>
 </div>
 
+<div class="veil" id="scanVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">附近设备</div>
+      <button class="snav" id="scanClose" aria-label="关闭">×</button>
+    </div>
+    <div class="scanlist" id="scanList"></div>
+    <div class="sheetfoot">
+      <span class="h" id="scanTip">正在搜索…</span>
+      <button id="scanAgain">重新搜索</button>
+    </div>
+  </div>
+</div>
+
+<div class="veil" id="pairVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif" id="pairTitle">输入配对码</div>
+      <button class="snav" id="pairClose" aria-label="关闭">×</button>
+    </div>
+    <div class="pairbox">
+      <input id="pairInput" type="tel" inputmode="numeric" maxlength="7" placeholder="对方设备上显示的 6 位数字" autocomplete="off" enterkeyhint="done">
+    </div>
+    <div class="sheetfoot">
+      <button id="pairOk">同步</button>
+    </div>
+  </div>
+</div>
+
 <div class="veil" id="diagVeil">
   <div class="sheet">
     <div class="sheethead">
@@ -222,6 +251,34 @@
         <span>错误单独保留，不被普通日志挤掉</span>
         <button class="switch" id="setProtect" role="switch" aria-checked="true" aria-label="错误单独保留"><i></i></button>
       </div>
+    </div>
+
+    <div class="sgroup">
+      <div class="gtitle">清单</div>
+      <div class="crow">
+        <span>按住可拖动排序</span>
+        <button class="switch" id="setReorder" role="switch" aria-checked="false" aria-label="按住可拖动排序"><i></i></button>
+      </div>
+    </div>
+
+    <div class="sgroup">
+      <div class="gtitle">局域网</div>
+      <div class="crow">
+        <span>允许被发现</span>
+        <button class="switch" id="setDiscover" role="switch" aria-checked="false" aria-label="允许被发现"><i></i></button>
+      </div>
+      <div class="srow">
+        <div class="lab"><span>本机配对码</span><em id="lanSelfNote"></em></div>
+        <div class="segs">
+          <button class="seg code" id="pairCodeBtn" type="button" aria-label="本机配对码"></button>
+          <button class="seg" id="pairNew" type="button">换一个</button>
+        </div>
+      </div>
+      <div class="srow">
+        <div class="lab"><span>附近设备</span><em id="pairNote"></em></div>
+        <div class="segs"><button class="seg" id="lanScanBtn" type="button">搜索</button></div>
+      </div>
+      <div id="pairList"></div>
     </div>
 
     <div class="sgroup">

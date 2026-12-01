@@ -6,6 +6,8 @@
   const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const shift = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
   const todayStr = () => ymd(new Date());
+  // 配对码：6 位数字，纯本地生成，用来和另一台设备对号
+  const genPairCode = () => String(Math.floor(100000 + Math.random() * 900000));
 
   // ── 设置项（要在 db 初始化之前定义好）──
   const STAT_WINS = ['all', '365', '90', '30'];
@@ -14,7 +16,7 @@
   const LIM_MIN = 50, LIM_MAX = 5000;
   const BOOT_LIMITS = [1000, 2000, 4000, 0];
   const BOOT_LABEL = { 1000: '1 秒', 2000: '2 秒', 4000: '4 秒', 0: '关闭' };
-  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000 };
+  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000, reorder: false, discover: false };
 
   let db = load();
   let day = todayStr();
@@ -36,6 +38,8 @@
     out.protectErr = s.protectErr === false ? false : SET_DEF.protectErr;
     const bl = Number(s.bootLimit);
     out.bootLimit = BOOT_LIMITS.indexOf(bl) >= 0 ? bl : SET_DEF.bootLimit;
+    out.reorder = s.reorder === true;
+    out.discover = s.discover === true;
     return out;
   }
   function set() {
@@ -53,18 +57,21 @@
           if (!d.notes || typeof d.notes !== 'object' || Array.isArray(d.notes)) d.notes = {};
           if (!Array.isArray(d.countdowns)) d.countdowns = [];
           if (!Array.isArray(d.trash)) d.trash = [];
+          if (!Array.isArray(d.peers)) d.peers = [];
+          if (!/^\d{6}$/.test(String(d.pairCode || ''))) d.pairCode = genPairCode();
           if (!d.cdNextId || typeof d.cdNextId !== 'number') d.cdNextId = d.countdowns.reduce((m, i) => Math.max(m, i.id || 0), 0) + 1;
           d.settings = normSet(d.settings);
           return d;
         }
       }
     } catch (e) {}
-    return { v: 1, nextId: 1, items: [], notes: {}, countdowns: [], cdNextId: 1, trash: [], settings: normSet(null) };
+    return { v: 1, nextId: 1, items: [], notes: {}, countdowns: [], cdNextId: 1, trash: [], settings: normSet(null), pairCode: genPairCode(), peers: [] };
   }
   function save() {
     const prev = localStorage.getItem(KEY);
     if (prev) localStorage.setItem(KEY + '.bak', prev);
     localStorage.setItem(KEY, JSON.stringify(db));
+    lanPush();
   }
 
   // ── 输入草稿：正在打字但还没保存的那一段，先放这里，被杀进程也能捡回来 ──
@@ -103,7 +110,19 @@
       }
     } catch (e) {}
   }
-  const itemsOf = (d) => db.items.filter((i) => i.day === d).sort((a, b) => a.id - b.id);
+  // 排序值：老数据没有 ord，就按 id 当排序值；拖过一次之后每条都会有 ord（10、20、30…）
+  const effOrd = (i) => (typeof i.ord === 'number' ? i.ord : (i.id || 0));
+  const itemsOf = (d) => db.items.filter((i) => i.day === d).sort((a, b) => effOrd(a) - effOrd(b) || (a.id - b.id));
+  function nextOrd(d) {
+    const xs = db.items.filter((i) => i.day === d);
+    return (xs.length ? xs.reduce((m, i) => Math.max(m, effOrd(i)), 0) : 0) + 10;
+  }
+  function setOrdByDom(d, ids) {
+    ids.forEach((id, k) => {
+      const it = db.items.find((x) => x.id === id);
+      if (it) it.ord = (k + 1) * 10;
+    });
+  }
 
   // ── 日志（只存本机，条数与级别在「设置」里可调；错误可单独保留）──
   const LOG_KEY = 'planbook.logs';
@@ -187,6 +206,7 @@
     const items = itemsOf(day);
     const list = $('list');
     list.innerHTML = '';
+    list.classList.toggle('reorder', !!set().reorder);
     if (!items.length) {
       list.innerHTML = '<li class="empty"><div class="bubble"><span>＋</span></div><p>这一天还没有计划</p><small>点＋就能写一条</small></li>';
       const bub = list.querySelector('.bubble');
@@ -307,7 +327,7 @@
 
   /** 点＋：直接在列表里插一条空的，就地输入（回车或点别处保存） */
   function addBlank() {
-    const it = { id: db.nextId++, day, content: '', done: false, createdAt: new Date().toISOString() };
+    const it = { id: db.nextId++, day, content: '', done: false, createdAt: new Date().toISOString(), ord: nextOrd(day) };
     db.items.push(it);
     save();
     renderToday();
@@ -737,7 +757,8 @@
       if (db.items.some((x) => x.day === i.day && x.content === i.content)) return;
       db.items.push({
         id: db.nextId++, day: i.day, content: String(i.content).slice(0, 500),
-        done: !!i.done, createdAt: i.createdAt || new Date().toISOString(), doneAt: i.doneAt || null
+        done: !!i.done, createdAt: i.createdAt || new Date().toISOString(), doneAt: i.doneAt || null,
+        ord: nextOrd(i.day)
       });
       added++;
     });
@@ -1044,6 +1065,10 @@
       logEvent('action', '启动慢提醒改为「' + BOOT_LABEL[v] + '」');
     });
     $('setProtect').setAttribute('aria-checked', st.protectErr ? 'true' : 'false');
+    $('setReorder').setAttribute('aria-checked', st.reorder ? 'true' : 'false');
+    $('pairCodeBtn').textContent = fmtCode(ownCode());
+    renderLan();
+    renderPeers();
     $('setStatNote').textContent = STAT_LABEL[st.statsWin];
     $('setLogNote').textContent = LEVEL_LABEL[st.logLevel] === '常规' ? '动作 / 更新 / 错误' : LEVEL_LABEL[st.logLevel];
     $('setLimNote').textContent = '面板 ' + logs.length + ' 条 · 文件不设限';
@@ -1329,11 +1354,348 @@
     st.protectErr = !st.protectErr;
     save(); buzz(6); trimLogs(); renderSettings();
   });
+  $('setReorder').addEventListener('click', () => {
+    const st = set();
+    st.reorder = !st.reorder;
+    save(); buzz(6); renderSettings(); renderToday();
+    logEvent('action', '按住拖动排序：' + (st.reorder ? '开' : '关'));
+  });
   $('setReset').addEventListener('click', () => {
     db.settings = normSet(null);
-    save(); trimLogs(); renderSettings(); renderStats();
+    save(); trimLogs(); renderSettings(); renderStats(); renderToday();
     toast('设置已恢复默认');
   });
+  // ── 局域网同步（第一版）：允许被发现 → 搜设备 → 选一台 → 确认 → 输对方的码 → 拉取/合并/推回 ──
+  const fmtCode = (c) => String(c || '').replace(/^(\d{3})(\d{3})$/, '$1 $2');
+  function ownCode() {
+    if (!/^\d{6}$/.test(String(db.pairCode || ''))) db.pairCode = genPairCode();
+    return db.pairCode;
+  }
+  function dump() {
+    return JSON.stringify({ v: 1, items: db.items, notes: db.notes || {}, countdowns: db.countdowns || [] });
+  }
+  /** 把当前数据推给壳子，别的设备来拉时拿到的就是它 */
+  function lanPush() {
+    if (window.PlanApp && window.PlanApp.lanSetSnapshot) {
+      try { window.PlanApp.lanSetSnapshot(dump()); } catch (e) {}
+    }
+  }
+  /** 壳子收到别人的快照后调这个：并进来，再返回合并后的快照 */
+  window.__lanMerge = function (payload) {
+    let remote = null;
+    try { remote = typeof payload === 'string' ? JSON.parse(payload) : payload; } catch (e) { remote = null; }
+    if (!remote) return JSON.stringify({ json: '', added: 0, changed: 0 });
+    let added = 0, changed = 0;
+    (remote.items || []).forEach((i) => {
+      if (!i || !i.day || !i.content) return;
+      const hit = db.items.find((x) => x.day === i.day && x.content === String(i.content).slice(0, 500));
+      if (!hit) {
+        db.items.push({
+          id: db.nextId++, day: i.day, content: String(i.content).slice(0, 500),
+          done: !!i.done, createdAt: i.createdAt || new Date().toISOString(), doneAt: i.doneAt || null,
+          ord: nextOrd(i.day)
+        });
+        added++;
+      } else if (i.done && !hit.done) {
+        hit.done = true;
+        hit.doneAt = i.doneAt || new Date().toISOString();
+        changed++;
+      }
+    });
+    const notes = remote.notes || {};
+    Object.keys(notes).forEach((d) => {
+      if (!db.notes[d] && notes[d]) { db.notes[d] = String(notes[d]).slice(0, 5000); changed++; }
+    });
+    (remote.countdowns || []).forEach((c) => {
+      if (!c || !c.title) return;
+      const due = (typeof c.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.due)) ? c.due : null;
+      if (db.countdowns.some((x) => x.title === c.title && x.due === due)) return;
+      db.countdowns.push({
+        id: db.cdNextId++, title: String(c.title).slice(0, 120), due,
+        remind: c.remind !== false, done: !!c.done, createdAt: c.createdAt || new Date().toISOString()
+      });
+      added++;
+    });
+    if (added || changed) { save(); refresh(); }
+    const out = dump();
+    lanPush();
+    logEvent('io', '同步合入：新增 ' + added + ' 条，变更 ' + changed + ' 条');
+    return JSON.stringify({ json: out, added: added, changed: changed });
+  };
+
+  let lanOn = false, pendingPeer = null, scanTimer = 0, syncTimer = 0;
+  function lanState() {
+    try { return JSON.parse(window.PlanApp.lanSelf()); } catch (e) { return { on: false, ip: '', port: 0 }; }
+  }
+  function renderLan() {
+    const st = lanState();
+    lanOn = !!st.on;
+    $('setDiscover').setAttribute('aria-checked', lanOn ? 'true' : 'false');
+    $('lanSelfNote').textContent = (lanOn && st.ip) ? st.ip + ' : ' + st.port : '';
+  }
+  // 启动/重载后把 Java 那边的服务状态跟设置对齐：设置里开着就起服务，关了且服务还在就关掉
+  function syncLanBoot() {
+    if (!window.PlanApp || !window.PlanApp.lanStart) return;
+    const want = !!set().discover;
+    const st = lanState();
+    if (want && !st.on) {
+      const port = window.PlanApp.lanStart(ownCode());
+      if (!port) { db.settings.discover = false; save(); }
+    } else if (!want && st.on) {
+      window.PlanApp.lanStop();
+    }
+    renderLan();
+  }
+  function renderPeers() {
+    const box = $('pairList');
+    if (!box) return;
+    const list = db.peers || [];
+    $('pairNote').textContent = list.length ? list.length + ' 台' : '';
+    box.innerHTML = '';
+    list.forEach((p) => {
+      const row = document.createElement('div');
+      row.className = 'crow';
+      const lab = document.createElement('span');
+      const name = p.name || '每日计划';
+      lab.textContent = name + (p.host ? ' · ' + p.host : '') + ' · ' + fmtCode(p.code);
+      const btn = document.createElement('button');
+      btn.className = 'seg';
+      btn.type = 'button';
+      btn.textContent = '解除';
+      btn.addEventListener('click', () => {
+        db.peers = (db.peers || []).filter((x) => x.code !== p.code || x.host !== p.host);
+        save(); renderSettings(); logEvent('action', '解除配对：' + p.code);
+      });
+      row.append(lab, btn);
+      box.appendChild(row);
+    });
+  }
+
+  function renderScanList() {
+    const box = $('scanList');
+    let list = [];
+    try { list = JSON.parse(window.PlanApp.lanDevices()); } catch (e) { list = []; }
+    if (!list.length) {
+      if (!box.querySelector('.tempty')) box.innerHTML = '<div class="tempty">附近还没有设备</div>';
+      return;
+    }
+    box.innerHTML = '';
+    list.forEach((d) => {
+      const b = document.createElement('button');
+      b.className = 'devrow';
+      b.type = 'button';
+      const n = document.createElement('span');
+      n.textContent = d.name || '每日计划';
+      const ip = document.createElement('em');
+      ip.textContent = d.host + ':' + String(d.port);
+      const ar = document.createElement('b');
+      ar.textContent = '›';
+      b.append(n, ip, ar);
+      b.addEventListener('click', () => {
+        pendingPeer = d;
+        $('scanVeil').classList.remove('show');
+        openPair();
+      });
+      box.appendChild(b);
+    });
+  }
+  function openScan() {
+    if (!window.PlanApp || !window.PlanApp.lanScan) { toast('这个版本还不支持'); return; }
+    if (!lanState().on) toast('提示：本机没开"允许被发现"，对方搜不到你');
+    $('scanList').innerHTML = '<div class="tempty">正在搜索…</div>';
+    $('scanTip').textContent = '搜索中';
+    $('scanVeil').classList.add('show');
+    clearInterval(scanTimer);
+    window.PlanApp.lanScan();
+    let n = 0;
+    scanTimer = setInterval(() => {
+      n++;
+      renderScanList();
+      if (n >= 6) {
+        clearInterval(scanTimer);
+        let list = [];
+        try { list = JSON.parse(window.PlanApp.lanDevices()); } catch (e) {}
+        $('scanTip').textContent = list.length ? '搜到 ' + list.length + ' 台' : '没搜到，确认两台在同一个 Wi-Fi';
+      }
+    }, 500);
+  }
+  function openPair() {
+    $('pairInput').value = '';
+    $('pairTitle').textContent = pendingPeer ? ('输入 ' + (pendingPeer.name || '对方') + ' 的配对码') : '输入配对码';
+    $('pairVeil').classList.add('show');
+    setTimeout(() => { try { $('pairInput').focus(); } catch (e) {} }, 40);
+  }
+  function closePair() { $('pairVeil').classList.remove('show'); }
+  function submitPair() {
+    const digits = String($('pairInput').value || '').replace(/\D/g, '');
+    if (digits.length !== 6) { toast('配对码是 6 位数字'); return; }
+    if (digits === ownCode()) { toast('这是本机的码，填对方的'); return; }
+    if (!pendingPeer) { closePair(); return; }
+    const peer = pendingPeer;
+    pendingPeer = null;
+    closePair();
+    toast('正在同步…');
+    window.PlanApp.lanSync(peer.host, peer.port, digits);
+    clearInterval(syncTimer);
+    let n = 0;
+    syncTimer = setInterval(() => {
+      n++;
+      let st = {};
+      try { st = JSON.parse(window.PlanApp.lanStatus()); } catch (e) {}
+      if (st.state === 'done') {
+        clearInterval(syncTimer);
+        db.peers = db.peers || [];
+        if (!db.peers.some((p) => p.code === digits && p.host === peer.host)) {
+          db.peers.push({ code: digits, name: peer.name, host: peer.host, at: new Date().toISOString() });
+        }
+        save(); renderSettings(); buzz(10);
+        toast(st.added ? '同步完成，新增 ' + st.added + ' 条' : '同步完成，没有新内容');
+        logEvent('action', '局域网同步完成：' + peer.host + ' 新增 ' + (st.added || 0));
+      } else if (st.state === 'fail') {
+        clearInterval(syncTimer);
+        toast(st.err === 'pull' ? '连不上，或配对码不对' : '同步没成功，稍后再试');
+        logEvent('error', '局域网同步失败：' + (st.err || 'unknown'));
+      } else if (n > 24) {
+        clearInterval(syncTimer);
+        toast('同步超时，先别退出再试一次');
+      }
+    }, 500);
+  }
+
+  $('setDiscover').addEventListener('click', () => {
+    if (!window.PlanApp || !window.PlanApp.lanStart) { toast('这个版本还不支持'); return; }
+    if (lanState().on) {
+      window.PlanApp.lanStop();
+      toast('已停止被发现');
+    } else {
+      const port = window.PlanApp.lanStart(ownCode());
+      if (!port) { toast('端口被占，没开起来'); }
+      else { lanPush(); toast('已开启，别的设备能搜到这台'); }
+    }
+    buzz(6);
+    db.settings.discover = lanState().on;
+    save(); renderSettings();
+    logEvent('action', '允许被发现：' + (lanState().on ? '开' : '关'));
+  });
+  $('lanScanBtn').addEventListener('click', openScan);
+  $('scanClose').addEventListener('click', () => $('scanVeil').classList.remove('show'));
+  $('scanAgain').addEventListener('click', () => { window.PlanApp.lanScan(); openScan(); });
+  $('scanVeil').addEventListener('click', (e) => { if (e.target === $('scanVeil')) $('scanVeil').classList.remove('show'); });
+  $('pairNew').addEventListener('click', () => {
+    db.pairCode = genPairCode();
+    save(); renderSettings(); buzz(6);
+    if (lanState().on) window.PlanApp.lanStart(db.pairCode);
+    logEvent('action', '更换配对码：' + db.pairCode);
+  });
+  $('pairClose').addEventListener('click', closePair);
+  $('pairOk').addEventListener('click', submitPair);
+  $('pairInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitPair(); } });
+  $('pairVeil').addEventListener('click', (e) => { if (e.target === $('pairVeil')) closePair(); });
+
+  // ── 按住拖动排序（设置里打开「按住可拖动排序」才生效）
+  //    触屏走 touch 事件；桌面/鼠标环境走 mouse 事件，两条腿共用同一套拖动逻辑
+  let dg = null, suppressTill = 0;
+
+  function dragBegin(li, y, x) {
+    if (!set().reorder) return;
+    dg = { li, y, x, active: false, base: 0, off: 0 };
+    dg.timer = setTimeout(dragStart, 300);
+  }
+  function dragStart() {
+    if (!dg) return;
+    const li = dg.li;
+    dg.active = true;
+    dg.base = li.getBoundingClientRect().top;
+    dg.off = dg.y - dg.base;
+    li.classList.add('drag');
+    document.body.classList.add('dragging');
+    buzz(12);
+  }
+  function dragSwap(ref, where, y) {
+    const li = dg.li;
+    li.style.transform = 'none';
+    if (where === 'after') ref.after(li); else ref.before(li);
+    dg.base = li.getBoundingClientRect().top;
+    li.style.transform = 'translateY(' + (y - dg.off - dg.base) + 'px)';
+  }
+  /** 返回 true 表示这次移动已经被拖动手势吃掉了（调用方别再滚动页面） */
+  function dragMoveTo(y, x, stop) {
+    if (!dg) return false;
+    if (!dg.active) {
+      if (Math.abs(y - dg.y) > 10 || Math.abs(x - dg.x) > 10) { clearTimeout(dg.timer); dg = null; }
+      return false;
+    }
+    if (stop) stop();
+    const li = dg.li;
+    li.style.transform = 'translateY(' + (y - dg.off - dg.base) + 'px)';
+    const r = li.getBoundingClientRect();
+    const c = r.top + r.height / 2;
+    const nx = li.nextElementSibling, pv = li.previousElementSibling;
+    if (nx && nx.classList && nx.classList.contains('item')) {
+      const nr = nx.getBoundingClientRect();
+      if (c > nr.top + nr.height / 2) { dragSwap(nx, 'after', y); return true; }
+    }
+    if (pv && pv.classList && pv.classList.contains('item')) {
+      const pr = pv.getBoundingClientRect();
+      if (c < pr.top + pr.height / 2) { dragSwap(pv, 'before', y); return true; }
+    }
+    return true;
+  }
+  function dragFinish() {
+    if (!dg) return;
+    clearTimeout(dg.timer);
+    const wasActive = dg.active;
+    const li = dg.li;
+    dg = null;
+    if (!wasActive) return;
+    li.style.transform = '';
+    li.classList.remove('drag');
+    document.body.classList.remove('dragging');
+    const ids = Array.from($('list').querySelectorAll('li.item')).map((n) => Number(n.dataset.id));
+    setOrdByDom(day, ids);
+    save();
+    suppressTill = Date.now() + 380;
+    renderToday();
+    buzz(8);
+    logEvent('action', '调整顺序：' + ids.join(','));
+  }
+
+  function dragTarget(e) {
+    const tgt = e.target;
+    if (!tgt || !tgt.closest) return null;
+    if (tgt.closest('.check,.del')) return null;
+    return tgt.closest('li.item');
+  }
+  $('list').addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    const li = dragTarget(e);
+    if (!li) return;
+    const t = e.touches[0];
+    dragBegin(li, t.clientY, t.clientX);
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    dragMoveTo(t.clientY, t.clientX, () => e.preventDefault());
+  }, { passive: false });
+  document.addEventListener('touchend', dragFinish, { passive: true });
+  document.addEventListener('touchcancel', dragFinish, { passive: true });
+
+  // 鼠标（电脑浏览器、以及部分 WebView 环境会把注入事件当鼠标）
+  $('list').addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    const li = dragTarget(e);
+    if (!li) return;
+    dragBegin(li, e.clientY, e.clientX);
+  });
+  document.addEventListener('mousemove', (e) => { dragMoveTo(e.clientY, e.clientX, null); });
+  document.addEventListener('mouseup', dragFinish);
+
+  // 拖完那一下别顺带把条目点进编辑态
+  $('list').addEventListener('click', (e) => {
+    if (Date.now() < suppressTill) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  $('list').addEventListener('contextmenu', (e) => { if (set().reorder) e.preventDefault(); });
+
   function applyLim(silent) {
     const st = set();
     const v = Math.round(Number($('limCustom').value));
@@ -1515,6 +1877,7 @@
 
   restoreDraft();
   setView('today');
+  syncLanBoot();
   syncReminders();
   window.addEventListener('resize', fitPad);
   window.addEventListener('orientationchange', () => setTimeout(fitPad, 260));
@@ -1532,3 +1895,4 @@
     bootReport();
   }
 })();
+
