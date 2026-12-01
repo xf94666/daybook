@@ -150,8 +150,57 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void update(String url) {
-            up.download(url);
+        public void update(final String url) {
+            if (url == null || url.length() == 0) return;
+            String[] items = new String[]{"用浏览器下载（可自己选下载器）", "App 内下载并安装", "复制下载链接"};
+            try {
+                new android.app.AlertDialog.Builder(act)
+                        .setTitle("选择下载方式")
+                        .setItems(items, new android.content.DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(android.content.DialogInterface d, int which) {
+                                if (which == 0) openInBrowser(url);
+                                else if (which == 1) up.download(url);
+                                else copyLink(url);
+                            }
+                        })
+                        .setNegativeButton("取消", null)
+                        .show();
+                uiLog("打开下载方式选择");
+            } catch (Exception e) {
+                up.download(url);
+            }
+        }
+
+        /** 交给系统选择器：浏览器、下载工具都能选，绕开厂商下载管理器 */
+        private void openInBrowser(String url) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                act.startActivity(Intent.createChooser(i, "选择浏览器或下载工具"));
+                uiLog("用浏览器下载");
+            } catch (Exception e) {
+                copyLink(url);
+            }
+        }
+
+        private void copyLink(String url) {
+            try {
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager) act.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("下载链接", url));
+                Toast.makeText(act, "链接已复制，粘贴到任意浏览器即可下载", Toast.LENGTH_LONG).show();
+                uiLog("复制下载链接");
+            } catch (Exception ignored) {
+            }
+        }
+
+        private void uiLog(String msg) {
+            try {
+                ((MainActivity) act).web.evaluateJavascript(
+                        "window.__log && window.__log('update','" + msg + "')", null);
+            } catch (Exception ignored) {
+            }
         }
 
         /** 倒计时提醒：传 [{id,due,title}] 进来，按截止日排系统闹钟 */

@@ -1637,14 +1637,19 @@
       return;
     }
     logEvent('update', '发现新版本 ' + r.tag);
-    toast('发现新版本 ' + r.tag + ' · 点此下载', () => {
-      if (window.PlanApp) { logEvent('update', '开始下载 ' + r.tag); toast('开始下载…'); window.PlanApp.update(r.url); }
+    toast('发现新版本 ' + r.tag + ' · 点此选下载方式', () => {
+      if (window.PlanApp) {
+        logEvent('update', '打开下载方式选择 ' + r.tag);
+        window.PlanApp.update(r.url);
+      }
     });
   };
   window.__updateFailed = function () {
     logEvent('error', '更新下载或安装失败');
     toast('下载或安装失败，请稍后再试');
   };
+  // 原生壳里可以让 Java 往诊断日志里补一条
+  window.__log = function (k, m) { try { logEvent(k, m); } catch (e) {} };
 
   if (window.PlanApp) {
     try { $('verLine').textContent = '当前版本 ' + window.PlanApp.version() + ' · 更新来自 GitHub Releases'; } catch (e) {}
