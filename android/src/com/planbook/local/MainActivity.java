@@ -234,8 +234,18 @@ public class MainActivity extends Activity {
         ui.removeCallbacks(timeoutTask);
         long ms = SystemClock.uptimeMillis() - launchedAt;
         SharedPreferences sp = getSharedPreferences(PREF_BOOT, MODE_PRIVATE);
+        String at = new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(new Date());
+        // 最近 6 次启动耗时留档，诊断页看趋势用；格式 "ms@时间;ms@时间"
+        String[] old = sp.getString("history", "").split(";");
+        StringBuilder sb = new StringBuilder();
+        int start = Math.max(0, old.length - 5);
+        for (int i = start; i < old.length; i++) {
+            if (old[i] != null && old[i].length() > 0) sb.append(old[i]).append(';');
+        }
+        sb.append(ms).append('@').append(at);
         sp.edit().putLong("lastMs", ms)
-                .putString("lastAt", new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(new Date()))
+                .putString("lastAt", at)
+                .putString("history", sb.toString())
                 .apply();
         mask.setVisibility(View.GONE);
         logBoot("页面就绪 " + ms + " ms");
@@ -302,7 +312,8 @@ public class MainActivity extends Activity {
             sb.append("\"timeouts\":").append(sp.getInt("timeouts", 0)).append(',');
             sb.append("\"retries\":").append(sp.getInt("retries", 0)).append(',');
             sb.append("\"crashes\":").append(sp.getInt("crashes", 0)).append(',');
-            sb.append("\"lastAt\":\"").append(sp.getString("lastAt", "")).append("\"");
+            sb.append("\"lastAt\":\"").append(sp.getString("lastAt", "")).append("\",");
+            sb.append("\"history\":\"").append(sp.getString("history", "")).append("\"");
             sb.append("}");
             return sb.toString();
         }

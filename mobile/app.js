@@ -11,7 +11,9 @@
   const STAT_WINS = ['all', '365', '90', '30'];
   const LOG_LEVELS = ['debug', 'info', 'error', 'off'];
   const LOG_LIMITS = [50, 100, 200, 500];
-  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 100, protectErr: true };
+  const BOOT_LIMITS = [1000, 2000, 4000, 0];
+  const BOOT_LABEL = { 1000: '1 秒', 2000: '2 秒', 4000: '4 秒', 0: '关闭' };
+  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 100, protectErr: true, bootLimit: 2000 };
 
   let db = load();
   let day = todayStr();
@@ -31,6 +33,8 @@
     const lim = Number(s.logLimit);
     out.logLimit = LOG_LIMITS.indexOf(lim) >= 0 ? lim : SET_DEF.logLimit;
     out.protectErr = s.protectErr === false ? false : SET_DEF.protectErr;
+    const bl = Number(s.bootLimit);
+    out.bootLimit = BOOT_LIMITS.indexOf(bl) >= 0 ? bl : SET_DEF.bootLimit;
     return out;
   }
   function set() {
@@ -879,13 +883,32 @@
     segs('setLimSegs', LOG_LIMITS.map((v) => ({ v: v, t: String(v) + ' 条' })), st.logLimit, (v) => {
       st.logLimit = v; save(); buzz(6); trimLogs(); renderSettings();
     });
+    segs('setBootSegs', BOOT_LIMITS.map((v) => ({ v: v, t: BOOT_LABEL[v] })), st.bootLimit, (v) => {
+      st.bootLimit = v; save(); buzz(6); renderSettings();
+      logEvent('action', '启动慢提醒改为「' + BOOT_LABEL[v] + '」');
+    });
     $('setProtect').setAttribute('aria-checked', st.protectErr ? 'true' : 'false');
     $('setStatNote').textContent = STAT_LABEL[st.statsWin];
     $('setLogNote').textContent = LEVEL_LABEL[st.logLevel] === '常规' ? '动作 / 更新 / 错误' : LEVEL_LABEL[st.logLevel];
     $('setLimNote').textContent = '当前 ' + logs.length + ' 条';
+    $('setBootNote').textContent = st.bootLimit ? '超过 ' + BOOT_LABEL[st.bootLimit] + ' 记一条' : '不记录';
   }
 
   // ── 诊断 ──
+  /** 启动耗时超线就留一条日志，方便事后回看是哪几次慢了 */
+  function bootReport() {
+    if (!window.PlanApp || !window.PlanApp.bootInfo) return;
+    try {
+      const b = JSON.parse(window.PlanApp.bootInfo());
+      const lim = set().bootLimit;
+      if (!lim || !b.readyMs || b.readyMs <= lim) return;
+      const msg = '启动用 ' + b.readyMs + ' ms，超过提醒线 ' + lim + ' ms'
+        + (b.crashes ? '；渲染进程重建 ' + b.crashes + ' 次' : '')
+        + (b.timeouts ? '；超时 ' + b.timeouts + ' 次' : '');
+      logEvent(b.readyMs > lim * 2 ? 'error' : 'slow', msg);
+    } catch (e) {}
+  }
+
   function fmtLogTime(iso) {
     const d = new Date(iso);
     return pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
@@ -915,13 +938,18 @@
     if (window.PlanApp && window.PlanApp.bootInfo) {
       try {
         const b = JSON.parse(window.PlanApp.bootInfo());
+        const lim = set().bootLimit;
+        const grade = !b.readyMs ? '' : (lim && b.readyMs > lim ? (b.readyMs > lim * 2 ? ' · 很慢' : ' · 偏慢') : ' · 正常');
         const bits = [];
-        bits.push(b.readyMs ? '就绪 ' + b.readyMs + ' ms' : '就绪 —');
+        bits.push(b.readyMs ? '就绪 ' + b.readyMs + ' ms' + grade : '就绪 —');
         if (b.crashes) bits.push('重建 ' + b.crashes + ' 次');
         if (b.timeouts) bits.push('超时 ' + b.timeouts + ' 次');
         if (b.retries) bits.push('手动重试 ' + b.retries + ' 次');
         if (b.lastAt) bits.push(b.lastAt);
         rows.push(['启动', bits.join(' · ')]);
+        const hist = String(b.history || '').split(';').filter((x) => x)
+          .map((x) => x.split('@')[0]).slice(-4);
+        if (hist.length > 1) rows.push(['最近启动', hist.join(' / ') + ' ms']);
       } catch (e) {}
     }
     $('dinfo').innerHTML = rows
@@ -1157,5 +1185,6 @@
   // 通知原生壳撤掉「正在加载」遮罩；没及时撤会被壳超时接管
   if (window.PlanApp && window.PlanApp.ready) {
     try { window.PlanApp.ready(); } catch (e) {}
+    bootReport();
   }
 })();
