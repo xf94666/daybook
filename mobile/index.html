@@ -958,7 +958,6 @@
     if (!box) return;
     box.innerHTML = '';
     const list = db.trash || [];
-    if (!list.length) trashOpen = false;
 
     const card = document.createElement('div');
     card.className = 'hcard trashbox';
