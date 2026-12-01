@@ -53,13 +53,15 @@ Write-Host '> aapt2 compile'
 & $aapt2 compile --dir (Join-Path $root 'res') -o (Join-Path $gen 'res.zip')
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile 失败' }
 
-# 版本号：用 git 提交数，天然单调递增，能直接对上 GitHub Release 的 tag（v12 / v13 ...）
-$repoRoot = Split-Path $root -Parent
-$rev = 0
-try { $rev = [int](git -C $repoRoot rev-list --count HEAD) } catch { $rev = 0 }
-if ($rev -le 0) { $rev = 1 }
-$versionName = "1.$rev"
-Write-Host "> 版本: 1.$rev (versionCode $rev)"
+# 版本号：只看 version.txt，只有发版时手动 +1（不再跟 commit 数绑定，免得随便改点东西版本就跳）
+$vf = Join-Path $root 'version.txt'
+if (-not (Test-Path $vf)) { Set-Content -LiteralPath $vf -Value '1.1' -Encoding UTF8 -NoNewline }
+$versionName = (Get-Content -LiteralPath $vf -Raw).Trim()
+$verCode = 0
+try { $verCode = [int]($versionName.Split('.')[-1]) } catch { $verCode = 1 }
+if ($verCode -le 0) { $verCode = 1 }
+$rev = $verCode
+Write-Host "> 版本: $versionName (versionCode $verCode)"
 
 $mfSrc = Join-Path $root 'AndroidManifest.xml'
 $mfGen = Join-Path $gen 'AndroidManifest.xml'
