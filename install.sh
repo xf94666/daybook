@@ -40,8 +40,18 @@ if [ -z "$NODE_BIN" ]; then
     mv "runtime/node-$NODE_VER-linux-x64" "$NODE_DIR"
     rm -rf "$tmp"
     NODE_BIN="$NODE_DIR/bin/node"
+    # 本项目零依赖，用不到 npm / npx / corepack / 头文件，裁掉能省约 80MB 磁盘
+    rm -rf "$NODE_DIR/lib/node_modules" "$NODE_DIR/include" "$NODE_DIR/share" \
+           "$NODE_DIR/bin/npm" "$NODE_DIR/bin/npx" "$NODE_DIR/bin/corepack"
     echo "==> node $("$NODE_BIN" -v) 就绪（占用约 $(( $(du -sm "$NODE_DIR" | cut -f1) )) MB 磁盘）"
   fi
+fi
+
+# 已存在的运行时也顺手裁一次（幂等）
+if [ -d "$NODE_DIR/lib/node_modules" ]; then
+  rm -rf "$NODE_DIR/lib/node_modules" "$NODE_DIR/include" "$NODE_DIR/share" \
+         "$NODE_DIR/bin/npm" "$NODE_DIR/bin/npx" "$NODE_DIR/bin/corepack"
+  echo "==> 清理运行时冗余，当前占用 $(( $(du -sm "$NODE_DIR" | cut -f1) )) MB"
 fi
 
 # ---------- 2. 运行用户与数据目录 ----------
