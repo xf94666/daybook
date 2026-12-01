@@ -33,5 +33,11 @@
         <receiver
             android:name=".Reminders$Rcv"
             android:exported="false" />
+
+        <provider
+            android:name=".ApkProvider"
+            android:authorities="com.planbook.local.apk"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

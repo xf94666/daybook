@@ -1,11 +1,13 @@
 package com.planbook.local;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
-import android.app.DownloadManager;
-import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.webkit.WebView;
@@ -14,6 +16,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -32,6 +37,9 @@ public class Updater {
     private final Context ctx;
     private final WebView web;
     private final Handler ui = new Handler(Looper.getMainLooper());
+
+    private static final String CH_UPDATE = "planbook.update";
+    private static final int ID_UPDATE = 9101;
 
     public Updater(Context c, WebView w) {
         ctx = c;
@@ -143,53 +151,145 @@ public class Updater {
         }).start();
     }
 
-    /** 下载 release 里的 apk，完成后拉起系统安装器 */
+    /** 自己下载 apk（不碰系统 DownloadManager，避免被厂商下载器接管），完成后拉起系统安装器 */
     public void download(final String url) {
         if (url == null || url.length() == 0) return;
-        try {
-            final DownloadManager dm = (DownloadManager) ctx.getSystemService(Context.DOWNLOAD_SERVICE);
-            DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-            req.setTitle("每日计划更新");
-            req.setDescription("正在下载新版本");
-            req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            req.setDestinationInExternalFilesDir(ctx, "updates", "daybook-update.apk");
-            final long id = dm.enqueue(req);
+        new Thread(new Runnable() {
+            public void run() {
+                doDownload(url);
+            }
+        }).start();
+    }
 
-            new Thread(new Runnable() {
-                public void run() {
-                    while (true) {
-                        int status = -1;
-                        DownloadManager.Query q = new DownloadManager.Query().setFilterById(id);
-                        Cursor cur = dm.query(q);
-                        if (cur != null) {
-                            if (cur.moveToFirst()) {
-                                status = cur.getInt(cur.getColumnIndex(DownloadManager.COLUMN_STATUS));
-                            }
-                            cur.close();
-                        }
-                        if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                            final Uri u = dm.getUriForDownloadedFile(id);
-                            ui.post(new Runnable() {
-                                public void run() {
-                                    install(u);
-                                }
-                            });
-                            return;
-                        }
-                        if (status == DownloadManager.STATUS_FAILED) {
-                            push("window.__updateFailed && window.__updateFailed()");
-                            return;
-                        }
-                        try {
-                            Thread.sleep(700);
-                        } catch (Exception e) {
-                            return;
-                        }
+    private void doDownload(String url) {
+        File dir = new File(ctx.getCacheDir(), "updates");
+        if (!dir.exists() && !dir.mkdirs()) {
+            fail("建目录失败");
+            return;
+        }
+        File out = new File(dir, "daybook-update.apk");
+        if (out.exists() && !out.delete()) {
+            fail("旧包删不掉");
+            return;
+        }
+        HttpURLConnection conn = null;
+        FileOutputStream fos = null;
+        try {
+            String u = url;
+            for (int hop = 0; hop < 5; hop++) {
+                conn = (HttpURLConnection) new URL(u).openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(20000);
+                conn.setRequestProperty("User-Agent", "daybook-updater");
+                conn.setInstanceFollowRedirects(true);
+                int code = conn.getResponseCode();
+                if (code >= 300 && code < 400) {
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    if (loc == null || loc.length() == 0) throw new RuntimeException("跳转没给地址");
+                    u = loc.startsWith("http") ? loc : new URL(new URL(url), loc).toString();
+                    continue;
+                }
+                if (code != 200) throw new RuntimeException("HTTP " + code);
+                break;
+            }
+            if (conn == null) throw new RuntimeException("没连上");
+
+            long total = -1;
+            try {
+                total = conn.getContentLengthLong();
+            } catch (Exception ignored) {
+            }
+            InputStream in = conn.getInputStream();
+            fos = new FileOutputStream(out);
+            byte[] buf = new byte[8192];
+            long got = 0;
+            int lastStep = -1;
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                fos.write(buf, 0, n);
+                got += n;
+                if (total > 0) {
+                    int pct = (int) (got * 100 / total);
+                    int step = pct / 5;
+                    if (step != lastStep) {
+                        lastStep = step;
+                        notifyProgress(pct);
                     }
                 }
-            }).start();
+            }
+            fos.flush();
+            fos.close();
+            fos = null;
+            in.close();
+            conn.disconnect();
+            conn = null;
+
+            if (out.length() < 1024) throw new RuntimeException("下载内容为空");
+            notifyProgress(100);
+            cancelProgress();
+            final Uri uri = ApkProvider.uriFor(out);
+            ui.post(new Runnable() {
+                public void run() {
+                    install(uri);
+                }
+            });
+            push("window.__log && window.__log('update','App 内下载完成')");
         } catch (Exception e) {
-            push("window.__updateFailed && window.__updateFailed()");
+            fail(e.getMessage() == null ? "下载失败" : e.getMessage());
+        } finally {
+            try {
+                if (fos != null) fos.close();
+            } catch (Exception ignored) {
+            }
+            try {
+                if (conn != null) conn.disconnect();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void fail(String why) {
+        if (why != null && why.length() > 0) {
+            String w = why.replace("'", " ");
+            if (w.length() > 40) w = w.substring(0, 40);
+            push("window.__log && window.__log('error','下载失败：" + w + "')");
+        }
+        push("window.__updateFailed && window.__updateFailed()");
+    }
+
+    private int smallIcon() {
+        int id = ctx.getResources().getIdentifier("ic_launcher", "mipmap", ctx.getPackageName());
+        if (id == 0) id = android.R.drawable.stat_sys_download;
+        return id;
+    }
+
+    private void notifyProgress(int pct) {
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel(
+                        CH_UPDATE, "更新下载", NotificationManager.IMPORTANCE_LOW));
+            }
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(ctx, CH_UPDATE)
+                    : new Notification.Builder(ctx);
+            b.setContentTitle("每日计划更新")
+                    .setContentText(pct >= 100 ? "下载完成，准备安装" : "正在下载 " + pct + "%")
+                    .setSmallIcon(smallIcon())
+                    .setProgress(100, pct, false)
+                    .setOngoing(true);
+            nm.notify(ID_UPDATE, b.build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void cancelProgress() {
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(ID_UPDATE);
+        } catch (Exception ignored) {
         }
     }
 
