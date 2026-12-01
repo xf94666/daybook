@@ -180,11 +180,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String saveBackup(String name, String content) {
             try {
+                String mime = name.endsWith(".txt") ? "text/plain" : "application/json";
                 byte[] data = content.getBytes("UTF-8");
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentValues cv = new ContentValues();
                     cv.put(MediaStore.Downloads.DISPLAY_NAME, name);
-                    cv.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                    cv.put(MediaStore.Downloads.MIME_TYPE, mime);
                     cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                     Uri uri = act.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                     if (uri == null) return "";

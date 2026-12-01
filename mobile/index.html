@@ -208,6 +208,27 @@
     box-shadow:0 1px 3px rgba(16,30,58,.28);transition:left .18s}
   .switch[aria-checked="true"] i{left:23px}
 
+  /* ═══ 诊断日志 ═══ */
+  .dinfo{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;padding:2px 6px 12px;font-size:12.5px}
+  .dinfo b{color:#93a2b8;font-weight:400}
+  .dinfo span{color:#33455f;word-break:break-all}
+  .dlogbox{max-height:44vh;overflow-y:auto;border-top:1px solid var(--line2);padding:8px 4px 2px}
+  .dlog{display:flex;gap:9px;padding:6px 6px;border-radius:10px;font-size:12px;line-height:1.5}
+  .dlog+.dlog{border-top:1px solid rgba(70,95,135,.06)}
+  .dlog time{flex:none;color:#a3b1c6;font-variant-numeric:tabular-nums}
+  .dlog .kk{flex:none;width:44px;text-align:center;border-radius:8px;background:#f1f5fc;color:#5f7391;font-size:10.5px;height:18px;line-height:18px}
+  .dlog.err .kk{background:#fdecea;color:#c9564c}
+  .dlog .mm{flex:1;min-width:0;color:#3d4f69;word-break:break-word}
+  .dempty{padding:22px 8px;text-align:center;color:#a3b1c6;font-size:12.5px}
+
+  .trashbox{margin-bottom:10px}
+  .trow{display:flex;align-items:center;gap:8px;padding:9px 12px}
+  .trow .tt{flex:1;min-width:0;font-size:14px;color:#2c3a52;line-height:1.5;word-break:break-word}
+  .trow .tm{flex:none;font-size:11px;color:#a3b1c6}
+  .trow .tr{flex:none;border:1px solid rgba(37,99,235,.2);background:#f4f8ff;color:var(--primary);
+    font-family:inherit;font-size:11.5px;padding:5px 10px;border-radius:10px}
+  .trow .tx{flex:none;border:0;background:none;color:#b6c4da;font-size:16px;width:26px;height:26px}
+
   /* ═══ 历史 ═══ */
   .pagetop{padding:calc(env(safe-area-inset-top) + 20px) 0 12px}
   .pagetop h2{margin:0;font-size:24px;font-weight:600;letter-spacing:.5px}
@@ -447,6 +468,7 @@
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
       <input id="q" placeholder="搜索以前记过的事" autocomplete="off">
     </div>
+    <div id="trashBox"></div>
     <div id="histList"></div>
   </div>
 </section>
@@ -489,6 +511,7 @@
     </div>
     <div class="tools2">
       <button class="tool" id="updateBtn">检查更新</button>
+      <button class="tool" id="diagBtn">诊断日志</button>
     </div>
     <p class="note" id="verLine">更新从 GitHub Releases 拉取</p>
     <p class="note" id="note">数据只存在这台设备，不会上传到任何服务器。换手机或清理浏览器数据前，先导出备份。</p>
@@ -560,6 +583,22 @@
   </div>
 </div>
 
+<div class="veil" id="diagVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">诊断</div>
+      <button class="snav" id="diagClose" aria-label="关闭">×</button>
+    </div>
+    <div class="dinfo" id="dinfo"></div>
+    <div class="dlogbox" id="dlogBox"></div>
+    <div class="sheetfoot">
+      <button id="diagClear">清空</button>
+      <button id="diagExport">导出日志</button>
+      <button id="diagCopy">复制</button>
+    </div>
+  </div>
+</div>
+
 <div class="pad"></div>
 
 <div class="bottom" id="bottom">
@@ -577,14 +616,14 @@
     <button class="tab on" data-view="today" aria-label="今天">
       <svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M8 3v3.5M16 3v3.5M3.5 9.5h17"/></svg>
     </button>
+    <button class="tab" data-view="count" aria-label="倒计时">
+      <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13.6" r="7.4"/><path d="M12 9.8v4l2.6 1.6M9.6 3.4h4.8M12 3.4v2.8"/></svg>
+    </button>
     <button class="tab" data-view="history" aria-label="历史">
       <svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
     </button>
     <button class="tab" data-view="stats" aria-label="统计">
       <svg class="ic" viewBox="0 0 24 24"><path d="M5 19V11M12 19V5M19 19v-6"/></svg>
-    </button>
-    <button class="tab" data-view="count" aria-label="倒计时">
-      <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13.6" r="7.4"/><path d="M12 9.8v4l2.6 1.6M9.6 3.4h4.8M12 3.4v2.8"/></svg>
     </button>
   </nav>
 </div>
@@ -635,12 +674,13 @@
           if (typeof d.nextId !== 'number') d.nextId = d.items.reduce((m, i) => Math.max(m, i.id || 0), 0) + 1;
           if (!d.notes || typeof d.notes !== 'object' || Array.isArray(d.notes)) d.notes = {};
           if (!Array.isArray(d.countdowns)) d.countdowns = [];
+          if (!Array.isArray(d.trash)) d.trash = [];
           if (!d.cdNextId || typeof d.cdNextId !== 'number') d.cdNextId = d.countdowns.reduce((m, i) => Math.max(m, i.id || 0), 0) + 1;
           return d;
         }
       }
     } catch (e) {}
-    return { v: 1, nextId: 1, items: [], notes: {}, countdowns: [], cdNextId: 1 };
+    return { v: 1, nextId: 1, items: [], notes: {}, countdowns: [], cdNextId: 1, trash: [] };
   }
   function save() {
     const prev = localStorage.getItem(KEY);
@@ -648,6 +688,29 @@
     localStorage.setItem(KEY, JSON.stringify(db));
   }
   const itemsOf = (d) => db.items.filter((i) => i.day === d).sort((a, b) => a.id - b.id);
+
+  // ── 日志（只存本机，环形最多 100 条）──
+  const LOG_KEY = 'planbook.logs';
+  let logs = [];
+  try {
+    const r = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+    if (Array.isArray(r)) logs = r.filter((x) => x && x.t && x.m).slice(-100);
+  } catch (e) { logs = []; }
+  function logEvent(kind, msg) {
+    try {
+      logs.push({ t: new Date().toISOString(), k: String(kind || 'info').slice(0, 8), m: String(msg || '').slice(0, 300) });
+      if (logs.length > 100) logs.splice(0, logs.length - 100);
+      localStorage.setItem(LOG_KEY, JSON.stringify(logs));
+    } catch (e) {}
+  }
+  window.addEventListener('error', (e) => {
+    const f = String((e && e.filename) || '').split('/').pop();
+    logEvent('error', (e && e.message ? e.message : '脚本错误') + (f ? ' @' + f + ':' + e.lineno : ''));
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e && e.reason ? (e.reason.message || String(e.reason)) : '未知';
+    logEvent('error', 'Promise 异常：' + r);
+  });
 
   // ── 今天 ──
   function renderToday() {
@@ -773,22 +836,93 @@
     db.items.push({ id: db.nextId++, day, content, done: false, createdAt: new Date().toISOString() });
     input.value = '';
     save(); renderToday(); buzz(10);
+    logEvent('action', '添加计划：' + content.slice(0, 40));
     input.focus();
   }
 
   function removeItem(it) {
     const idx = db.items.findIndex((x) => x.id === it.id);
     if (idx < 0) return;
+    const gone = db.items[idx];
+    db.trash = db.trash || [];
+    db.trash.unshift(Object.assign({}, gone, { deletedAt: new Date().toISOString() }));
+    if (db.trash.length > 50) db.trash.length = 50;
     undoState = { item: db.items[idx], idx };
     db.items.splice(idx, 1);
     save(); refresh(); buzz(8);
-    toast('已删除 · 点此撤销', () => {
+    logEvent('action', '删除计划：' + String(gone.content).slice(0, 40));
+    toast('已删除 · 进回收站了，也能点此撤销', () => {
       if (!undoState) return;
+      db.trash = (db.trash || []).filter((x) => x.id !== undoState.item.id);
       db.items.splice(Math.min(undoState.idx, db.items.length), 0, undoState.item);
       undoState = null;
       save(); refresh(); toast('已恢复');
     });
   }
+
+  let trashOpen = false;
+
+  function renderTrash() {
+    const box = $('trashBox');
+    if (!box) return;
+    box.innerHTML = '';
+    const list = db.trash || [];
+    if (!list.length) { trashOpen = false; return; }
+
+    const card = document.createElement('div');
+    card.className = 'hcard trashbox';
+    const row = document.createElement('button');
+    row.className = 'hrow';
+    const t = document.createElement('span'); t.className = 'hdate'; t.textContent = '回收站';
+    const n = document.createElement('span'); n.className = 'hwk'; n.textContent = list.length + ' 条';
+    const bar = document.createElement('span'); bar.className = 'hbar';
+    const tip = document.createElement('span'); tip.className = 'hnum'; tip.textContent = trashOpen ? '' : '点开可找回';
+    const chev = document.createElement('span'); chev.className = 'chev'; chev.textContent = trashOpen ? '⌄' : '›';
+    row.append(t, n, bar, tip, chev);
+    row.addEventListener('click', () => { trashOpen = !trashOpen; renderHistory(); });
+    card.appendChild(row);
+
+    if (trashOpen) {
+      const body = document.createElement('div');
+      body.className = 'hbody';
+      list.forEach((it) => {
+        const r = document.createElement('div');
+        r.className = 'trow';
+        const tt = document.createElement('span'); tt.className = 'tt'; tt.textContent = it.content;
+        const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = cnDate(it.day);
+        const tr = document.createElement('button'); tr.className = 'tr'; tr.textContent = '恢复';
+        tr.addEventListener('click', (e) => { e.stopPropagation(); restoreTrash(it); });
+        const tx = document.createElement('button'); tx.className = 'tx'; tx.textContent = '×';
+        tx.setAttribute('aria-label', '彻底删除');
+        tx.addEventListener('click', (e) => { e.stopPropagation(); purgeTrash(it); });
+        r.append(tt, tm, tr, tx);
+        body.appendChild(r);
+      });
+      card.appendChild(body);
+    }
+    box.appendChild(card);
+  }
+
+  function restoreTrash(it) {
+    db.trash = (db.trash || []).filter((x) => x.id !== it.id);
+    if (!db.items.some((x) => x.id === it.id)) {
+      const clean = Object.assign({}, it);
+      delete clean.deletedAt;
+      db.items.push(clean);
+    }
+    save(); logEvent('action', '从回收站恢复：' + String(it.content).slice(0, 40));
+    toast('已恢复到 ' + cnDate(it.day));
+    renderHistory(); refreshTodayIfShown();
+  }
+
+  function purgeTrash(it) {
+    db.trash = (db.trash || []).filter((x) => x.id !== it.id);
+    save(); logEvent('action', '彻底删除：' + String(it.content).slice(0, 40));
+    toast('已彻底删除');
+    renderHistory();
+  }
+
+  function refreshTodayIfShown() { if (view === 'today') renderToday(); }
 
   // ── 历史 ──
   function dayList() {
@@ -802,6 +936,7 @@
   }
 
   function renderHistory() {
+    renderTrash();
     const q = ($('q').value || '').trim().toLowerCase();
     const all = dayList();
     let days = all;
@@ -1095,6 +1230,7 @@
     if (window.PlanApp && window.PlanApp.saveBackup) {
       let path = '';
       try { path = window.PlanApp.saveBackup(name, json); } catch (e) { path = ''; }
+      logEvent(path ? 'io' : 'error', path ? '导出备份到 ' + path : '导出备份失败');
       toast(path ? '已保存到 ' + path : '保存失败');
       return;
     }
@@ -1136,8 +1272,9 @@
           added++;
         });
         save(); refresh(); syncReminders();
+        logEvent('io', '导入完成：新增 ' + added + ' 条');
         toast(added ? '合并了 ' + added + ' 条' : '没有新的内容');
-      } catch (e) { toast('文件解析失败'); }
+      } catch (e) { logEvent('error', '导入失败：' + (e && e.message ? e.message : '解析异常')); toast('文件解析失败'); }
     };
     fr.readAsText(file);
   }
@@ -1246,6 +1383,7 @@
     });
     inp.value = '';
     save(); renderCount(); buzz(10);
+    logEvent('action', '添加倒计时：' + t.slice(0, 40));
     toast('已添加 · 点这条可以补截止日期');
   }
 
@@ -1254,6 +1392,7 @@
     if (!c.due) { toast('先给它设个截止日期'); return; }
     c.remind = c.remind === false;
     save(); renderCount(); syncReminders(); buzz(6);
+    logEvent('action', (c.remind ? '开启' : '关闭') + '提醒：' + c.title.slice(0, 30));
     if (c.remind) {
       if (window.PlanApp && window.PlanApp.askNotify && !window.PlanApp.canNotify()) {
         window.PlanApp.askNotify();
@@ -1282,6 +1421,7 @@
     cdEdit.remind = $('dueRemind').getAttribute('aria-checked') === 'true';
     cdEdit.done = $('dueDone').getAttribute('aria-checked') === 'true';
     save(); closeDue(); renderCount(); syncReminders(); buzz(8);
+    logEvent('action', '倒计时保存：' + cdEdit.title.slice(0, 30) + (cdEdit.due ? ' · ' + cdEdit.due : ' · 无截止日期') + (cdEdit.remind ? ' · 提醒开' : ' · 提醒关'));
     if (cdEdit.remind && cdEdit.due) {
       if (window.PlanApp && window.PlanApp.askNotify && !window.PlanApp.canNotify()) window.PlanApp.askNotify();
       toast('已保存 · 到那天会提醒你');
@@ -1290,10 +1430,91 @@
 
   function delDue() {
     if (!cdEdit) return;
+    const gone = cdEdit.title;
     db.countdowns = (db.countdowns || []).filter((x) => x.id !== cdEdit.id);
     cdEdit = null;
     save(); closeDue(); renderCount(); syncReminders(); buzz(8);
+    logEvent('action', '删除倒计时：' + gone.slice(0, 40));
     toast('已删除');
+  }
+
+  // ── 诊断 ──
+  function fmtLogTime(iso) {
+    const d = new Date(iso);
+    return pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function diagText() {
+    let ver = '浏览器';
+    if (window.PlanApp) { try { ver = 'App ' + window.PlanApp.version(); } catch (e) {} }
+    const head = '每日计划 · 诊断日志\n'
+      + '版本：' + ver + '\n'
+      + '导出时间：' + new Date().toLocaleString('zh-CN') + '\n'
+      + '计划 ' + db.items.length + ' 条 / 倒计时 ' + (db.countdowns || []).length + ' 个 / 回收站 ' + (db.trash || []).length + ' 条\n\n';
+    if (!logs.length) return head + '（暂无日志）';
+    return head + logs.map((l) => '[' + l.t + '] ' + l.k + '  ' + l.m).join('\n');
+  }
+  function renderDiag() {
+    let ver = '浏览器';
+    if (window.PlanApp) { try { ver = 'App ' + window.PlanApp.version(); } catch (e) {} }
+    let size = 0;
+    try { const raw = localStorage.getItem(KEY); size = raw ? raw.length : 0; } catch (e) {}
+    const rows = [
+      ['版本', ver],
+      ['数据', db.items.length + ' 条计划 / ' + (db.countdowns || []).length + ' 个倒计时 / ' + (db.trash || []).length + ' 条回收站'],
+      ['本机存储', size ? (Math.round(size / 1024 * 10) / 10) + ' KB' : '—'],
+      ['日志', logs.length + ' 条（最多留 100）']
+    ];
+    $('dinfo').innerHTML = rows
+      .map((r) => '<b>' + r[0] + '</b><span>' + r[1].replace(/</g, '&lt;') + '</span>')
+      .join('');
+
+    const box = $('dlogBox');
+    box.innerHTML = '';
+    if (!logs.length) {
+      box.innerHTML = '<div class="dempty">还没有日志</div>';
+      return;
+    }
+    logs.slice().reverse().forEach((l) => {
+      const el = document.createElement('div');
+      el.className = 'dlog' + (l.k === 'error' ? ' err' : '');
+      const tm = document.createElement('time'); tm.textContent = fmtLogTime(l.t);
+      const kk = document.createElement('span'); kk.className = 'kk'; kk.textContent = l.k;
+      const mm = document.createElement('span'); mm.className = 'mm'; mm.textContent = l.m;
+      el.append(tm, kk, mm);
+      box.appendChild(el);
+    });
+  }
+
+  function exportLogs() {
+    const txt = diagText();
+    const name = 'planbook-logs-' + todayStr() + '.txt';
+    if (window.PlanApp && window.PlanApp.saveBackup) {
+      let path = '';
+      try { path = window.PlanApp.saveBackup(name, txt); } catch (e) { path = ''; }
+      if (path) { logEvent('io', '导出日志到 ' + path); toast('日志已保存到 ' + path); }
+      else { logEvent('error', '导出日志失败'); toast('导出失败'); }
+      return;
+    }
+    const blob = new Blob([txt], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    toast('日志已导出');
+  }
+
+  function copyLogs() {
+    const txt = diagText();
+    const done = () => { toast('已复制到剪贴板'); };
+    const fail = () => { toast('复制失败，改用“导出日志”'); };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done).catch(fail);
+        return;
+      }
+    } catch (e) {}
+    fail();
   }
 
   // ── 视图 ──
@@ -1360,6 +1581,18 @@
   });
   $('dueVeil').addEventListener('click', (e) => { if (e.target === $('dueVeil')) closeDue(); });
 
+  // 诊断日志
+  $('diagBtn').addEventListener('click', () => { renderDiag(); $('diagVeil').classList.add('show'); });
+  $('diagClose').addEventListener('click', () => $('diagVeil').classList.remove('show'));
+  $('diagClear').addEventListener('click', () => {
+    logs = [];
+    try { localStorage.removeItem(LOG_KEY); } catch (e) {}
+    renderDiag(); toast('日志已清空');
+  });
+  $('diagExport').addEventListener('click', exportLogs);
+  $('diagCopy').addEventListener('click', copyLogs);
+  $('diagVeil').addEventListener('click', (e) => { if (e.target === $('diagVeil')) $('diagVeil').classList.remove('show'); });
+
   // 小结自动保存（停手 600ms 落盘）
   let noteTimer = null;
   $('noteBox').addEventListener('input', () => {
@@ -1394,18 +1627,24 @@
     const silent = updateSilent;
     updateSilent = false;
     if (!r || !r.ok) {
+      logEvent('error', '检查更新失败：' + ((r && r.error) || '网络错误'));
       if (!silent) toast('检查更新失败：' + ((r && r.error) || '网络错误'));
       return;
     }
     if (!r.hasUpdate) {
+      logEvent('update', '已是最新版本 ' + (r.current || ''));
       if (!silent) toast('已是最新版本 ' + (r.current || ''));
       return;
     }
+    logEvent('update', '发现新版本 ' + r.tag);
     toast('发现新版本 ' + r.tag + ' · 点此下载', () => {
-      if (window.PlanApp) { toast('开始下载…'); window.PlanApp.update(r.url); }
+      if (window.PlanApp) { logEvent('update', '开始下载 ' + r.tag); toast('开始下载…'); window.PlanApp.update(r.url); }
     });
   };
-  window.__updateFailed = function () { toast('下载或安装失败，请稍后再试'); };
+  window.__updateFailed = function () {
+    logEvent('error', '更新下载或安装失败');
+    toast('下载或安装失败，请稍后再试');
+  };
 
   if (window.PlanApp) {
     try { $('verLine').textContent = '当前版本 ' + window.PlanApp.version() + ' · 更新来自 GitHub Releases'; } catch (e) {}
