@@ -63,7 +63,6 @@
       <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
       <input id="q" placeholder="搜索以前记过的事" autocomplete="off">
     </div>
-    <div id="trashBox"></div>
     <div id="histList"></div>
   </div>
 </section>
@@ -71,7 +70,11 @@
 <!-- 统计 -->
 <section class="view" id="v-stats">
   <div class="wrap">
-    <div class="pagetop"><h2 class="serif">统计</h2><div class="sub">数据都在本机</div></div>
+    <div class="pagetop"><h2 class="serif">统计</h2><div class="sub">数据都在本机</div>
+      <button class="gear" id="setBtn" aria-label="设置">
+        <svg viewBox="0 0 24 24"><path d="M4 7h9M17.5 7H20M4 17h2.5M11 17H20"/><circle cx="14.8" cy="7" r="2.2"/><circle cx="8.2" cy="17" r="2.2"/></svg>
+      </button>
+    </div>
 
     <div class="shero">
       <div class="big" id="bigRate">0<span class="pct">%</span></div>
@@ -107,9 +110,6 @@
     <div class="tools2">
       <button class="tool" id="updateBtn">检查更新</button>
       <button class="tool" id="diagBtn">诊断日志</button>
-    </div>
-    <div class="tools2">
-      <button class="tool" id="setBtn">设置</button>
     </div>
     <p class="note" id="verLine">更新从 GitHub Releases 拉取</p>
     <p class="note" id="note">数据只存在这台设备，不会上传到任何服务器。换手机或清理浏览器数据前，先导出备份。</p>
@@ -220,6 +220,11 @@
       <div class="lab"><span>启动慢提醒</span><em id="setBootNote"></em></div>
       <div class="segs" id="setBootSegs"></div>
     </div>
+    <div class="srow" id="setTrashRow">
+      <div class="lab"><span>回收站</span><em id="setTrashNote"></em></div>
+      <button class="minibtn" id="setTrashBtn">查看</button>
+    </div>
+    <div id="setTrash"></div>
     <div class="crow">
       <span>错误记录单独保留，不被普通日志挤掉</span>
       <button class="switch" id="setProtect" role="switch" aria-checked="true" aria-label="错误单独保留"><i></i></button>
@@ -236,11 +241,9 @@
 <div class="bottom" id="bottom">
   <div class="dock" id="dock">
     <div class="dockin">
-      <div class="dockinput">
-        <span class="plus">＋</span>
-        <input id="input" placeholder="今天要做什么？" enterkeyhint="done" autocomplete="off" maxlength="500">
-      </div>
-      <button class="add" id="addBtn" aria-label="添加">↑</button>
+      <button class="fab" id="addBtn" aria-label="添加一条计划">
+        <svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg>
+      </button>
     </div>
   </div>
 

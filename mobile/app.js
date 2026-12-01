@@ -65,6 +65,43 @@
     if (prev) localStorage.setItem(KEY + '.bak', prev);
     localStorage.setItem(KEY, JSON.stringify(db));
   }
+
+  // ── 输入草稿：正在打字但还没保存的那一段，先放这里，被杀进程也能捡回来 ──
+  const DRAFT_KEY = 'planbook.draft';
+  let draftTimer = null;
+  function draftSet(rec) {
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => {
+      try { localStorage.setItem(DRAFT_KEY, JSON.stringify(Object.assign({ at: new Date().toISOString() }, rec))); } catch (e) {}
+    }, 300);
+  }
+  function draftDrop() {
+    clearTimeout(draftTimer);
+    try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+  }
+  function restoreDraft() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) {}
+    if (!d || typeof d.text !== 'string' || !d.text.trim()) { draftDrop(); return; }
+    try {
+      if (d.kind === 'note' && d.day) {
+        db.notes = db.notes || {};
+        db.notes[d.day] = d.text;
+        save(); draftDrop();
+        toast('上次没写完的小结已放回');
+      } else if (d.kind === 'item') {
+        const it = d.id ? db.items.find((x) => x.id === d.id) : null;
+        if (it) it.content = d.text;
+        else if (d.day) {
+          db.items.push({ id: db.nextId++, day: d.day, content: d.text, done: false, createdAt: new Date().toISOString() });
+        }
+        save(); draftDrop();
+        toast('上次没写完的一条已放回');
+      } else {
+        draftDrop();
+      }
+    } catch (e) {}
+  }
   const itemsOf = (d) => db.items.filter((i) => i.day === d).sort((a, b) => a.id - b.id);
 
   // ── 日志（只存本机，条数与级别在「设置」里可调；错误可单独保留）──
@@ -145,11 +182,14 @@
     const list = $('list');
     list.innerHTML = '';
     if (!items.length) {
-      list.innerHTML = '<li class="empty"><div class="bubble"><span>＋</span></div><p>这一天还没有计划</p><small>写一件小事，先动起来</small></li>';
+      list.innerHTML = '<li class="empty"><div class="bubble"><span>＋</span></div><p>这一天还没有计划</p><small>点＋就能写一条</small></li>';
+      const bub = list.querySelector('.bubble');
+      if (bub) bub.addEventListener('click', addBlank);
     }
     items.forEach((it) => {
       const li = document.createElement('li');
       li.className = 'item' + (it.done ? ' done' : '');
+      li.dataset.id = String(it.id);
 
       const chk = document.createElement('button');
       chk.className = 'check';
@@ -176,7 +216,7 @@
       ghost.className = 'ghost';
       ghost.type = 'button';
       ghost.innerHTML = '<span style="font-size:15px">＋</span> 再加一件';
-      ghost.addEventListener('click', () => $('input').focus());
+      ghost.addEventListener('click', addBlank);
       list.appendChild(ghost);
     }
 
@@ -210,10 +250,11 @@
     save(); hideCal(); refresh(); buzz(12);
   }
 
-  function editItem(it, node) {
+  function editItem(it, node, isNew) {
     const old = it.content;
     const input = document.createElement('input');
     input.value = old;
+    input.className = 'itInput';
     node.replaceChildren(input);
     input.focus();
     input.setSelectionRange(old.length, old.length);
@@ -222,9 +263,24 @@
       if (closed) return;
       closed = true;
       const v = input.value.trim();
-      if (keep && v) { it.content = v; save(); }
-      node.textContent = it.content;
+      if (keep && v) {
+        it.content = v;
+        save();
+        draftDrop();
+        node.textContent = it.content;
+      } else if (isNew) {
+        // 新建的空条目：没写字就直接撤掉，不留在列表里
+        const i = db.items.findIndex((x) => x.id === it.id);
+        if (i >= 0) db.items.splice(i, 1);
+        save();
+        draftDrop();
+        renderToday();
+      } else {
+        node.textContent = it.content;
+        draftDrop();
+      }
     };
+    input.addEventListener('input', () => { draftSet({ kind: 'item', day: it.day, id: it.id, text: input.value }); });
     input.addEventListener('blur', () => close(true));
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); close(true); }
@@ -232,15 +288,18 @@
     });
   }
 
-  function add() {
-    const input = $('input');
-    const content = input.value.trim();
-    if (!content) return;
-    db.items.push({ id: db.nextId++, day, content, done: false, createdAt: new Date().toISOString() });
-    input.value = '';
-    save(); renderToday(); buzz(10);
-    logEvent('action', '添加计划：' + content.slice(0, 40));
-    input.focus();
+  /** 点＋：直接在列表里插一条空的，就地输入（回车或点别处保存） */
+  function addBlank() {
+    const it = { id: db.nextId++, day, content: '', done: false, createdAt: new Date().toISOString() };
+    db.items.push(it);
+    save();
+    renderToday();
+    const node = document.querySelector('#list li[data-id="' + it.id + '"] .txt');
+    if (node) {
+      node.scrollIntoView({ block: 'center' });
+      editItem(it, node, true);
+    }
+    buzz(8);
   }
 
   function removeItem(it) {
@@ -266,50 +325,33 @@
   let trashOpen = false;
 
   function renderTrash() {
-    const box = $('trashBox');
-    if (!box) return;
-    box.innerHTML = '';
+    const box = $('setTrash');
+    const note = $('setTrashNote');
+    if (!box || !note) return;
     const list = db.trash || [];
-
-    const card = document.createElement('div');
-    card.className = 'hcard trashbox';
-    const row = document.createElement('button');
-    row.className = 'hrow';
-    const t = document.createElement('span'); t.className = 'hdate'; t.textContent = '回收站';
-    const n = document.createElement('span'); n.className = 'hwk'; n.textContent = list.length + ' 条';
-    const bar = document.createElement('span'); bar.className = 'hbar';
-    const tip = document.createElement('span'); tip.className = 'hnum';
-    tip.textContent = list.length ? (trashOpen ? '' : '点开可找回') : '空的';
-    const chev = document.createElement('span'); chev.className = 'chev'; chev.textContent = trashOpen ? '⌄' : '›';
-    row.append(t, n, bar, tip, chev);
-    row.addEventListener('click', () => { trashOpen = !trashOpen; renderHistory(); });
-    card.appendChild(row);
-
-    if (trashOpen) {
-      const body = document.createElement('div');
-      body.className = 'hbody';
-      if (!list.length) {
-        const hint = document.createElement('div');
-        hint.className = 'tempty';
-        hint.textContent = '删掉的计划会先放到这里，最多留 50 条，可随时恢复';
-        body.appendChild(hint);
-      }
-      list.forEach((it) => {
-        const r = document.createElement('div');
-        r.className = 'trow';
-        const tt = document.createElement('span'); tt.className = 'tt'; tt.textContent = it.content;
-        const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = cnDate(it.day);
-        const tr = document.createElement('button'); tr.className = 'tr'; tr.textContent = '恢复';
-        tr.addEventListener('click', (e) => { e.stopPropagation(); restoreTrash(it); });
-        const tx = document.createElement('button'); tx.className = 'tx'; tx.textContent = '×';
-        tx.setAttribute('aria-label', '彻底删除');
-        tx.addEventListener('click', (e) => { e.stopPropagation(); purgeTrash(it); });
-        r.append(tt, tm, tr, tx);
-        body.appendChild(r);
-      });
-      card.appendChild(body);
+    note.textContent = list.length ? list.length + ' 条' : '空的';
+    box.innerHTML = '';
+    if (!trashOpen) return;
+    if (!list.length) {
+      const hint = document.createElement('div');
+      hint.className = 'tempty';
+      hint.textContent = '删掉的计划会先放到这里，最多留 50 条，可随时恢复';
+      box.appendChild(hint);
+      return;
     }
-    box.appendChild(card);
+    list.forEach((it) => {
+      const r = document.createElement('div');
+      r.className = 'trow';
+      const tt = document.createElement('span'); tt.className = 'tt'; tt.textContent = it.content;
+      const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = cnDate(it.day);
+      const tr = document.createElement('button'); tr.className = 'tr'; tr.textContent = '恢复';
+      tr.addEventListener('click', (e) => { e.stopPropagation(); restoreTrash(it); });
+      const tx = document.createElement('button'); tx.className = 'tx'; tx.textContent = '×';
+      tx.setAttribute('aria-label', '彻底删除');
+      tx.addEventListener('click', (e) => { e.stopPropagation(); purgeTrash(it); });
+      r.append(tt, tm, tr, tx);
+      box.appendChild(r);
+    });
   }
 
   function restoreTrash(it) {
@@ -345,7 +387,6 @@
   }
 
   function renderHistory() {
-    renderTrash();
     const q = ($('q').value || '').trim().toLowerCase();
     const all = dayList();
     let days = all;
@@ -892,6 +933,8 @@
     $('setLogNote').textContent = LEVEL_LABEL[st.logLevel] === '常规' ? '动作 / 更新 / 错误' : LEVEL_LABEL[st.logLevel];
     $('setLimNote').textContent = '当前 ' + logs.length + ' 条';
     $('setBootNote').textContent = st.bootLimit ? '超过 ' + BOOT_LABEL[st.bootLimit] + ' 记一条' : '不记录';
+    $('setTrashBtn').textContent = trashOpen ? '收起' : '查看';
+    renderTrash();
   }
 
   // ── 诊断 ──
@@ -1091,8 +1134,7 @@
   function buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
 
   // ── 事件 ──
-  $('addBtn').addEventListener('click', add);
-  $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+  $('addBtn').addEventListener('click', addBlank);
   $('prev').addEventListener('click', () => { day = shift(day, -1); renderToday(); });
   $('next').addEventListener('click', () => { day = shift(day, 1); renderToday(); });
   $('dateBtn').addEventListener('click', showCal);
@@ -1139,6 +1181,11 @@
   $('setBtn').addEventListener('click', () => { renderSettings(); $('setVeil').classList.add('show'); });
   $('setClose').addEventListener('click', () => $('setVeil').classList.remove('show'));
   $('setDone').addEventListener('click', () => $('setVeil').classList.remove('show'));
+  $('setTrashBtn').addEventListener('click', () => {
+    trashOpen = !trashOpen;
+    $('setTrashBtn').textContent = trashOpen ? '收起' : '查看';
+    renderTrash();
+  });
   $('setProtect').addEventListener('click', () => {
     const st = set();
     st.protectErr = !st.protectErr;
@@ -1155,12 +1202,14 @@
   let noteTimer = null;
   $('noteBox').addEventListener('input', () => {
     const box = $('noteBox'), at = day;
+    draftSet({ kind: 'note', day: at, text: box.value });
     clearTimeout(noteTimer);
     noteTimer = setTimeout(() => {
       db.notes = db.notes || {};
       const v = box.value.trim();
       if (v) db.notes[at] = box.value; else delete db.notes[at];
       save();
+      draftDrop();
       if (at === day) $('noteCount').textContent = v ? v.length + ' 字' : '自动保存';
     }, 600);
   });
@@ -1224,6 +1273,7 @@
     window.PlanApp.check();
   });
 
+  restoreDraft();
   setView('today');
   syncReminders();
   window.addEventListener('resize', fitPad);
