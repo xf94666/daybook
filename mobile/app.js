@@ -265,6 +265,7 @@
     const input = document.createElement('input');
     input.value = old;
     input.className = 'itInput';
+    input.setAttribute('enterkeyhint', 'done');
     node.replaceChildren(input);
     input.focus();
     input.setSelectionRange(old.length, old.length);
@@ -877,6 +878,7 @@
     const input = document.createElement('input');
     input.value = old;
     input.className = 'itInput cdInput';
+    input.setAttribute('enterkeyhint', 'done');
     input.placeholder = '要倒数的什么事？';
     input.maxLength = 120;
     node.replaceChildren(input);
@@ -1331,12 +1333,36 @@
   let updateSilent = false;
   const UP_KEY = 'planbook.updateCheckedAt';
 
+  // 把 Java 抛上来的英文报错翻成人能看懂的一句话
+  function friendlyNetError(msg) {
+    const s = String(msg || '');
+    if (/Unable to resolve host|No address associated|UnknownHost/i.test(s)) return '这台设备解析不了 GitHub 域名';
+    if (/timeout|timed out/i.test(s)) return '连接超时，可能被网络拦住了';
+    if (/connection closed|connection reset|broken pipe|EOF/i.test(s)) return '连接被中途断开，可能挂了加速/VPN';
+    if (/SSL|handshake|cert/i.test(s)) return '安全连接握手失败';
+    if (/HTTP 4|HTTP 5|HTTP [0-9]{3}/i.test(s)) return 'GitHub 返回了错误';
+    if (/没连上|跳转没给地址/i.test(s)) return s;
+    return s ? s.replace(/[_]+/g, ' ').slice(0, 40) : '网络错误';
+  }
+
   window.__updateResult = function (r) {
     const silent = updateSilent;
     updateSilent = false;
     if (!r || !r.ok) {
-      logEvent('error', '检查更新失败：' + ((r && r.error) || '网络错误'));
-      if (!silent) toast('检查更新失败：' + ((r && r.error) || '网络错误'));
+      const why = friendlyNetError((r && r.error) || '');
+      logEvent('error', '检查更新失败：' + why);
+      if (!silent) {
+        const url = 'https://github.com/xf94666/daybook/releases/latest';
+        toast('检查更新失败：' + why + ' · 点此打开发布页', () => {
+          logEvent('action', '打开发布页 ' + url);
+          try {
+            if (window.PlanApp && window.PlanApp.openExternal) window.PlanApp.openExternal(url);
+            else window.open(url, '_blank');
+          } catch (e) {
+            logEvent('error', '打开发布页失败：' + e);
+          }
+        });
+      }
       return;
     }
     if (!r.hasUpdate) {
@@ -1345,12 +1371,15 @@
       return;
     }
     logEvent('update', '发现新版本 ' + r.tag);
-    toast('发现新版本 ' + r.tag + ' · 点此选下载方式', () => {
-      if (window.PlanApp) {
-        logEvent('update', '打开下载方式选择 ' + r.tag);
-        window.PlanApp.update(r.url);
-      }
-    });
+    if (!silent && window.PlanApp) {
+      // 用户自己点的「检查更新」：直接弹下载方式，少点一次
+      logEvent('update', '打开下载方式选择 ' + r.tag);
+      try { window.PlanApp.update(r.url); } catch (e) {}
+    } else {
+      toast('发现新版本 ' + r.tag + ' · 点此选下载方式', () => {
+        if (window.PlanApp) window.PlanApp.update(r.url);
+      });
+    }
   };
   window.__updateFailed = function () {
     logEvent('error', '更新下载或安装失败');
@@ -1384,11 +1413,12 @@
       // 键盘被系统收起了（按返回键）但输入框还留着焦点时，把底栏放回来
       if (!open) {
         document.body.classList.remove('kb');
-        // 刚点＋还什么都没写就把键盘收起来：把这条空行撤掉，别留在列表里
-        if (activeEdit && activeEdit.isNew && !String(activeEdit.input.value || '').trim()) {
+        // 键盘一收起就把这次编辑收尾：有字就存下，没字（新建空行）就撤掉，
+        // 免得输入框停在编辑态让人以为没保存
+        if (activeEdit) {
           const a = activeEdit;
           activeEdit = null;
-          a.close(false);
+          a.close(String(a.input.value || '').trim().length > 0);
         }
       }
     } catch (e) {}
