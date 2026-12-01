@@ -983,6 +983,7 @@
     });
   }
 
+  let limEditing = false;
   function renderSettings() {
     const st = set();
     segs('setStatSegs', STAT_WINS.map((v) => ({ v: v, t: STAT_LABEL[v] })), st.statsWin, (v) => {
@@ -992,11 +993,23 @@
       st.logLevel = v; save(); buzz(6); renderSettings();
       logEvent('action', '日志级别改为「' + LEVEL_LABEL[v] + '」');
     });
-    const lims = LOG_LIMITS.indexOf(st.logLimit) >= 0 ? LOG_LIMITS : LOG_LIMITS.concat([st.logLimit]);
-    segs('setLimSegs', lims.map((v) => ({ v: v, t: String(v) + ' 条' })), st.logLimit, (v) => {
+    const isPreset = LOG_LIMITS.indexOf(st.logLimit) >= 0;
+    const limItems = LOG_LIMITS.map((v) => ({ v: v, t: String(v) + ' 条' })).concat([{ v: 'custom', t: '自定义' }]);
+    segs('setLimSegs', limItems, limEditing ? 'custom' : (isPreset ? st.logLimit : 'custom'), (v) => {
+      if (v === 'custom') {
+        limEditing = true;
+        buzz(6);
+        renderSettings();
+        const inp = $('limCustom');
+        inp.value = '';
+        setTimeout(() => { try { inp.focus(); } catch (e) {} }, 20);
+        return;
+      }
+      limEditing = false;
       st.logLimit = v; save(); buzz(6); trimLogs(); renderSettings();
     });
-    $('limCustom').placeholder = '自定义 ' + LIM_MIN + '–' + LIM_MAX + ' 条';
+    $('limRow').hidden = !limEditing;
+    $('limCustom').placeholder = LIM_MIN + '–' + LIM_MAX;
     segs('setBootSegs', BOOT_LIMITS.map((v) => ({ v: v, t: BOOT_LABEL[v] })), st.bootLimit, (v) => {
       st.bootLimit = v; save(); buzz(6); renderSettings();
       logEvent('action', '启动慢提醒改为「' + BOOT_LABEL[v] + '」');
@@ -1288,14 +1301,25 @@
     save(); trimLogs(); renderSettings(); renderStats();
     toast('设置已恢复默认');
   });
-  $('limApply').addEventListener('click', () => {
+  function applyLim(silent) {
     const st = set();
     const v = Math.round(Number($('limCustom').value));
-    if (!v || v < LIM_MIN || v > LIM_MAX) { toast('填 ' + LIM_MIN + '–' + LIM_MAX + ' 之间的数字'); return; }
+    if (!v || v < LIM_MIN || v > LIM_MAX) {
+      if (!silent) toast('填 ' + LIM_MIN + '–' + LIM_MAX + ' 之间的数字');
+      return false;
+    }
     st.logLimit = v;
+    limEditing = false;
     save(); trimLogs(); renderSettings(); buzz(6);
     toast('面板改为保留 ' + v + ' 条');
     logEvent('action', '面板保留条数改为 ' + v);
+    return true;
+  }
+  $('limCustom').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); applyLim(true); }
+  });
+  $('limCustom').addEventListener('blur', () => {
+    if (limEditing) setTimeout(() => { if (limEditing) applyLim(true); }, 60);
   });
 
   // 小结自动保存（停手 600ms 落盘）
@@ -1332,6 +1356,7 @@
   // ── 更新 ──
   let updateSilent = false;
   const UP_KEY = 'planbook.updateCheckedAt';
+  const UP_FAIL_KEY = 'planbook.updateFailed';
 
   // 把 Java 抛上来的英文报错翻成人能看懂的一句话
   function friendlyNetError(msg) {
@@ -1367,14 +1392,22 @@
     }
     if (!r.hasUpdate) {
       logEvent('update', '已是最新版本 ' + (r.current || ''));
+      try { localStorage.removeItem(UP_FAIL_KEY); } catch (e) {} // 装成功了，下次回到直装
       if (!silent) toast('已是最新版本 ' + (r.current || ''));
       return;
     }
     logEvent('update', '发现新版本 ' + r.tag);
+    const needPick = (() => { try { return !!localStorage.getItem(UP_FAIL_KEY); } catch (e) { return false; } })();
     if (!silent && window.PlanApp) {
-      // 用户自己点的「检查更新」：直接弹下载方式，少点一次
-      logEvent('update', '打开下载方式选择 ' + r.tag);
-      try { window.PlanApp.update(r.url); } catch (e) {}
+      // 默认直接 App 内下载安装；只有上次装失败过，才让用户选下载方式
+      try {
+        if (needPick && window.PlanApp.update) { logEvent('update', '上次安装失败，改为选择下载方式 ' + r.tag); window.PlanApp.update(r.url); }
+        else if (window.PlanApp.updateNow) { logEvent('update', '直接 App 内下载 ' + r.tag); window.PlanApp.updateNow(r.url); }
+        else window.PlanApp.update(r.url);
+      } catch (e) {
+        logEvent('error', '发起更新失败：' + e);
+        toast('更新发起失败，请稍后再试');
+      }
     } else {
       toast('发现新版本 ' + r.tag + ' · 点此选下载方式', () => {
         if (window.PlanApp) window.PlanApp.update(r.url);
@@ -1383,7 +1416,8 @@
   };
   window.__updateFailed = function () {
     logEvent('error', '更新下载或安装失败');
-    toast('下载或安装失败，请稍后再试');
+    try { localStorage.setItem(UP_FAIL_KEY, '1'); } catch (e) {} // 下次改成让用户选下载方式
+    toast('下载或安装失败，本次不再直装；下次可换下载方式再试');
     const bar = $('upBar');
     if (bar) bar.classList.remove('show');
   };
@@ -1420,6 +1454,8 @@
           activeEdit = null;
           a.close(String(a.input.value || '').trim().length > 0);
         }
+        // 自定义条数：输完把键盘一收就当场生效
+        if (limEditing) { try { applyLim(true); } catch (e) {} }
       }
     } catch (e) {}
   };

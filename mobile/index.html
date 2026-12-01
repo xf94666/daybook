@@ -103,13 +103,11 @@
         <span class="legend">少<i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i>多</span>
       </div>
     </div>
-    <div class="tools2">
-      <button class="tool" id="exportBtn">导出备份</button>
-      <button class="tool" id="importBtn">导入</button>
-    </div>
-    <div class="tools2">
-      <button class="tool" id="updateBtn">检查更新</button>
-      <button class="tool" id="diagBtn">诊断日志</button>
+    <div class="opcard">
+      <button class="oprow" id="exportBtn"><span>导出备份</span><em>把数据存成文件</em><b>›</b></button>
+      <button class="oprow" id="importBtn"><span>导入</span><em>从备份文件恢复</em><b>›</b></button>
+      <button class="oprow" id="updateBtn"><span>检查更新</span><b>›</b></button>
+      <button class="oprow" id="diagBtn"><span>诊断日志</span><em>看运行记录、导出反馈</em><b>›</b></button>
     </div>
     <p class="note" id="verLine">更新从 GitHub Releases 拉取</p>
     <p class="note" id="note">数据只存在这台设备，不会上传到任何服务器。换手机或清理浏览器数据前，先导出备份。</p>
@@ -199,38 +197,47 @@
       <div class="sub">只影响这台设备</div>
     </div>
 
-    <div class="srow">
-      <div class="lab"><span>统计范围</span><em id="setStatNote"></em></div>
-      <div class="segs" id="setStatSegs"></div>
+    <div class="sgroup">
+      <div class="gtitle">统计与记录</div>
+      <div class="srow">
+        <div class="lab"><span>统计范围</span><em id="setStatNote"></em></div>
+        <div class="segs" id="setStatSegs"></div>
+      </div>
+      <div class="srow">
+        <div class="lab"><span>回收站</span><em id="setTrashNote"></em></div>
+        <div class="segs"><button class="seg" type="button" id="setTrashBtn">查看</button></div>
+      </div>
+      <div id="setTrash"></div>
     </div>
-    <div class="srow">
-      <div class="lab"><span>日志级别</span><em id="setLogNote"></em></div>
-      <div class="segs" id="setLogSegs"></div>
-    </div>
-    <div class="srow">
-      <div class="lab"><span>面板保留条数</span><em id="setLimNote"></em></div>
-      <div class="segs" id="setLimSegs"></div>
-      <div class="limrow">
-        <input id="limCustom" type="number" inputmode="numeric" min="50" max="5000" placeholder="自定义 50–5000 条" autocomplete="off">
-        <button class="minibtn" id="limApply">应用</button>
+
+    <div class="sgroup">
+      <div class="gtitle">日志</div>
+      <div class="srow">
+        <div class="lab"><span>记录级别</span><em id="setLogNote"></em></div>
+        <div class="segs" id="setLogSegs"></div>
+      </div>
+      <div class="srow">
+        <div class="lab"><span>面板保留条数</span><em id="setLimNote"></em></div>
+        <div class="segs" id="setLimSegs"></div>
+        <div class="limrow" id="limRow" hidden>
+          <input id="limCustom" type="number" inputmode="numeric" min="50" max="5000" placeholder="50–5000，输完收键盘就生效" autocomplete="off" enterkeyhint="done">
+        </div>
+      </div>
+      <div class="crow">
+        <span>错误单独保留，不被普通日志挤掉</span>
+        <button class="switch" id="setProtect" role="switch" aria-checked="true" aria-label="错误单独保留"><i></i></button>
       </div>
     </div>
-    <div class="srow">
-      <div class="lab"><span>启动慢提醒</span><em id="setBootNote"></em></div>
-      <div class="segs" id="setBootSegs"></div>
+
+    <div class="sgroup">
+      <div class="gtitle">提醒</div>
+      <div class="srow">
+        <div class="lab"><span>启动慢提醒</span><em id="setBootNote"></em></div>
+        <div class="segs" id="setBootSegs"></div>
+      </div>
     </div>
-    <div class="srow" id="setTrashRow">
-      <div class="lab"><span>回收站</span><em id="setTrashNote"></em></div>
-      <button class="minibtn" id="setTrashBtn">查看</button>
-    </div>
-    <div id="setTrash"></div>
-    <div class="crow">
-      <span>错误记录单独保留，不被普通日志挤掉</span>
-      <button class="switch" id="setProtect" role="switch" aria-checked="true" aria-label="错误单独保留"><i></i></button>
-    </div>
-    <div class="tools2">
-      <button class="tool" id="setReset">恢复默认</button>
-    </div>
+
+    <button class="quietrow" id="setReset">恢复默认设置</button>
   </div>
 </section>
 

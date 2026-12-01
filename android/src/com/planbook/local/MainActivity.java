@@ -326,7 +326,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void update(final String url) {
             if (url == null || url.length() == 0) return;
-            String[] items = new String[]{"用浏览器下载（可自己选下载器）", "App 内下载并安装", "复制下载链接"};
+            String[] items = new String[]{"用浏览器下载", "App 内下载并安装", "复制下载链接"};
             try {
                 new android.app.AlertDialog.Builder(act)
                         .setTitle("选择下载方式")
@@ -346,6 +346,19 @@ public class MainActivity extends Activity {
                 uiLog("打开下载方式选择");
             } catch (Exception e) {
                 up.download(url);
+            }
+        }
+
+        /** 默认路径：不弹选择框，直接在 App 内下载并拉起安装器 */
+        @JavascriptInterface
+        public void updateNow(final String url) {
+            if (url == null || url.length() == 0) return;
+            try { ((MainActivity) act).askNotify(); } catch (Exception ignored) {}
+            uiLog("直接 App 内下载");
+            try {
+                up.download(url);
+            } catch (Exception e) {
+                update(url);
             }
         }
 
