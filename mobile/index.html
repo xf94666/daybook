@@ -148,6 +148,66 @@
     color:#4a5c78;font-size:13.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;
   }
 
+  /* ═══ 倒计时 ═══ */
+  .cadd{display:flex;gap:9px;align-items:center;margin:2px 0 14px}
+  .cadd .inp{
+    flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:#fff;
+    border:1px solid var(--line2);border-radius:16px;padding:0 14px;
+    box-shadow:0 6px 20px -14px rgba(22,40,72,.7);
+  }
+  .cadd .inp input{
+    flex:1;min-width:0;border:0;background:none;padding:13px 0;font-size:16px;
+    font-family:inherit;color:var(--ink);outline:none;
+  }
+  .cadd .inp .plus{color:#aebbd0;font-size:17px;line-height:1}
+  .cadd .inp:focus-within{border-color:rgba(37,99,235,.4)}
+  .cadd .add{width:48px;height:48px}
+
+  .clist{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+  .citem{
+    display:flex;align-items:center;gap:12px;padding:11px 8px 11px 11px;
+    background:var(--card);border:1px solid var(--line);border-radius:18px;
+    box-shadow:0 4px 14px -12px rgba(22,40,72,.55);
+    transition:transform .14s;
+  }
+  .citem:active{transform:scale(.994)}
+  .cnum{flex:none;width:56px;padding:6px 0;text-align:center;border-radius:14px;background:var(--soft2)}
+  .cnum b{display:block;font-size:20px;line-height:1.15;font-weight:600;color:#1c56cf;font-variant-numeric:tabular-nums}
+  .cnum span{display:block;font-size:10px;color:#93a2b8;letter-spacing:.4px;margin-top:1px}
+  .cnum.today b{font-size:15px;letter-spacing:.5px}
+  .citem.past{background:linear-gradient(180deg,#fdfdff,#f8fafd)}
+  .citem.past .cnum{background:#f3f5fa}
+  .citem.past .cnum b{color:#a3b1c6}
+  .citem.done{background:linear-gradient(180deg,#fbfcfe,#f7f9fd);border-color:rgba(70,95,135,.08)}
+  .citem.done .cnum{background:#f3f6fb}
+  .citem.done .cnum b{font-size:15px;color:#9aa8bd}
+  .cbody{flex:1;min-width:0;padding:2px 0}
+  .ctt{display:block;font-size:15.5px;font-weight:600;color:#22304a;line-height:1.4;word-break:break-word}
+  .citem.done .ctt{color:#9aa8bd;text-decoration:line-through;text-decoration-thickness:1px}
+  .cmeta{display:block;font-size:11.5px;color:#93a2b8;margin-top:3px}
+  .citem.past .cmeta{color:#b2a9a0}
+  .cbell{
+    flex:none;width:36px;height:36px;border:0;background:none;padding:0;border-radius:12px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .cbell svg{width:19px;height:19px;stroke:#c0cbdc;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .cbell[aria-checked="true"] svg{stroke:var(--primary)}
+  .cbell:active{background:rgba(37,99,235,.06)}
+  .cform{display:flex;flex-direction:column;gap:11px;padding:2px 4px 10px}
+  .cform label{font-size:12px;color:var(--muted)}
+  .cform input{
+    display:block;width:100%;margin-top:6px;box-sizing:border-box;border:1px solid var(--line2);
+    border-radius:12px;padding:11px 12px;font-size:14.5px;font-family:inherit;color:#22304a;background:#fafcff;outline:none;
+  }
+  .cform input:focus{border-color:rgba(37,99,235,.35);background:#fff}
+  .crow{display:flex;align-items:center;justify-content:space-between;padding:11px 6px 4px;margin-top:6px;border-top:1px solid var(--line2)}
+  .crow span{font-size:13px;color:#40506b}
+  .switch{width:46px;height:26px;border:0;border-radius:14px;background:#dfe7f4;position:relative;padding:0;transition:background .18s}
+  .switch[aria-checked="true"]{background:linear-gradient(140deg,var(--primary2),var(--primary))}
+  .switch i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;
+    box-shadow:0 1px 3px rgba(16,30,58,.28);transition:left .18s}
+  .switch[aria-checked="true"] i{left:23px}
+
   /* ═══ 历史 ═══ */
   .pagetop{padding:calc(env(safe-area-inset-top) + 20px) 0 12px}
   .pagetop h2{margin:0;font-size:24px;font-weight:600;letter-spacing:.5px}
@@ -436,6 +496,26 @@
   </div>
 </section>
 
+<!-- 倒计时 -->
+<section class="view" id="v-count">
+  <div class="wrap">
+    <div class="pagetop">
+      <h2 class="serif">倒计时</h2>
+      <div class="sub" id="cSum">—</div>
+    </div>
+
+    <div class="cadd">
+      <div class="inp">
+        <span class="plus">＋</span>
+        <input id="cInput" placeholder="要倒数的什么事？日期可以先不填" enterkeyhint="done" autocomplete="off" maxlength="120">
+      </div>
+      <button class="add" id="cAddBtn" aria-label="添加">↑</button>
+    </div>
+
+    <ul class="clist" id="cList"></ul>
+  </div>
+</section>
+
 <!-- 自定义范围 -->
 <div class="veil" id="rngVeil">
   <div class="sheet">
@@ -450,6 +530,32 @@
     <div class="sheetfoot">
       <span class="h"><i></i>最长一年</span>
       <button id="rngApply">应用</button>
+    </div>
+  </div>
+</div>
+
+<div class="veil" id="dueVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">截止日期</div>
+      <button class="snav" id="dueClose" aria-label="关闭">×</button>
+    </div>
+    <div class="cform">
+      <label>事项<input id="dueTitle" maxlength="120" placeholder="比如 交房租、体检、上线"></label>
+      <label>截止日期<input type="date" id="dueDate"></label>
+    </div>
+    <div class="crow">
+      <span>到期提醒</span>
+      <button class="switch" id="dueRemind" role="switch" aria-checked="true" aria-label="到期提醒"><i></i></button>
+    </div>
+    <div class="crow" style="border-top:0">
+      <span>已经处理完了</span>
+      <button class="switch" id="dueDone" role="switch" aria-checked="false" aria-label="已完成"><i></i></button>
+    </div>
+    <div class="sheetfoot">
+      <button id="dueDel">删除这条</button>
+      <button id="dueClear">清除日期</button>
+      <button id="dueSave">保存</button>
     </div>
   </div>
 </div>
@@ -476,6 +582,9 @@
     </button>
     <button class="tab" data-view="stats" aria-label="统计">
       <svg class="ic" viewBox="0 0 24 24"><path d="M5 19V11M12 19V5M19 19v-6"/></svg>
+    </button>
+    <button class="tab" data-view="count" aria-label="倒计时">
+      <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13.6" r="7.4"/><path d="M12 9.8v4l2.6 1.6M9.6 3.4h4.8M12 3.4v2.8"/></svg>
     </button>
   </nav>
 </div>
@@ -525,11 +634,13 @@
         if (d && Array.isArray(d.items)) {
           if (typeof d.nextId !== 'number') d.nextId = d.items.reduce((m, i) => Math.max(m, i.id || 0), 0) + 1;
           if (!d.notes || typeof d.notes !== 'object' || Array.isArray(d.notes)) d.notes = {};
+          if (!Array.isArray(d.countdowns)) d.countdowns = [];
+          if (!d.cdNextId || typeof d.cdNextId !== 'number') d.cdNextId = d.countdowns.reduce((m, i) => Math.max(m, i.id || 0), 0) + 1;
           return d;
         }
       }
     } catch (e) {}
-    return { v: 1, nextId: 1, items: [], notes: {} };
+    return { v: 1, nextId: 1, items: [], notes: {}, countdowns: [], cdNextId: 1 };
   }
   function save() {
     const prev = localStorage.getItem(KEY);
@@ -1013,16 +1124,182 @@
           });
           added++;
         });
-        save(); refresh(); toast(added ? '合并了 ' + added + ' 条' : '没有新的内容');
+        const cds = (incoming && Array.isArray(incoming.countdowns)) ? incoming.countdowns : [];
+        cds.forEach((c) => {
+          if (!c || !c.title) return;
+          const due = (typeof c.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.due)) ? c.due : null;
+          if (db.countdowns.some((x) => x.title === c.title && x.due === due)) return;
+          db.countdowns.push({
+            id: db.cdNextId++, title: String(c.title).slice(0, 120), due: due,
+            remind: c.remind !== false, done: !!c.done, createdAt: c.createdAt || new Date().toISOString()
+          });
+          added++;
+        });
+        save(); refresh(); syncReminders();
+        toast(added ? '合并了 ' + added + ' 条' : '没有新的内容');
       } catch (e) { toast('文件解析失败'); }
     };
     fr.readAsText(file);
   }
 
+  // ── 倒计时 ──
+  let cdEdit = null;
+
+  function cdDays(c) { return c.due ? diffDays(todayStr(), c.due) : null; }
+  function cdRank(c) {
+    if (c.done) return 3;
+    if (!c.due) return 2;
+    return cdDays(c) < 0 ? 1 : 0;   // 未到期 → 已过期 → 未设日期 → 已完成
+  }
+  function cdSort(a, b) {
+    const ra = cdRank(a), rb = cdRank(b);
+    if (ra !== rb) return ra - rb;
+    if (a.due && b.due && a.due !== b.due) return a.due < b.due ? -1 : 1;
+    return a.id - b.id;
+  }
+  function cdMeta(c) {
+    if (!c.due) return '还没有截止日期 · 点一下补上';
+    const d = dateOf(c.due), n = cdDays(c);
+    let s = (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + WEEK[d.getDay()];
+    if (n > 0) s += ' · 还剩 ' + n + ' 天';
+    else if (n === 0) s += ' · 就是今天';
+    else s += ' · 已过 ' + (-n) + ' 天';
+    return s;
+  }
+  const BELL = '<svg viewBox="0 0 24 24"><path d="M6.2 9.4a5.8 5.8 0 1111.6 0v3.4l1.5 2.5a.75.75 0 01-.64 1.13H5.34a.75.75 0 01-.64-1.13l1.5-2.5z"/><path d="M9.7 18.4a2.5 2.5 0 004.6 0"/></svg>';
+
+  function syncReminders() {
+    if (!window.PlanApp || !window.PlanApp.setReminders) return;
+    const list = (db.countdowns || [])
+      .filter((c) => !c.done && c.remind !== false && c.due)
+      .slice(0, 64)
+      .map((c) => ({ id: c.id, due: c.due, title: c.title }));
+    try { window.PlanApp.setReminders(JSON.stringify(list)); } catch (e) {}
+  }
+
+  function renderCount() {
+    const all = (db.countdowns || []).slice().sort(cdSort);
+    const live = all.filter((c) => !c.done);
+    const soon = live.filter((c) => c.due && cdDays(c) >= 0);
+    $('cSum').textContent = !all.length
+      ? '还没有节点 · 先加一条，日期可以之后再补'
+      : (live.length
+        ? live.length + ' 个待处理' + (soon.length ? ' · 最近 ' + cnDate(soon[0].due) + '（' + (cdDays(soon[0]) === 0 ? '今天' : '还剩 ' + cdDays(soon[0]) + ' 天') + '）' : '')
+        : '全部处理完了');
+
+    const box = $('cList');
+    box.innerHTML = '';
+    if (!all.length) {
+      box.innerHTML = '<li class="empty"><div class="bubble"><span>⏳</span></div><p>还没有倒计时的事项</p><small>先写一件事，截止日期留着以后再补</small></li>';
+      return;
+    }
+
+    all.forEach((c) => {
+      const n = cdDays(c);
+      const li = document.createElement('li');
+      li.className = 'citem'
+        + (c.done ? ' done' : '')
+        + (!c.done && c.due && n < 0 ? ' past' : '');
+
+      const num = document.createElement('div');
+      num.className = 'cnum' + (!c.done && c.due && n === 0 ? ' today' : '');
+      const nb = document.createElement('b');
+      const ns = document.createElement('span');
+      if (c.done) { nb.textContent = '✓'; ns.textContent = '已完成'; }
+      else if (!c.due) { nb.textContent = '—'; ns.textContent = '待定日期'; }
+      else if (n === 0) { nb.textContent = '今天'; ns.textContent = '到期'; }
+      else if (n > 0) { nb.textContent = n; ns.textContent = '天'; }
+      else { nb.textContent = -n; ns.textContent = '天前'; }
+      num.append(nb, ns);
+
+      const body = document.createElement('div');
+      body.className = 'cbody';
+      const tt = document.createElement('b');
+      tt.className = 'ctt';
+      tt.textContent = c.title;
+      const mt = document.createElement('span');
+      mt.className = 'cmeta';
+      mt.textContent = cdMeta(c);
+      body.append(tt, mt);
+
+      const bell = document.createElement('button');
+      bell.className = 'cbell';
+      bell.setAttribute('aria-label', '到期提醒');
+      bell.setAttribute('aria-checked', (!c.done && c.remind !== false && c.due) ? 'true' : 'false');
+      bell.innerHTML = BELL;
+      bell.addEventListener('click', (e) => { e.stopPropagation(); toggleCdBell(c); });
+
+      li.append(num, body, bell);
+      li.addEventListener('click', () => openDue(c));
+      box.appendChild(li);
+    });
+  }
+
+  function addCd() {
+    const inp = $('cInput');
+    const t = inp.value.trim();
+    if (!t) { toast('先写一件事'); return; }
+    db.countdowns = db.countdowns || [];
+    db.countdowns.push({
+      id: db.cdNextId++, title: t.slice(0, 120), due: null,
+      remind: true, done: false, createdAt: new Date().toISOString()
+    });
+    inp.value = '';
+    save(); renderCount(); buzz(10);
+    toast('已添加 · 点这条可以补截止日期');
+  }
+
+  function toggleCdBell(c) {
+    if (c.done) { toast('这条已完成'); return; }
+    if (!c.due) { toast('先给它设个截止日期'); return; }
+    c.remind = c.remind === false;
+    save(); renderCount(); syncReminders(); buzz(6);
+    if (c.remind) {
+      if (window.PlanApp && window.PlanApp.askNotify && !window.PlanApp.canNotify()) {
+        window.PlanApp.askNotify();
+        toast('已开启提醒 · 请允许通知权限');
+      } else toast('已开启提醒，到那天会弹通知');
+    } else toast('已关闭提醒');
+  }
+
+  function openDue(c) {
+    cdEdit = c || null;
+    $('dueTitle').value = c ? c.title : '';
+    $('dueDate').value = (c && c.due) ? c.due : '';
+    $('dueRemind').setAttribute('aria-checked', (!c || c.remind !== false) ? 'true' : 'false');
+    $('dueDone').setAttribute('aria-checked', (c && c.done) ? 'true' : 'false');
+    $('dueDel').style.display = c ? 'block' : 'none';
+    $('dueVeil').classList.add('show');
+  }
+  function closeDue() { $('dueVeil').classList.remove('show'); }
+
+  function saveDue() {
+    if (!cdEdit) return;
+    const t = $('dueTitle').value.trim();
+    if (!t) { toast('事项不能为空'); return; }
+    cdEdit.title = t.slice(0, 120);
+    cdEdit.due = $('dueDate').value || null;
+    cdEdit.remind = $('dueRemind').getAttribute('aria-checked') === 'true';
+    cdEdit.done = $('dueDone').getAttribute('aria-checked') === 'true';
+    save(); closeDue(); renderCount(); syncReminders(); buzz(8);
+    if (cdEdit.remind && cdEdit.due) {
+      if (window.PlanApp && window.PlanApp.askNotify && !window.PlanApp.canNotify()) window.PlanApp.askNotify();
+      toast('已保存 · 到那天会提醒你');
+    } else toast('已保存');
+  }
+
+  function delDue() {
+    if (!cdEdit) return;
+    db.countdowns = (db.countdowns || []).filter((x) => x.id !== cdEdit.id);
+    cdEdit = null;
+    save(); closeDue(); renderCount(); syncReminders(); buzz(8);
+    toast('已删除');
+  }
+
   // ── 视图 ──
   function setView(v) {
     view = v;
-    ['today', 'history', 'stats'].forEach((k) => $('v-' + k).classList.toggle('on', k === v));
+    ['today', 'history', 'stats', 'count'].forEach((k) => $('v-' + k).classList.toggle('on', k === v));
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
     $('dock').style.display = v === 'today' ? 'block' : 'none';
     document.body.classList.toggle('nodock', v !== 'today');
@@ -1036,6 +1313,7 @@
   function refresh() {
     if (view === 'today') renderToday();
     else if (view === 'history') renderHistory();
+    else if (view === 'count') renderCount();
     else renderStats();
   }
 
@@ -1063,6 +1341,24 @@
   $('exportBtn').addEventListener('click', exportFile);
   $('importBtn').addEventListener('click', () => $('fileInput').click());
   $('fileInput').addEventListener('change', (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ''; });
+
+  // 倒计时：添加、编辑、提醒开关
+  $('cAddBtn').addEventListener('click', addCd);
+  $('cInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addCd(); });
+  $('dueClose').addEventListener('click', closeDue);
+  $('dueSave').addEventListener('click', saveDue);
+  $('dueDel').addEventListener('click', delDue);
+  $('dueClear').addEventListener('click', () => { $('dueDate').value = ''; });
+  $('dueRemind').addEventListener('click', () => {
+    const on = $('dueRemind').getAttribute('aria-checked') !== 'true';
+    $('dueRemind').setAttribute('aria-checked', on ? 'true' : 'false');
+    if (on && window.PlanApp && window.PlanApp.askNotify && !window.PlanApp.canNotify()) window.PlanApp.askNotify();
+  });
+  $('dueDone').addEventListener('click', () => {
+    const on = $('dueDone').getAttribute('aria-checked') !== 'true';
+    $('dueDone').setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  $('dueVeil').addEventListener('click', (e) => { if (e.target === $('dueVeil')) closeDue(); });
 
   // 小结自动保存（停手 600ms 落盘）
   let noteTimer = null;
@@ -1127,6 +1423,7 @@
   });
 
   setView('today');
+  syncReminders();
   window.addEventListener('resize', fitPad);
   window.addEventListener('orientationchange', () => setTimeout(fitPad, 260));
   if (window.ResizeObserver) new ResizeObserver(fitPad).observe(document.getElementById('bottom'));

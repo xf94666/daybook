@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "app.local";
     private static final String START = "https://" + HOST + "/index.html";
     private static final int REQ_PICK = 1001;
+    private static final int REQ_NOTIFY = 1002;
 
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
@@ -128,7 +129,7 @@ public class MainActivity extends Activity {
         if (state == null) web.loadUrl(START);
     }
 
-    /** 暴露给页面的更新接口：PlanApp.version() / check() / update(url) / saveBackup(name, json) */
+    /** 暴露给页面的接口：PlanApp.version() / check() / update(url) / saveBackup(name, json) / setReminders(json) */
     public static class Bridge {
         private final Activity act;
         private final Updater up;
@@ -151,6 +152,28 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void update(String url) {
             up.download(url);
+        }
+
+        /** 倒计时提醒：传 [{id,due,title}] 进来，按截止日排系统闹钟 */
+        @JavascriptInterface
+        public void setReminders(String json) {
+            try {
+                Reminders.schedule(act, json);
+            } catch (Exception ignored) {
+            }
+        }
+
+        /** 有没有通知权限（Android 13 起需要单独授权） */
+        @JavascriptInterface
+        public boolean canNotify() {
+            if (Build.VERSION.SDK_INT < 33) return true;
+            return act.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        }
+
+        @JavascriptInterface
+        public void askNotify() {
+            if (act instanceof MainActivity) ((MainActivity) act).askNotify();
         }
 
         /** 导出备份：写进系统「下载」目录，返回给页面显示的路径；失败返回空串 */
@@ -181,6 +204,25 @@ public class MainActivity extends Activity {
                 return "";
             }
         }
+    }
+
+    /** Android 13 起通知要单独授权，开关一开就来要一次 */
+    void askNotify() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        if (checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, REQ_NOTIFY);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perm, int[] res) {
+        if (req == REQ_NOTIFY) {
+            boolean ok = res != null && res.length > 0
+                    && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            Toast.makeText(this, ok ? "提醒已开启" : "没有通知权限，到期不会弹提醒", Toast.LENGTH_LONG).show();
+            return;
+        }
+        super.onRequestPermissionsResult(req, perm, res);
     }
 
     private static WebResourceResponse empty() {
