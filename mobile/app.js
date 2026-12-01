@@ -257,6 +257,9 @@
     logEvent('action', (it.done ? '完成：' : '取消完成：') + String(it.content).slice(0, 40));
   }
 
+  // 当前正在就地编辑的输入框：键盘被收起时用它判断要不要把「新建的空条目」撤掉
+  let activeEdit = null;
+
   function editItem(it, node, isNew) {
     const old = it.content;
     const input = document.createElement('input');
@@ -269,6 +272,10 @@
     const close = (keep) => {
       if (closed) return;
       closed = true;
+      if (activeEdit && activeEdit.input === input) activeEdit = null;
+      // 输入框被替换掉时 WebView 不一定补发 focusout，这里主动收尾，免得底栏一直藏着
+      try { input.blur(); } catch (e) {}
+      document.body.classList.remove('kb');
       const v = input.value.trim();
       if (keep && v) {
         it.content = v;
@@ -288,6 +295,7 @@
         draftDrop();
       }
     };
+    activeEdit = { input: input, close: close, isNew: !!isNew };
     input.addEventListener('input', () => { draftSet({ kind: 'item', day: it.day, id: it.id, text: input.value }); });
     input.addEventListener('blur', () => close(true));
     input.addEventListener('keydown', (e) => {
@@ -878,6 +886,9 @@
     const close = (keep) => {
       if (closed) return;
       closed = true;
+      if (activeEdit && activeEdit.input === input) activeEdit = null;
+      try { input.blur(); } catch (e) {}
+      document.body.classList.remove('kb');
       const v = input.value.trim();
       if (keep && v) {
         c.title = v.slice(0, 120);
@@ -893,6 +904,7 @@
         node.textContent = c.title;
       }
     };
+    activeEdit = { input: input, close: close, isNew: !!isNew };
     input.addEventListener('blur', () => close(true));
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); close(true); }
@@ -1360,15 +1372,30 @@
   const isField = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
   document.addEventListener('focusin', (e) => { if (isField(e.target)) document.body.classList.add('kb'); });
   document.addEventListener('focusout', (e) => { if (isField(e.target)) document.body.classList.remove('kb'); });
-  if (window.visualViewport) {
-    const kbCheck = () => {
-      try {
-        document.body.classList.toggle('kbfix', window.innerHeight - window.visualViewport.height > 140);
-      } catch (e) {}
-    };
-    try { window.visualViewport.addEventListener('resize', kbCheck); } catch (e) {}
-    kbCheck();
-  }
+  // 以「没有键盘时的视口高度」为基准判断键盘是否还在：adjustResize 会让 innerHeight 一起变小，
+  // 用 innerHeight - visualViewport.height 反而永远是 0，判断不出来
+  let baseH = window.innerHeight;
+  const kbCheck = () => {
+    try {
+      const h = window.innerHeight;
+      if (h > baseH) baseH = h;
+      const open = h < baseH - 120;
+      document.body.classList.toggle('kbfix', open);
+      // 键盘被系统收起了（按返回键）但输入框还留着焦点时，把底栏放回来
+      if (!open) {
+        document.body.classList.remove('kb');
+        // 刚点＋还什么都没写就把键盘收起来：把这条空行撤掉，别留在列表里
+        if (activeEdit && activeEdit.isNew && !String(activeEdit.input.value || '').trim()) {
+          const a = activeEdit;
+          activeEdit = null;
+          a.close(false);
+        }
+      }
+    } catch (e) {}
+  };
+  window.addEventListener('resize', kbCheck);
+  window.addEventListener('orientationchange', () => { setTimeout(() => { baseH = window.innerHeight; kbCheck(); }, 300); });
+  kbCheck();
   // 原生壳里可以让 Java 往诊断日志里补一条
   window.__log = function (k, m) { try { logEvent(k, m); } catch (e) {} };
 
