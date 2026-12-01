@@ -42,11 +42,11 @@ pwsh -File D:\Code\Develop\check-tools.ps1
 
 App 内置了更新检查，走 GitHub Releases：
 
-1. 构建时 `versionCode` 取 git 提交数、`versionName` 写成 `1.<提交数>`，二者对应
+1. 构建时读 `android/version.txt`：`versionName` 就是文件里的值（如 `1.27`），`versionCode` 取最后一段数字（27）。**只有发版时手动 +1**，跟 commit 数无关
 2. App 启动 1.5 秒后（6 小时内最多查一次）静默请求 `releases/latest`
 3. 版本比当前新，就在底部弹提示「发现新版本 vN · 点此下载」
-4. 点一下，`DownloadManager` 下载 apk，完成后自动拉起系统安装器，你确认安装即可
-5. 统计页底部也有一个「检查更新」按钮，手动触发
+4. 点一下，App 自己流式下载 apk 到 cache，完成后拉起系统安装器（也可选浏览器下载 / 复制链接）
+5. 统计页底部也有一个「检查更新」按钮，手动触发；诊断页能看下载留痕
 
 发版只要一条命令：
 
@@ -66,8 +66,8 @@ pwsh -File .\release.ps1 -Draft           # 先发草稿
 不想在本机存 token 时，直接在网页上发也一样：
 
 1. 打开 `https://github.com/<owner>/<repo>/releases/new`
-2. Tag 选「Create new tag」，填 `v<提交数>`（例如 `v9`），Target 选 `mobile`
-3. 标题随意（例如「每日计划 1.9」），把 `android/dist/daily-plan.apk` 拖进 Attach binaries
+2. Tag 选「Create new tag」，填 `v<version.txt 里的号>`（例如 `v27`），Target 选 `mobile`
+3. 标题随意（例如「每日计划 1.27」），把 `android/dist/daily-plan.apk` 拖进 Attach binaries
 4. 点 Publish release
 
 App 只认三件事：这个 release 是 latest、tag 是 `v<数字>`、里面有一个 `.apk` 资产。三者对上就会提示更新。

@@ -1,6 +1,6 @@
 # 每日计划 · 手机版
 
-手机端每日计划本：一份无依赖的前端（`index.html` + `style.css` + `app.js`）+ 一个 40 KB 级的 Android WebView 壳，数据全存在本机，不依赖服务器。
+手机端每日计划本：一份无依赖的前端（`index.html` + `style.css` + `app.js`）+ 一个 70 KB 级的 Android WebView 壳，数据全存在本机，不依赖服务器。
 
 | 分支 | 内容 |
 |---|---|
@@ -45,14 +45,14 @@ cd android
 .\build.ps1                   # 产物：android\dist\daily-plan.apk
 ```
 
-版本号自动取 git 提交数（`versionName=1.<rev>`、`versionCode=<rev>`），所以每次提交后重新打包就是一个新版本。构建与安装的细节（含国产 ROM 的安装器限制）见 `android/README.md`。
+版本号只读 `android/version.txt`（`versionName` 即文件内容，`versionCode` 取最后一段数字），**只有发版时才手动 +1**。构建与安装的细节（含国产 ROM 的安装器限制）见 `android/README.md`。
 
 ## 自动更新
 
 App 内自带更新检查：启动后静默查一次，也可以在「统计」页手动点「检查更新」。
 
 - 检查地址：`https://api.github.com/repos/<owner>/<repo>/releases/latest`
-- 版本比对：Release 的 `tag_name` 必须是 `v<rev>`（如 `v12`），与 App 内置的 `versionCode` 比较
+- 版本比对：Release 的 `tag_name` 必须是 `v<数字>`（如 `v27`），与 App 内置的 `versionCode` 比较
 - 下载安装：取该 Release 里第一个 `.apk` 资产。点「下载」会先让你选下载方式：
   - **App 内下载并安装**：App 自己用 `HttpURLConnection` 流式下载到 `cache/updates`（走通知栏进度），下完由自建的 `ApkProvider`（最小 FileProvider）交给系统安装器 —— 全程不经过系统 `DownloadManager`，不会被厂商下载器接管
   - **用浏览器下载**：把直链交给系统选择器，自己挑浏览器或别的下载工具
