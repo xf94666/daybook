@@ -1,0 +1,8 @@
+{
+  "_help": "本地凭据模板。复制成 dev/deploy.local.json 再填。deploy.local.json 和私钥都不入库。",
+  "defaults": {
+    "server": "root@你的服务器IP",
+    "ssh_key": "dev/deploy_key",
+    "port": 22
+  }
+}

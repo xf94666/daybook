@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f2ea">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="每日计划">
+<title>每日计划</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232f6b4f'/%3E%3Cpath d='M9 17l4 4 10-10' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#f6f2ea;
+    --card:#fffefb;
+    --ink:#26221b;
+    --ink-2:#4b4438;
+    --muted:#93897a;
+    --line:#e8e0d1;
+    --line-2:#f0eade;
+    --accent:#2f6b4f;
+    --accent-2:#3f8062;
+    --accent-soft:#eaefea;
+    --shadow-s:0 1px 2px rgba(70,58,40,.05);
+    --shadow-m:0 10px 30px -16px rgba(70,58,40,.35);
+    --shadow-l:0 24px 60px -20px rgba(60,48,32,.4);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:linear-gradient(180deg,#fffefa 0%,var(--bg) 34%,var(--bg) 100%);
+    background-attachment:fixed;
+    color:var(--ink);
+    font:16px/1.62 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    padding:calc(env(safe-area-inset-top) + 10px) 0 calc(env(safe-area-inset-bottom) + 30px);
+    -webkit-font-smoothing:antialiased;
+  }
+  .serif{font-family:"Songti SC","Source Han Serif SC","Noto Serif SC",Georgia,"SimSun",serif}
+  .app{max-width:600px;margin:0 auto;padding:0 20px}
+
+  /* ── 顶部日期 ── */
+  .bar{display:flex;align-items:center;gap:8px;padding:10px 0 18px}
+  .nav{
+    width:40px;height:40px;flex:none;border:1px solid var(--line);background:var(--card);
+    border-radius:50%;color:var(--ink-2);font-size:17px;line-height:1;cursor:pointer;
+    box-shadow:var(--shadow-s);transition:.15s;
+  }
+  .nav:hover{background:#fff;border-color:#ded4c2}
+  .nav:active{transform:scale(.94)}
+  .today{flex:1;min-width:0;text-align:center;cursor:pointer;border:0;background:none;padding:4px 0;font-family:inherit}
+  .today .d1{
+    display:block;font-size:23px;font-weight:600;letter-spacing:.5px;line-height:1.35;color:var(--ink);
+    position:relative;
+  }
+  .today.is-today .d1{color:var(--accent)}
+  .today .caret{
+    display:inline-block;width:0;height:0;margin-left:8px;vertical-align:4px;
+    border-left:4.5px solid transparent;border-right:4.5px solid transparent;
+    border-top:5px solid currentColor;opacity:.4;transition:.15s;
+  }
+  .today:hover .caret{opacity:.85}
+  .today .d2{display:block;font-size:11.5px;letter-spacing:1.3px;color:var(--muted);margin-top:2px}
+
+  /* ── 进度 ── */
+  .prog{margin:0 2px 16px}
+  .prog-top{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:var(--muted);margin-bottom:7px}
+  .prog-top b{color:var(--accent);font-weight:600;font-size:13px}
+  .track{height:4px;border-radius:4px;background:#ece5d8;overflow:hidden}
+  .fill{height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .35s cubic-bezier(.4,0,.2,1)}
+
+  /* ── 输入 ── */
+  .composer{display:flex;gap:9px;margin-bottom:18px}
+  .composer input{
+    flex:1;min-width:0;border:1px solid var(--line);background:var(--card);
+    border-radius:13px;padding:13px 15px;font-size:16px;color:var(--ink);outline:none;
+    font-family:inherit;box-shadow:var(--shadow-s);transition:.18s;
+  }
+  .composer input::placeholder{color:#b6ac9b}
+  .composer input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,107,79,.11)}
+  .add{
+    flex:none;border:0;border-radius:13px;padding:0 20px;font-size:15px;font-weight:500;
+    color:#fff;background:linear-gradient(160deg,var(--accent-2),var(--accent));cursor:pointer;
+    font-family:inherit;letter-spacing:1px;box-shadow:0 6px 14px -8px rgba(47,107,79,.9);transition:.15s;
+  }
+  .add:active{transform:translateY(1px)}
+
+  /* ── 列表 ── */
+  ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+  .item{
+    display:flex;align-items:flex-start;gap:12px;background:var(--card);
+    border:1px solid var(--line-2);border-radius:13px;padding:14px 13px 14px 15px;
+    box-shadow:var(--shadow-s);transition:.18s;
+  }
+  .item:hover{box-shadow:var(--shadow-m);border-color:var(--line)}
+  .item.done{background:#fcfaf5;border-color:#efe8db}
+  .check{
+    flex:none;width:20px;height:20px;margin-top:2px;border:1.5px solid #d2c9b8;border-radius:50%;
+    background:transparent;cursor:pointer;position:relative;transition:.18s;
+  }
+  .check:hover{border-color:var(--accent)}
+  .check[aria-checked="true"]{background:var(--accent);border-color:var(--accent);transform:scale(1.06)}
+  .check[aria-checked="true"]::after{
+    content:"";position:absolute;left:6.5px;top:3px;width:5px;height:9px;
+    border:solid #fff;border-width:0 1.8px 1.8px 0;transform:rotate(42deg);
+  }
+  .text{flex:1;min-width:0;font-size:15.5px;line-height:1.55;word-break:break-word;white-space:pre-wrap;cursor:text;color:var(--ink)}
+  .item.done .text{color:#a69c8b;text-decoration:line-through;text-decoration-thickness:1px}
+  .text input{
+    width:100%;border:0;border-bottom:1.5px solid var(--accent);background:none;
+    font:inherit;color:var(--ink);outline:none;padding:0 0 2px;
+  }
+  .del{
+    flex:none;border:0;background:none;color:#ccc2b1;font-size:17px;line-height:1;
+    cursor:pointer;padding:3px 2px 2px 8px;transition:.15s;
+  }
+  .del:hover{color:#bd5a48}
+
+  .empty{text-align:center;padding:44px 0 38px;color:#a99f8e;font-size:13.5px;line-height:2.1;list-style:none}
+  .empty .mark{display:block;font-size:24px;opacity:.3;margin-bottom:8px;letter-spacing:8px}
+
+  /* ── 最近 ── */
+  .recent{margin-top:30px}
+  .recent h3{font-size:10.5px;letter-spacing:2px;color:var(--muted);font-weight:500;margin:0 0 11px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{
+    border:1px solid var(--line);background:var(--card);border-radius:20px;padding:6px 12px;
+    font-size:12.5px;color:#6d6558;cursor:pointer;font-family:inherit;transition:.15s;box-shadow:var(--shadow-s);
+  }
+  .chip:hover{border-color:var(--accent);color:var(--accent)}
+  .foot{margin-top:32px;text-align:center;color:#c4baa9;font-size:11.5px;letter-spacing:.5px}
+  .foot button{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+  .foot button:hover{color:var(--muted);text-decoration:underline}
+
+  /* ── 日历 ── */
+  .veil{
+    position:fixed;inset:0;background:rgba(40,32,20,.24);backdrop-filter:blur(3px);
+    display:flex;align-items:center;justify-content:center;padding:20px;z-index:20;
+    opacity:0;pointer-events:none;transition:opacity .18s;
+  }
+  .veil.show{opacity:1;pointer-events:auto}
+  .sheet{
+    width:100%;max-width:342px;background:var(--card);border-radius:20px;
+    padding:16px 16px 12px;box-shadow:var(--shadow-l);border:1px solid var(--line-2);
+    transform:translateY(10px) scale(.97);transition:transform .22s cubic-bezier(.3,1.2,.5,1);
+  }
+  .veil.show .sheet{transform:none}
+  .sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .sheet-head .t{font-size:16px;font-weight:600;letter-spacing:.6px}
+  .sm-nav{
+    width:32px;height:32px;border:0;background:#f4efe4;border-radius:50%;color:var(--ink-2);
+    font-size:15px;line-height:1;cursor:pointer;transition:.15s;
+  }
+  .sm-nav:hover{background:var(--accent-soft);color:var(--accent)}
+  .wk{display:grid;grid-template-columns:repeat(7,1fr);margin-bottom:4px}
+  .wk span{text-align:center;font-size:11.5px;color:var(--muted);padding:4px 0}
+  .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+  .cell{height:41px;display:flex;align-items:center;justify-content:center}
+  .cell button{
+    width:36px;height:36px;border-radius:50%;border:0;background:none;color:var(--ink-2);
+    font-size:13.5px;cursor:pointer;position:relative;transition:.14s;font-family:inherit;
+    font-variant-numeric:tabular-nums;
+  }
+  .cell button:hover{background:#f4efe4}
+  .cell button.has{background:#f5efe1}
+  .cell button.has:hover{background:#efe7d4}
+  .cell button.today{box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent);font-weight:600}
+  .cell button.sel{background:var(--accent);color:#fff;font-weight:600;box-shadow:0 8px 16px -10px rgba(47,107,79,.95)}
+  .cell button.sel:hover{background:var(--accent)}
+  .dot{position:absolute;left:50%;bottom:3.5px;width:4.5px;height:4.5px;border-radius:50%;background:#bdae92;transform:translateX(-50%)}
+  .cell button.sel .dot{background:rgba(255,255,255,.85)}
+  .cell button.full .dot{background:var(--accent)}
+  .cell button.sel.full .dot{background:rgba(255,255,255,.85)}
+  .cell button.blank{visibility:hidden}
+  .sheet-foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line-2)}
+  .sheet-foot .hint{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:5px}
+  .sheet-foot .hint i{width:4px;height:4px;border-radius:50%;background:#c9bca4;display:inline-block}
+  .go-today{border:0;background:none;color:var(--accent);font-size:12.5px;cursor:pointer;font-family:inherit;padding:5px 9px;border-radius:8px}
+  .go-today:hover{background:var(--accent-soft)}
+
+  /* ── 登录 ── */
+  .gate{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;padding:26px;z-index:30}
+  .gate.show{display:flex}
+  .gate form{width:100%;max-width:320px;text-align:center}
+  .gate .logo{font-size:10px;letter-spacing:4px;color:var(--muted);margin-bottom:10px}
+  .gate h1{font-size:24px;margin:0 0 26px;font-weight:600;letter-spacing:1px}
+  .gate input{
+    width:100%;border:1px solid var(--line);background:var(--card);border-radius:13px;
+    padding:13px 14px;font-size:16px;outline:none;font-family:inherit;text-align:center;
+    letter-spacing:3px;color:var(--ink);box-shadow:var(--shadow-s);
+  }
+  .gate input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,107,79,.11)}
+  .gate button{
+    width:100%;margin-top:12px;border:0;border-radius:13px;padding:13px;font-size:15.5px;
+    font-weight:500;letter-spacing:2px;color:#fff;font-family:inherit;cursor:pointer;
+    background:linear-gradient(160deg,var(--accent-2),var(--accent));box-shadow:0 8px 18px -10px rgba(47,107,79,.9);
+  }
+  .gate .err{color:#bd5a48;font-size:12.5px;margin-top:11px;min-height:18px}
+
+  @media (max-width:400px){
+    .app{padding:0 14px}
+    .today .d1{font-size:21px}
+    .add{padding:0 16px}
+    .sheet{padding:14px 12px 10px}
+  }
+</style>
+</head>
+<body>
+
+<div class="gate" id="gate">
+  <form id="gateForm">
+    <div class="logo serif">DAILY PLAN</div>
+    <h1 class="serif">每日计划</h1>
+    <input id="pwd" type="password" placeholder="口令" autocomplete="current-password" required>
+    <button type="submit">进 入</button>
+    <div class="err" id="gateErr"></div>
+  </form>
+</div>
+
+<div class="app" id="app" hidden>
+  <div class="bar">
+    <button class="nav" id="prev" aria-label="前一天">‹</button>
+    <button class="today" id="dateBtn" aria-label="打开日历">
+      <span class="d1 serif" id="d1">—<span class="caret"></span></span>
+      <span class="d2" id="d2">—</span>
+    </button>
+    <button class="nav" id="next" aria-label="后一天">›</button>
+  </div>
+
+  <div class="prog">
+    <div class="prog-top">
+      <span id="progLabel">共 0 条</span>
+      <span id="progPct"></span>
+    </div>
+    <div class="track"><div class="fill" id="fill"></div></div>
+  </div>
+
+  <div class="composer">
+    <input id="input" placeholder="今天要做什么？回车添加" maxlength="2000" autocomplete="off" enterkeyhint="done">
+    <button class="add" id="addBtn">添加</button>
+  </div>
+
+  <ul class="list" id="list"></ul>
+
+  <div class="recent" id="recentBox" hidden>
+    <h3>最近记录</h3>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="foot"><button id="logout">退出登录</button></div>
+</div>
+
+<div class="veil" id="veil">
+  <div class="sheet" id="sheet">
+    <div class="sheet-head">
+      <button class="sm-nav" id="calPrev" aria-label="上个月">‹</button>
+      <div class="t serif" id="calTitle">—</div>
+      <button class="sm-nav" id="calNext" aria-label="下个月">›</button>
+    </div>
+    <div class="wk"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+    <div class="grid" id="calGrid"></div>
+    <div class="sheet-foot">
+      <span class="hint"><i></i>有记录的日子</span>
+      <button class="go-today" id="goToday">回到今天</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const gate = $('gate'), app = $('app');
+  const pad = (n) => String(n).padStart(2, '0');
+  const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+  function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function shift(str, n) {
+    const d = new Date(str + 'T00:00:00');
+    d.setDate(d.getDate() + n);
+    return ymd(d);
+  }
+
+  let day = ymd(new Date());
+  let items = [];
+  let daysMap = {};
+  let calY = 0, calM = 0;
+
+  async function api(url, opt) {
+    const res = await fetch(url, Object.assign({ headers: { 'content-type': 'application/json' } }, opt));
+    if (res.status === 401) { showGate(); throw new Error('unauth'); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || '请求失败');
+    return data;
+  }
+
+  function showGate() { gate.classList.add('show'); app.hidden = true; setTimeout(() => $('pwd').focus(), 80); }
+  function showApp() { gate.classList.remove('show'); app.hidden = false; $('input').focus(); }
+
+  function renderHeader() {
+    const d = new Date(day + 'T00:00:00');
+    const isToday = day === ymd(new Date());
+    $('dateBtn').classList.toggle('is-today', isToday);
+    $('d1').textContent = (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日';
+    $('d1').appendChild(document.createElement('span')).className = 'caret';
+    $('d2').textContent = d.getFullYear() + ' / ' + WEEK[d.getDay()] + (isToday ? ' · 今天' : '');
+  }
+
+  function renderProgress() {
+    const total = items.length, done = items.filter((i) => i.done).length;
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    $('progLabel').textContent = total ? '已完成 ' + done + ' / ' + total : '还没有计划';
+    $('progPct').textContent = total ? pct + '%' : '';
+    $('fill').style.width = pct + '%';
+  }
+
+  function renderList() {
+    const list = $('list');
+    list.innerHTML = '';
+    if (!items.length) {
+      list.innerHTML = '<li class="empty"><span class="mark">· · ·</span>这一天还没有计划<br>写一条，从最小的一件事开始</li>';
+    }
+    items.forEach((it) => {
+      const li = document.createElement('li');
+      li.className = 'item' + (it.done ? ' done' : '');
+
+      const chk = document.createElement('button');
+      chk.className = 'check';
+      chk.setAttribute('aria-checked', it.done ? 'true' : 'false');
+      chk.setAttribute('aria-label', '完成');
+      chk.addEventListener('click', () => toggle(it));
+
+      const text = document.createElement('div');
+      text.className = 'text';
+      text.textContent = it.content;
+      text.addEventListener('click', () => edit(it, text));
+
+      const del = document.createElement('button');
+      del.className = 'del';
+      del.textContent = '×';
+      del.setAttribute('aria-label', '删除');
+      del.addEventListener('click', () => remove(it));
+
+      li.append(chk, text, del);
+      list.appendChild(li);
+    });
+    renderProgress();
+  }
+
+  function renderCalendar() {
+    $('calTitle').textContent = calY + ' 年 ' + calM + ' 月';
+    const grid = $('calGrid');
+    grid.innerHTML = '';
+    const lead = new Date(calY, calM - 1, 1).getDay();
+    const totalDays = new Date(calY, calM, 0).getDate();
+    const t = ymd(new Date());
+
+    for (let i = 0; i < lead; i++) {
+      const c = document.createElement('div');
+      c.className = 'cell';
+      const b = document.createElement('button');
+      b.className = 'blank';
+      c.appendChild(b);
+      grid.appendChild(c);
+    }
+    for (let n = 1; n <= totalDays; n++) {
+      const ds = calY + '-' + pad(calM) + '-' + pad(n);
+      const c = document.createElement('div');
+      c.className = 'cell';
+      const b = document.createElement('button');
+      b.textContent = n;
+      const rec = daysMap[ds];
+      if (ds === t) b.classList.add('today');
+      if (ds === day) b.classList.add('sel');
+      if (rec) {
+        const dot = document.createElement('span');
+        dot.className = 'dot';
+        b.appendChild(dot);
+        b.classList.add('has');
+        b.title = rec.total + ' 条计划 · 完成 ' + rec.done;
+        if (rec.done === rec.total) b.classList.add('full');
+      }
+      b.addEventListener('click', () => { day = ds; closeCalendar(); load(); });
+      c.appendChild(b);
+      grid.appendChild(c);
+    }
+  }
+
+  function openCalendar() {
+    calY = Number(day.slice(0, 4));
+    calM = Number(day.slice(5, 7));
+    renderCalendar();
+    $('veil').classList.add('show');
+  }
+  function closeCalendar() { $('veil').classList.remove('show'); }
+
+  async function load() {
+    renderHeader();
+    try {
+      const data = await api('/api/plans?day=' + day);
+      items = data.items || [];
+      renderList();
+    } catch (e) { if (e.message !== 'unauth') console.error(e); }
+    loadDays();
+  }
+
+  async function loadDays() {
+    try {
+      const list = await api('/api/days');
+      daysMap = {};
+      list.forEach((d) => { daysMap[d.day] = { total: d.total, done: d.done }; });
+      renderChips(list);
+      if ($('veil').classList.contains('show')) renderCalendar();
+    } catch {}
+  }
+
+  function renderChips(list) {
+    const others = list.filter((d) => d.day !== day).slice(0, 10);
+    if (!others.length) { $('recentBox').hidden = true; return; }
+    $('recentBox').hidden = false;
+    const chips = $('chips');
+    chips.innerHTML = '';
+    others.forEach((d) => {
+      const dt = new Date(d.day + 'T00:00:00');
+      const b = document.createElement('button');
+      b.className = 'chip';
+      b.textContent = (dt.getMonth() + 1) + '/' + dt.getDate() + ' · ' + d.done + '/' + d.total;
+      b.addEventListener('click', () => { day = d.day; load(); });
+      chips.appendChild(b);
+    });
+  }
+
+  async function add() {
+    const input = $('input');
+    const content = input.value.trim();
+    if (!content) return;
+    input.value = '';
+    try {
+      const item = await api('/api/plans', { method: 'POST', body: JSON.stringify({ day, content }) });
+      items.push(item);
+      const s = daysMap[day] || (daysMap[day] = { total: 0, done: 0 });
+      s.total++;
+      renderList();
+    } catch (e) { input.value = content; alert(e.message); }
+    input.focus();
+  }
+
+  async function toggle(it) {
+    try {
+      await api('/api/plans/' + it.id, { method: 'PATCH', body: JSON.stringify({ done: !it.done }) });
+      it.done = !it.done;
+      const s = daysMap[day];
+      if (s) { s.done += it.done ? 1 : -1; if (s.done < 0) s.done = 0; }
+      renderList();
+    } catch {}
+  }
+
+  function edit(it, node) {
+    const old = it.content;
+    const input = document.createElement('input');
+    input.value = old;
+    node.replaceChildren(input);
+    input.focus();
+    input.setSelectionRange(old.length, old.length);
+
+    let closed = false;
+    const close = async (save) => {
+      if (closed) return;
+      closed = true;
+      const val = input.value.trim();
+      if (save && val && val !== old) {
+        try {
+          await api('/api/plans/' + it.id, { method: 'PATCH', body: JSON.stringify({ content: val }) });
+          it.content = val;
+        } catch (e) { alert(e.message); }
+      }
+      node.textContent = it.content;
+    };
+    input.addEventListener('blur', () => close(true));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); close(true); }
+      if (e.key === 'Escape') { e.preventDefault(); close(false); }
+    });
+  }
+
+  async function remove(it) {
+    try {
+      await api('/api/plans/' + it.id, { method: 'DELETE' });
+      items = items.filter((x) => x.id !== it.id);
+      const s = daysMap[day];
+      if (s) { s.total--; if (it.done) s.done--; if (s.total <= 0) delete daysMap[day]; }
+      renderList();
+    } catch {}
+  }
+
+  $('gateForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('gateErr').textContent = '';
+    try {
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ password: $('pwd').value }),
+      });
+      if (!res.ok) throw new Error('口令不对');
+      $('pwd').value = '';
+      showApp();
+      load();
+    } catch (err) { $('gateErr').textContent = err.message; }
+  });
+
+  $('addBtn').addEventListener('click', add);
+  $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+  $('prev').addEventListener('click', () => { day = shift(day, -1); load(); });
+  $('next').addEventListener('click', () => { day = shift(day, 1); load(); });
+  $('dateBtn').addEventListener('click', openCalendar);
+  $('veil').addEventListener('click', (e) => { if (e.target === $('veil')) closeCalendar(); });
+  $('calPrev').addEventListener('click', () => { calM--; if (calM < 1) { calM = 12; calY--; } renderCalendar(); });
+  $('calNext').addEventListener('click', () => { calM++; if (calM > 12) { calM = 1; calY++; } renderCalendar(); });
+  $('goToday').addEventListener('click', () => { day = ymd(new Date()); closeCalendar(); load(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCalendar(); });
+  $('logout').addEventListener('click', async () => {
+    await fetch('/api/logout', { method: 'POST' });
+    showGate();
+  });
+
+  let sx = 0, sy = 0;
+  app.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  app.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 70 && Math.abs(dy) < 40) { day = shift(day, dx < 0 ? 1 : -1); load(); }
+  }, { passive: true });
+
+  api('/api/days').then(() => { showApp(); load(); }).catch(() => showGate());
+})();
+</script>
+</body>
+</html>

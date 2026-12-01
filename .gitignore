@@ -1,0 +1,19 @@
+# 运行时产物
+data/
+runtime/
+node_modules/
+*.log
+
+# 本地真实凭据与私钥，一律不入库
+dev/deploy.local.json
+dev/deploy_key
+dev/deploy_key.pub
+dev/*.pem
+dev/*.key
+*.local.json
+*.bak.*
+
+# 打包产物
+build/
+*.zip
+*.exe
