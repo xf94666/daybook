@@ -1136,7 +1136,9 @@
   window.addEventListener('orientationchange', () => setTimeout(fitPad, 260));
   if (window.ResizeObserver) new ResizeObserver(fitPad).observe(document.getElementById('bottom'));
 
-  if ('serviceWorker' in navigator) {
+  // 只在浏览器里注册 Service Worker；App 壳里页面读的是 APK 内 assets，
+  // 注册 SW 反而会缓存住旧页面，导致更新后还是老界面
+  if ('serviceWorker' in navigator && !window.PlanApp) {
     window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
   }
 })();
