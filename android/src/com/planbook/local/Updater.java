@@ -64,26 +64,33 @@ public class Updater {
         }
     }
 
-    /** 把 "v12" / "v1.12" 这类 tag 变成可比较的数字 */
+    /**
+     * 把 tag 变成可比较的数字，和 build.ps1 保持一致：
+     * 1.31.2 → 1*10000 + 31*100 + 2 = 13102；老的两段式 v31 → 3100；v29 → 2900
+     */
     private static int codeFromTag(String tag) {
         if (tag == null) return 0;
         String s = tag.trim();
         if (s.startsWith("v") || s.startsWith("V")) s = s.substring(1);
-        StringBuilder digits = new StringBuilder();
+        java.util.ArrayList<Integer> parts = new java.util.ArrayList<Integer>();
+        StringBuilder cur = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             if (c >= '0' && c <= '9') {
-                digits.append(c);
-            } else if (digits.length() > 0) {
-                break;
+                cur.append(c);
+            } else if (cur.length() > 0 && parts.size() < 3) {
+                parts.add(Integer.parseInt(cur.toString()));
+                cur.setLength(0);
             }
         }
-        if (digits.length() == 0) return 0;
-        try {
-            return Integer.parseInt(digits.toString());
-        } catch (Exception e) {
-            return 0;
-        }
+        if (cur.length() > 0 && parts.size() < 3) parts.add(Integer.parseInt(cur.toString()));
+        if (parts.isEmpty()) return 0;
+        int maj = parts.get(0);
+        int min = parts.size() > 1 ? parts.get(1) : 0;
+        int pat = parts.size() > 2 ? parts.get(2) : 0;
+        // 老的两段式 tag（v31、v29）没有点，直接用原数字，和当时写进 versionCode 的值一致
+        if (s.indexOf('.') < 0) return maj;
+        return maj * 10000 + min * 100 + pat;
     }
 
     private void push(String js) {

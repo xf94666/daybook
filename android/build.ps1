@@ -57,8 +57,12 @@ if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile 失败' }
 $vf = Join-Path $root 'version.txt'
 if (-not (Test-Path $vf)) { Set-Content -LiteralPath $vf -Value '1.1' -Encoding UTF8 -NoNewline }
 $versionName = (Get-Content -LiteralPath $vf -Raw).Trim()
-$verCode = 0
-try { $verCode = [int]($versionName.Split('.')[-1]) } catch { $verCode = 1 }
+# 三段式版本号（1.31.2）：versionCode = 主*10000 + 次*100 + 修订，末段只在小改动时 +1，版本号就不会一路往上窜
+$parts = @($versionName.Split('.'))
+$maj = if ($parts.Length -ge 1) { [int]$parts[0] } else { 1 }
+$min = if ($parts.Length -ge 2) { [int]$parts[1] } else { 0 }
+$pat = if ($parts.Length -ge 3) { [int]$parts[2] } else { 0 }
+$verCode = $maj * 10000 + $min * 100 + $pat
 if ($verCode -le 0) { $verCode = 1 }
 $rev = $verCode
 Write-Host "> 版本: $versionName (versionCode $verCode)"

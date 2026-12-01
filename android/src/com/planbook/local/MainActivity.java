@@ -359,19 +359,27 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void update(final String url, final String tag) {
             if (url == null || url.length() == 0) return;
-            String[] items = new String[]{"用浏览器下载", "App 内下载并安装", "复制下载链接"};
+            final String relPage = "https://github.com/xf94666/daybook/releases/latest";
+            String[] items = new String[]{
+                    "打开发布页（看这版说明和安装包）",
+                    "App 内下载并安装",
+                    "复制最新版下载页链接"
+            };
             try {
                 new android.app.AlertDialog.Builder(act)
                         .setTitle("选择下载方式")
                         .setItems(items, new android.content.DialogInterface.OnClickListener() {
                             @Override
                             public void onClick(android.content.DialogInterface d, int which) {
-                                if (which == 0) openInBrowser(url);
+                                if (which == 0) openInBrowser(relPage);
                                 else if (which == 1) {
                                     // Android 13 起通知要单独授权：不给就一直「没反应」，所以下载前先要
                                     try { ((MainActivity) act).askNotify(); } catch (Exception ignored) {}
                                     up.download(url, tag);
-                                } else copyLink(url);
+                                } else {
+                                    // 复制的是「latest」页面而不是这一版的附件地址，别人拿到永远是最新的
+                                    copyLink(relPage);
+                                }
                             }
                         })
                         .setNegativeButton("取消", null)
@@ -887,6 +895,8 @@ public class MainActivity extends Activity {
         });
     }
 }
+
+
 
 
 

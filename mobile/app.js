@@ -1291,22 +1291,15 @@
     renderLan();
     renderPeers();
     renderTrash();
-    renderUpdRow();
   }
 
-  // 设置页里那条「安装已下载的包」：有留存包才出现，顺带展示它放哪
-  function renderUpdRow() {
-    const row = $('updApkRow');
-    if (!row) return;
-    let info = null;
-    try { info = window.PlanApp && window.PlanApp.updLocal ? JSON.parse(window.PlanApp.updLocal()) : null; } catch (e) {}
-    const has = !!(info && info.has);
-    row.hidden = !has;
-    if (!has) return;
-    $('updApkSub').textContent = info.tag + ' · 存在 内部存储/Android/data/com.planbook.local/files/updates';
-    $('updApkVal').textContent = '安装 ›';
-    row.dataset.path = info.path || '';
-    row.dataset.name = info.name || '';
+  // 检查更新里「已下载的包」只剩一处逻辑：点检查更新时直接用，设置页不再单列一行
+  function updLocalInfo() {
+    try {
+      return window.PlanApp && window.PlanApp.updLocal ? JSON.parse(window.PlanApp.updLocal()) : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   // ── 诊断 ──
@@ -2551,21 +2544,13 @@
     }
     logEvent('update', '发现新版本 ' + r.tag);
     try { $('verLine').textContent = '有新版本 ' + r.tag; } catch (e) {}
-    // 上一次下载的包还在：不再下一遍，直接问要不要用现成的
-    let local = null;
-    try { local = window.PlanApp && window.PlanApp.updLocal ? JSON.parse(window.PlanApp.updLocal()) : null; } catch (e) {}
+    // 已经下过同版本的包：不再下一遍，直接拉起安装器
+    const local = updLocalInfo();
     if (local && local.has && (!local.tag || local.tag === r.tag)) {
       logEvent('update', '已有同版本安装包，跳过下载直接装：' + r.tag);
       try { $('verLine').textContent = '已下载 ' + r.tag; } catch (e) {}
-      renderUpdRow();
-      try {
-        window.PlanApp.updInstall();   // 直接用已经下好的包，不再走一遍下载
-        toast('用已下载的 ' + r.tag + ' 安装包，正在打开安装器');
-      } catch (e) {
-        toast(r.tag + ' 的安装包已经下好了 · 点这里直接安装', () => {
-          try { window.PlanApp.updInstall(); } catch (e2) {}
-        });
-      }
+      toast('用已下载好的 ' + r.tag + ' 安装包，正在打开安装器');
+      window.PlanApp.updInstall();   // 直接用那个包，不再走下载
       return;
     }
     const needPick = (() => { try { return !!localStorage.getItem(UP_FAIL_KEY); } catch (e) { return false; } })();
@@ -2588,17 +2573,15 @@
   window.__updateFailed = function () {
     logEvent('error', '更新下载或安装失败');
     try { localStorage.setItem(UP_FAIL_KEY, '1'); } catch (e) {}
-    toast('安装没完成 · 包还留着，设置里点「安装已下载的包」可再试，不用重下');
+    toast('安装没完成 · 包留着，再点一次检查更新会直接装它，不用重下');
     const bar = $('upBar');
     if (bar) bar.classList.remove('show');
-    renderUpdRow();
   };
   // 壳子下完包、交给安装器之前通知一声：告诉用户文件落在哪，以后能直接找到
   window.__updateSaved = function (name, path) {
     logEvent('update', '安装包已保存：' + path);
     try { localStorage.setItem('planbook.gotApk', name + '|' + path); } catch (e) {}
-    toast('安装包已存到 ' + path.split('/').slice(-2).join('/') + ' · 装不上可再点一次');
-    renderUpdRow();
+    toast('安装包已存到 ' + path.split('/').slice(-2).join('/') + ' · 没装成再点检查更新就行');
   };
   // 壳子把下载进度推过来，页面上直接显示进度条（通知栏里也会有一条）
   window.__updateProgress = function (pct) {
@@ -2653,33 +2636,38 @@
     }
   }
 
+  // 「关于项目」：和检查更新分开，就是一条去 GitHub 的入口
+  $('relBtn').addEventListener('click', () => {
+    const url = 'https://github.com/xf94666/daybook';
+    logEvent('action', '打开项目主页');
+    try {
+      if (window.PlanApp && window.PlanApp.openExternal) window.PlanApp.openExternal(url);
+      else window.open(url, '_blank');
+    } catch (e) {
+      toast('打不开浏览器，链接是 ' + url);
+    }
+  });
+
   $('updateBtn').addEventListener('click', () => {
     if (!window.PlanApp) { toast('更新只在 App 内可用'); return; }
     toast('正在检查更新…');
     window.PlanApp.check();
   });
-
-  // 有下载留存：直接再装一次，不用重新下载
-  $('updApkRow').addEventListener('click', () => {
-    if (!window.PlanApp || !window.PlanApp.updInstall) return;
-    logEvent('action', '安装已下载的包：' + ($('updApkRow').dataset.name || ''));
-    toast('正在打开安装器…');
-    window.PlanApp.updInstall();
-  });
-  // 长按复制完整路径，想用别的方式装或者想找到文件时用
-  let updPress = 0;
-  $('updApkRow').addEventListener('pointerdown', () => {
-    updPress = setTimeout(() => {
-      const p = $('updApkRow').dataset.path;
-      if (p && window.PlanApp && window.PlanApp.copy) {
-        window.PlanApp.copy(p, '已复制安装包路径');
-        buzz(10);
-        toast('已复制路径：' + p);
-      }
-    }, 480);
+  // 长按「检查更新」直接开项目发布页：想看说明或自己下包时用
+  let updHold = 0;
+  $('updateBtn').addEventListener('pointerdown', () => {
+    updHold = setTimeout(() => {
+      const url = 'https://github.com/xf94666/daybook/releases';
+      logEvent('action', '长按打开发布页');
+      buzz(10);
+      try {
+        if (window.PlanApp.openExternal) window.PlanApp.openExternal(url);
+        else window.open(url, '_blank');
+      } catch (e) {}
+    }, 520);
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
-    $('updApkRow').addEventListener(ev, () => clearTimeout(updPress)));
+    $('updateBtn').addEventListener(ev, () => clearTimeout(updHold)));
 
   restoreDraft();
   setView('today');
