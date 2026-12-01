@@ -60,3 +60,14 @@ pwsh -File .\release.ps1 -Draft           # 先发草稿
 注意：**Release 必须公开可读**。私有仓库的 release 资产需要鉴权，App 拿不到；也不要把 token 塞进 App（能被反编译出来）。所以要么仓库公开，要么另建一个只放 apk 的公开仓库，改 `Updater.java` 里的 `OWNER/REPO` 常量。
 
 覆盖安装保留数据，签名一致（`planbook.keystore`）所以升级不会冲突。
+
+## 不发 token 的发版方式（网页）
+
+不想在本机存 token 时，直接在网页上发也一样：
+
+1. 打开 `https://github.com/<owner>/<repo>/releases/new`
+2. Tag 选「Create new tag」，填 `v<提交数>`（例如 `v9`），Target 选 `mobile`
+3. 标题随意（例如「每日计划 1.9」），把 `android/dist/daily-plan.apk` 拖进 Attach binaries
+4. 点 Publish release
+
+App 只认三件事：这个 release 是 latest、tag 是 `v<数字>`、里面有一个 `.apk` 资产。三者对上就会提示更新。
