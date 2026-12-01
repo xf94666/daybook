@@ -1,6 +1,6 @@
 # 每日计划 · 手机版
 
-手机端每日计划本：一个单文件 PWA 前端 + 一个 40 KB 级的 Android WebView 壳，数据全存在本机，不依赖服务器。
+手机端每日计划本：一份无依赖的前端（`index.html` + `style.css` + `app.js`）+ 一个 40 KB 级的 Android WebView 壳，数据全存在本机，不依赖服务器。
 
 | 分支 | 内容 |
 |---|---|
@@ -11,8 +11,10 @@
 ## 目录
 
 ```
-mobile/                 # PWA 前端（单文件 index.html，内联 CSS/JS）
-  index.html            # 今天 / 历史 / 统计 三页
+mobile/                 # PWA 前端（原生 JS，无框架、无构建）
+  index.html            # 结构：今天 / 倒计时 / 历史 / 统计 四页 + 各弹层
+  style.css             # 全部样式
+  app.js                # 全部逻辑（本地存储、渲染、提醒同步、日志）
   serve.js              # 本地起个静态服务，方便调试
   manifest.webmanifest  # 添加到主屏幕用
 android/                # Android WebView 壳
@@ -20,7 +22,11 @@ android/                # Android WebView 壳
   release.ps1           # 打包 + 建 GitHub Release + 上传 APK
   src/com/planbook/local/MainActivity.java   # WebView 壳 + 与前端通信的桥
   src/com/planbook/local/Updater.java        # 从 GitHub Releases 检查/下载更新
+  src/com/planbook/local/ApkProvider.java    # 最小 FileProvider，把安装包交给系统安装器
+  src/com/planbook/local/Reminders.java      # 倒计时闹钟与通知
 ```
+
+> 三个前端文件是一套，打包时都会进 APK 的 assets；只 `index.html` 单独拷走会缺样式和脚本。
 
 ## 两种用法
 
