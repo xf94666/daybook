@@ -334,8 +334,11 @@ public class MainActivity extends Activity {
                             @Override
                             public void onClick(android.content.DialogInterface d, int which) {
                                 if (which == 0) openInBrowser(url);
-                                else if (which == 1) up.download(url);
-                                else copyLink(url);
+                                else if (which == 1) {
+                                    // Android 13 起通知要单独授权：不给就一直「没反应」，所以下载前先要
+                                    try { ((MainActivity) act).askNotify(); } catch (Exception ignored) {}
+                                    up.download(url);
+                                } else copyLink(url);
                             }
                         })
                         .setNegativeButton("取消", null)

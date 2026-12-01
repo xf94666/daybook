@@ -11,6 +11,7 @@
   const STAT_WINS = ['all', '365', '90', '30'];
   const LOG_LEVELS = ['debug', 'info', 'error', 'off'];
   const LOG_LIMITS = [100, 500, 1000, 3000];
+  const LIM_MIN = 50, LIM_MAX = 5000;
   const BOOT_LIMITS = [1000, 2000, 4000, 0];
   const BOOT_LABEL = { 1000: '1 秒', 2000: '2 秒', 4000: '4 秒', 0: '关闭' };
   const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000 };
@@ -31,7 +32,7 @@
     out.statsWin = STAT_WINS.indexOf(String(s.statsWin)) >= 0 ? String(s.statsWin) : SET_DEF.statsWin;
     out.logLevel = LOG_LEVELS.indexOf(String(s.logLevel)) >= 0 ? String(s.logLevel) : SET_DEF.logLevel;
     const lim = Number(s.logLimit);
-    out.logLimit = LOG_LIMITS.indexOf(lim) >= 0 ? lim : SET_DEF.logLimit;
+    out.logLimit = (lim >= LIM_MIN && lim <= LIM_MAX) ? Math.round(lim) : SET_DEF.logLimit;
     out.protectErr = s.protectErr === false ? false : SET_DEF.protectErr;
     const bl = Number(s.bootLimit);
     out.bootLimit = BOOT_LIMITS.indexOf(bl) >= 0 ? bl : SET_DEF.bootLimit;
@@ -790,13 +791,16 @@
     const box = $('cList');
     box.innerHTML = '';
     if (!all.length) {
-      box.innerHTML = '<li class="empty"><div class="bubble"><span>⏳</span></div><p>还没有倒计时的事项</p><small>先写一件事，截止日期留着以后再补</small></li>';
+      box.innerHTML = '<li class="empty"><div class="bubble"><span>＋</span></div><p>还没有倒计时的事项</p><small>点＋直接写一件事，截止日期以后再补</small></li>';
+      const bub = box.querySelector('.bubble');
+      if (bub) bub.addEventListener('click', addCdBlank);
       return;
     }
 
     all.forEach((c) => {
       const n = cdDays(c);
       const li = document.createElement('li');
+      li.dataset.id = String(c.id);
       li.className = 'citem'
         + (c.done ? ' done' : '')
         + (!c.done && c.due && n < 0 ? ' past' : '');
@@ -816,6 +820,8 @@
       body.className = 'cbody';
       const tt = document.createElement('b');
       tt.className = 'ctt';
+      tt.tabIndex = 0;
+      tt.addEventListener('click', (e) => { e.stopPropagation(); editCd(c, tt); });
       tt.textContent = c.title;
       const mt = document.createElement('span');
       mt.className = 'cmeta';
@@ -833,21 +839,65 @@
       li.addEventListener('click', () => openDue(c));
       box.appendChild(li);
     });
+
+    if (all.length) {
+      const ghost = document.createElement('button');
+      ghost.className = 'ghost';
+      ghost.type = 'button';
+      ghost.innerHTML = '<span style="font-size:15px">＋</span> 再加一件';
+      ghost.addEventListener('click', addCdBlank);
+      box.appendChild(ghost);
+    }
   }
 
-  function addCd() {
-    const inp = $('cInput');
-    const t = inp.value.trim();
-    if (!t) { toast('先写一件事'); return; }
+  /** 点＋：直接插一条空倒计时，就地写标题（和「今天」页一样的方式） */
+  function addCdBlank() {
     db.countdowns = db.countdowns || [];
-    db.countdowns.push({
-      id: db.cdNextId++, title: t.slice(0, 120), due: null,
+    const c = {
+      id: db.cdNextId++, title: '', due: null,
       remind: true, done: false, createdAt: new Date().toISOString()
+    };
+    db.countdowns.push(c);
+    save(); renderCount(); buzz(8);
+    const tt = $('cList').querySelector('.citem[data-id="' + c.id + '"] .ctt');
+    if (tt) editCd(c, tt, true);
+  }
+
+  function editCd(c, node, isNew) {
+    if (c.done) { toast('这条已完成，先取消完成再改'); return; }
+    const old = c.title;
+    const input = document.createElement('input');
+    input.value = old;
+    input.className = 'itInput cdInput';
+    input.placeholder = '要倒数的什么事？';
+    input.maxLength = 120;
+    node.replaceChildren(input);
+    input.focus();
+    input.setSelectionRange(old.length, old.length);
+    let closed = false;
+    const close = (keep) => {
+      if (closed) return;
+      closed = true;
+      const v = input.value.trim();
+      if (keep && v) {
+        c.title = v.slice(0, 120);
+        save();
+        buzz(8);
+        logEvent('action', (isNew ? '添加倒计时：' : '修改倒计时：') + v.slice(0, 40));
+        renderCount();
+        if (isNew) toast('已添加 · 点这条可以补截止日期');
+      } else if (isNew) {
+        db.countdowns = (db.countdowns || []).filter((x) => x.id !== c.id);
+        save(); renderCount();
+      } else {
+        node.textContent = c.title;
+      }
+    };
+    input.addEventListener('blur', () => close(true));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); close(true); }
+      if (e.key === 'Escape') { e.preventDefault(); close(false); }
     });
-    inp.value = '';
-    save(); renderCount(); buzz(10);
-    logEvent('action', '添加倒计时：' + t.slice(0, 40));
-    toast('已添加 · 点这条可以补截止日期');
   }
 
   function toggleCdBell(c) {
@@ -928,9 +978,11 @@
       st.logLevel = v; save(); buzz(6); renderSettings();
       logEvent('action', '日志级别改为「' + LEVEL_LABEL[v] + '」');
     });
-    segs('setLimSegs', LOG_LIMITS.map((v) => ({ v: v, t: String(v) + ' 条' })), st.logLimit, (v) => {
+    const lims = LOG_LIMITS.indexOf(st.logLimit) >= 0 ? LOG_LIMITS : LOG_LIMITS.concat([st.logLimit]);
+    segs('setLimSegs', lims.map((v) => ({ v: v, t: String(v) + ' 条' })), st.logLimit, (v) => {
       st.logLimit = v; save(); buzz(6); trimLogs(); renderSettings();
     });
+    $('limCustom').placeholder = '自定义 ' + LIM_MIN + '–' + LIM_MAX + ' 条';
     segs('setBootSegs', BOOT_LIMITS.map((v) => ({ v: v, t: BOOT_LABEL[v] })), st.bootLimit, (v) => {
       st.bootLimit = v; save(); buzz(6); renderSettings();
       logEvent('action', '启动慢提醒改为「' + BOOT_LABEL[v] + '」');
@@ -1132,7 +1184,7 @@
   // ── 视图 ──
   function setView(v) {
     view = v;
-    ['today', 'history', 'stats', 'count'].forEach((k) => $('v-' + k).classList.toggle('on', k === v));
+    ['today', 'history', 'stats', 'count', 'settings'].forEach((k) => $('v-' + k).classList.toggle('on', k === v));
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
     $('dock').style.display = v === 'today' ? 'block' : 'none';
     document.body.classList.toggle('nodock', v !== 'today');
@@ -1147,6 +1199,7 @@
     if (view === 'today') renderToday();
     else if (view === 'history') renderHistory();
     else if (view === 'count') renderCount();
+    else if (view === 'settings') renderSettings();
     else renderStats();
   }
 
@@ -1174,9 +1227,7 @@
   $('importBtn').addEventListener('click', () => $('fileInput').click());
   $('fileInput').addEventListener('change', (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ''; });
 
-  // 倒计时：添加、编辑、提醒开关
-  $('cAddBtn').addEventListener('click', addCd);
-  $('cInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addCd(); });
+  // 倒计时：点＋就地新建、编辑、提醒开关
   $('dueClose').addEventListener('click', closeDue);
   $('dueSave').addEventListener('click', saveDue);
   $('dueDel').addEventListener('click', delDue);
@@ -1205,10 +1256,9 @@
   $('diagReport').addEventListener('click', reportIssue);
   $('diagVeil').addEventListener('click', (e) => { if (e.target === $('diagVeil')) $('diagVeil').classList.remove('show'); });
 
-  // 设置
-  $('setBtn').addEventListener('click', () => { renderSettings(); $('setVeil').classList.add('show'); });
-  $('setClose').addEventListener('click', () => $('setVeil').classList.remove('show'));
-  $('setDone').addEventListener('click', () => $('setVeil').classList.remove('show'));
+  // 设置（独立页面）
+  $('setBtn').addEventListener('click', () => { renderSettings(); setView('settings'); });
+  $('setBack').addEventListener('click', () => setView('stats'));
   $('setTrashBtn').addEventListener('click', () => {
     trashOpen = !trashOpen;
     $('setTrashBtn').textContent = trashOpen ? '收起' : '查看';
@@ -1224,7 +1274,15 @@
     save(); trimLogs(); renderSettings(); renderStats();
     toast('设置已恢复默认');
   });
-  $('setVeil').addEventListener('click', (e) => { if (e.target === $('setVeil')) $('setVeil').classList.remove('show'); });
+  $('limApply').addEventListener('click', () => {
+    const st = set();
+    const v = Math.round(Number($('limCustom').value));
+    if (!v || v < LIM_MIN || v > LIM_MAX) { toast('填 ' + LIM_MIN + '–' + LIM_MAX + ' 之间的数字'); return; }
+    st.logLimit = v;
+    save(); trimLogs(); renderSettings(); buzz(6);
+    toast('面板改为保留 ' + v + ' 条');
+    logEvent('action', '面板保留条数改为 ' + v);
+  });
 
   // 小结自动保存（停手 600ms 落盘）
   let noteTimer = null;
@@ -1285,7 +1343,32 @@
   window.__updateFailed = function () {
     logEvent('error', '更新下载或安装失败');
     toast('下载或安装失败，请稍后再试');
+    const bar = $('upBar');
+    if (bar) bar.classList.remove('show');
   };
+  // 壳子把下载进度推过来，页面上直接显示进度条（通知栏里也会有一条）
+  window.__updateProgress = function (pct) {
+    const bar = $('upBar'), txt = $('upTxt'), fill = $('upFill');
+    if (!bar || !txt || !fill) return;
+    const p = Math.max(0, Math.min(100, Number(pct) || 0));
+    bar.classList.add('show');
+    txt.textContent = p >= 100 ? '下载完成 · 正在打开安装器' : '正在下载更新 ' + p + '%';
+    fill.style.width = p + '%';
+    if (p >= 100) setTimeout(() => bar.classList.remove('show'), 4000);
+  };
+  // 输入时把底栏和悬浮＋收起来：键盘弹起后它会正好盖在小结输入框上
+  const isField = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+  document.addEventListener('focusin', (e) => { if (isField(e.target)) document.body.classList.add('kb'); });
+  document.addEventListener('focusout', (e) => { if (isField(e.target)) document.body.classList.remove('kb'); });
+  if (window.visualViewport) {
+    const kbCheck = () => {
+      try {
+        document.body.classList.toggle('kbfix', window.innerHeight - window.visualViewport.height > 140);
+      } catch (e) {}
+    };
+    try { window.visualViewport.addEventListener('resize', kbCheck); } catch (e) {}
+    kbCheck();
+  }
   // 原生壳里可以让 Java 往诊断日志里补一条
   window.__log = function (k, m) { try { logEvent(k, m); } catch (e) {} };
 

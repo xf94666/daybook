@@ -162,6 +162,7 @@ public class Updater {
     }
 
     private void doDownload(String url) {
+        notifyProgress(0);   // 先亮一下，让用户立刻知道开始下载了
         File dir = new File(ctx.getCacheDir(), "updates");
         if (!dir.exists() && !dir.mkdirs()) {
             fail("建目录失败");
@@ -227,7 +228,6 @@ public class Updater {
 
             if (out.length() < 1024) throw new RuntimeException("下载内容为空");
             notifyProgress(100);
-            cancelProgress();
             final Uri uri = ApkProvider.uriFor(out);
             ui.post(new Runnable() {
                 public void run() {
@@ -275,14 +275,18 @@ public class Updater {
             Notification.Builder b = Build.VERSION.SDK_INT >= 26
                     ? new Notification.Builder(ctx, CH_UPDATE)
                     : new Notification.Builder(ctx);
+            int p = Math.max(0, Math.min(100, pct));
             b.setContentTitle("每日计划更新")
-                    .setContentText(pct >= 100 ? "下载完成，准备安装" : "正在下载 " + pct + "%")
+                    .setContentText(p >= 100 ? "下载完成，正在打开安装器" : "正在下载 " + p + "%")
                     .setSmallIcon(smallIcon())
-                    .setProgress(100, pct, false)
-                    .setOngoing(true);
+                    .setProgress(100, p, false)
+                    .setOngoing(p < 100)
+                    .setOnlyAlertOnce(true);
             nm.notify(ID_UPDATE, b.build());
         } catch (Exception ignored) {
         }
+        // 页面里也显示一条进度，免得只靠通知栏
+        push("window.__updateProgress && window.__updateProgress(" + Math.max(0, Math.min(100, pct)) + ")");
     }
 
     private void cancelProgress() {
@@ -303,6 +307,12 @@ public class Updater {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             ctx.startActivity(i);
+            // 安装器已经起来了，通知栏那条进度留 3 秒再撤（下载完成的信息别一闪就没）
+            ui.postDelayed(new Runnable() {
+                public void run() {
+                    cancelProgress();
+                }
+            }, 3000);
             // 装完新版本后把旧进程收掉：否则从安装器返回时会带着旧的 WebView 恢复到半死状态，
             // 表现就是「更新后第一次打开长时间白屏，彻底退出重进才正常」
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {

@@ -426,3 +426,37 @@
   }
   .toast.show{opacity:1;transform:translate(-50%,0)}
   .toast.act{pointer-events:auto;text-decoration:underline}
+
+  /* ── 输入时收起底栏：键盘弹起后悬浮＋会盖住小结输入框 ── */
+  .bottom{transition:transform .18s ease,opacity .18s ease}
+  body.kb .bottom,body.kbfix .bottom{transform:translateY(120%);opacity:0;pointer-events:none}
+  body.kb .pad,body.kbfix .pad{height:22px}
+  body.kb .toast,body.kbfix .toast{bottom:calc(env(safe-area-inset-bottom) + 18px)}
+
+  /* ── 设置页：独立页面而不是浮层 ── */
+  .settop{display:flex;align-items:center;gap:8px}
+  .settop .back{width:34px;height:34px;padding:0;line-height:1}
+  .settop h2{margin:0}
+  .settop .sub{margin-left:auto;font-size:11.5px;color:var(--muted)}
+  .limrow{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .limrow input{
+    flex:1;min-width:0;border:1px solid var(--line2);border-radius:12px;background:#fff;
+    padding:10px 12px;font-size:14px;font-family:inherit;color:var(--ink);outline:none;
+  }
+  .limrow input:focus{border-color:#a9c8fb}
+  .limrow input::-webkit-outer-spin-button,.limrow input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  .limrow input{appearance:textfield;-moz-appearance:textfield}
+  .cdInput{margin:-2px 0 2px}
+
+  /* ── 更新下载进度条（页面内也看得见） ── */
+  .upbar{
+    position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 128px);z-index:35;
+    background:rgba(20,32,56,.94);color:#fff;border-radius:16px;padding:11px 14px 13px;
+    font-size:13px;opacity:0;transform:translateY(8px);pointer-events:none;transition:.2s;
+    box-shadow:0 12px 28px -14px rgba(0,0,0,.6);max-width:528px;margin:0 auto;
+  }
+  body.kb .upbar,body.kbfix .upbar{bottom:calc(env(safe-area-inset-bottom) + 14px)}
+  .upbar.show{opacity:1;transform:none}
+  .upbar span{display:block}
+  .uptrack{height:4px;margin-top:8px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden}
+  .upbar i{display:block;height:100%;width:0;border-radius:4px;background:#5b9bff;transition:width .18s}

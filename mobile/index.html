@@ -125,14 +125,6 @@
       <div class="sub" id="cSum">—</div>
     </div>
 
-    <div class="cadd">
-      <div class="inp">
-        <span class="plus">＋</span>
-        <input id="cInput" placeholder="要倒数的什么事？日期可以先不填" enterkeyhint="done" autocomplete="off" maxlength="120">
-      </div>
-      <button class="add" id="cAddBtn" aria-label="添加">↑</button>
-    </div>
-
     <ul class="clist" id="cList"></ul>
   </div>
 </section>
@@ -198,12 +190,15 @@
   </div>
 </div>
 
-<div class="veil" id="setVeil">
-  <div class="sheet">
-    <div class="sheethead">
-      <div class="t serif">设置</div>
-      <button class="snav" id="setClose" aria-label="关闭">×</button>
+<!-- 设置（独立页面，不再是浮层） -->
+<section class="view" id="v-settings">
+  <div class="wrap">
+    <div class="pagetop settop">
+      <button class="nav back" id="setBack" aria-label="返回">‹</button>
+      <h2 class="serif">设置</h2>
+      <div class="sub">只影响这台设备</div>
     </div>
+
     <div class="srow">
       <div class="lab"><span>统计范围</span><em id="setStatNote"></em></div>
       <div class="segs" id="setStatSegs"></div>
@@ -215,6 +210,10 @@
     <div class="srow">
       <div class="lab"><span>面板保留条数</span><em id="setLimNote"></em></div>
       <div class="segs" id="setLimSegs"></div>
+      <div class="limrow">
+        <input id="limCustom" type="number" inputmode="numeric" min="50" max="5000" placeholder="自定义 50–5000 条" autocomplete="off">
+        <button class="minibtn" id="limApply">应用</button>
+      </div>
     </div>
     <div class="srow">
       <div class="lab"><span>启动慢提醒</span><em id="setBootNote"></em></div>
@@ -229,11 +228,15 @@
       <span>错误记录单独保留，不被普通日志挤掉</span>
       <button class="switch" id="setProtect" role="switch" aria-checked="true" aria-label="错误单独保留"><i></i></button>
     </div>
-    <div class="sheetfoot">
-      <button id="setReset">恢复默认</button>
-      <button id="setDone">完成</button>
+    <div class="tools2">
+      <button class="tool" id="setReset">恢复默认</button>
     </div>
   </div>
+</section>
+
+<div class="upbar" id="upBar">
+  <span id="upTxt">正在下载更新</span>
+  <div class="uptrack"><i id="upFill"></i></div>
 </div>
 
 <div class="pad"></div>
