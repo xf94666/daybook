@@ -70,4 +70,4 @@ cd android
 
 - App 数据在 `/data/data/com.planbook.local/app_webview/Local Storage/leveldb`（origin `https://app.local`）
 - 清浏览器缓存、手机管家清理都不会动它；只有「清除应用数据 / 卸载 / 恢复出厂」才会丢
-- 「统计」页有「导出备份 / 导入」，导出的是 JSON，建议定期导一份到网盘或电脑
+- 「统计」页有「导出备份 / 导入备份」，导出的是 zip（内含 `planbook.json`），也认 zip 导入，建议定期导一份到网盘或电脑
