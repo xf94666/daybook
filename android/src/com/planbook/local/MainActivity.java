@@ -1,23 +1,32 @@
 package com.planbook.local;
 
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 
 /**
  * 极简外壳：把 index.html 从 assets 里通过 https://app.local 这个虚拟域名喂给 WebView。
@@ -27,8 +36,10 @@ public class MainActivity extends Activity {
 
     private static final String HOST = "app.local";
     private static final String START = "https://" + HOST + "/index.html";
+    private static final int REQ_PICK = 1001;
 
     private WebView web;
+    private ValueCallback<Uri[]> fileCb;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -87,12 +98,37 @@ public class MainActivity extends Activity {
             }
         });
 
+        // 页面里的 <input type=file>（「导入」按钮）需要原生放行，否则点了没有任何反应
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                try {
+                    Intent it = new Intent(Intent.ACTION_GET_CONTENT);
+                    it.addCategory(Intent.CATEGORY_OPENABLE);
+                    String[] acc = params != null ? params.getAcceptTypes() : null;
+                    String type = "*/*";
+                    if (acc != null && acc.length > 0 && acc[0] != null && acc[0].trim().length() > 0 && !"*/*".equals(acc[0])) {
+                        type = acc[0].split(",")[0].trim();
+                    }
+                    it.setType(type);
+                    startActivityForResult(Intent.createChooser(it, "选择备份文件"), REQ_PICK);
+                    return true;
+                } catch (Exception e) {
+                    fileCb = null;
+                    Toast.makeText(MainActivity.this, "没有可用的文件选择器", Toast.LENGTH_SHORT).show();
+                    return false;
+                }
+            }
+        });
+
         setContentView(web);
         web.addJavascriptInterface(new Bridge(this, new Updater(this, web)), "PlanApp");
         if (state == null) web.loadUrl(START);
     }
 
-    /** 暴露给页面的更新接口：PlanApp.version() / check() / update(url) */
+    /** 暴露给页面的更新接口：PlanApp.version() / check() / update(url) / saveBackup(name, json) */
     public static class Bridge {
         private final Activity act;
         private final Updater up;
@@ -116,6 +152,35 @@ public class MainActivity extends Activity {
         public void update(String url) {
             up.download(url);
         }
+
+        /** 导出备份：写进系统「下载」目录，返回给页面显示的路径；失败返回空串 */
+        @JavascriptInterface
+        public String saveBackup(String name, String content) {
+            try {
+                byte[] data = content.getBytes("UTF-8");
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues cv = new ContentValues();
+                    cv.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                    cv.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                    cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri uri = act.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    if (uri == null) return "";
+                    OutputStream os = act.getContentResolver().openOutputStream(uri);
+                    if (os == null) return "";
+                    os.write(data);
+                    os.close();
+                    return "下载/" + name;
+                }
+                File dir = act.getExternalFilesDir(null);
+                File f = new File(dir, name);
+                FileOutputStream fos = new FileOutputStream(f);
+                fos.write(data);
+                fos.close();
+                return f.getAbsolutePath();
+            } catch (Exception e) {
+                return "";
+            }
+        }
     }
 
     private static WebResourceResponse empty() {
@@ -130,6 +195,27 @@ public class MainActivity extends Activity {
         if (p.endsWith(".png")) return "image/png";
         if (p.endsWith(".svg")) return "image/svg+xml";
         return "application/octet-stream";
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        if (req == REQ_PICK) {
+            if (fileCb == null) return;
+            Uri[] out = null;
+            if (res == Activity.RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int n = data.getClipData().getItemCount();
+                    out = new Uri[n];
+                    for (int i = 0; i < n; i++) out[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    out = new Uri[]{data.getData()};
+                }
+            }
+            fileCb.onReceiveValue(out);
+            fileCb = null;
+            return;
+        }
+        super.onActivityResult(req, res, data);
     }
 
     @Override
