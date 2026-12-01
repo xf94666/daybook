@@ -69,24 +69,28 @@
     <div class="shero">
       <div class="big" id="bigRate">0<span class="pct">%</span></div>
       <div class="hs-sub" id="bigSub">完成率</div>
-      <div class="mrow">
-        <div class="mcell"><b id="mDays">0</b><span>记录天数</span></div>
-        <div class="mcell"><b id="mItems">0</b><span>计划条数</span></div>
-        <div class="mcell"><b id="mStreak">0</b><span>连续天数</span></div>
-        <div class="mcell"><b id="mBest">0</b><span>最长连续</span></div>
+      <div class="sgrid">
+        <div class="stile"><span>记录天数</span><b id="mDays">0</b></div>
+        <div class="stile"><span>计划条数</span><b id="mItems">0</b></div>
+        <div class="stile"><span>连续天数</span><b id="mStreak">0</b></div>
+        <div class="stile"><span>最长连续</span><b id="mBest">0</b></div>
       </div>
+      <div class="wstrip" id="wStrip"></div>
     </div>
 
     <div class="hmcard">
       <div class="hmhead"><h3>活跃记录</h3><div class="hm-range" id="hmRange"></div></div>
-      <div class="hm-scroll">
-        <div class="hm-inner">
-          <div class="hm-months" id="hmMonths"></div>
-          <div class="hm-body">
-            <div class="hm-days"><span>日</span><span></span><span>二</span><span></span><span>四</span><span></span><span>六</span></div>
-            <div class="hm-grid" id="hmGrid"></div>
+      <div class="hm-main">
+        <div class="hm-scroll">
+          <div class="hm-inner">
+            <div class="hm-months" id="hmMonths"></div>
+            <div class="hm-body">
+              <div class="hm-days"><span>日</span><span></span><span>二</span><span></span><span>四</span><span></span><span>六</span></div>
+              <div class="hm-grid" id="hmGrid"></div>
+            </div>
           </div>
         </div>
+        <div class="hm-side" id="hmSide"></div>
       </div>
       <div class="hm-foot">
         <span class="hm-tip" id="hmTip">点有颜色的格子可跳回那天</span>
@@ -169,6 +173,10 @@
       <button class="snav" id="scanClose" aria-label="关闭">×</button>
     </div>
     <div class="scanlist" id="scanList"></div>
+    <div class="lanneed" id="scanNeed" hidden>
+      <span>还没开「允许被发现」，对方搜不到这台</span>
+      <button id="scanOpen">现在打开</button>
+    </div>
     <div class="sheetfoot">
       <span class="h" id="scanTip">正在搜索…</span>
       <button id="scanAgain">重新搜索</button>
@@ -183,6 +191,10 @@
       <button class="snav" id="qrClose" aria-label="关闭">×</button>
     </div>
     <div class="qrbox"><canvas id="qrCanvas"></canvas></div>
+    <div class="lanneed" id="qrNeed" hidden>
+      <span>还没开「允许被发现」，对方扫了也连不上</span>
+      <button id="qrOpen">现在打开</button>
+    </div>
     <div class="sheetfoot"><span class="h" id="qrTip"></span></div>
   </div>
 </div>

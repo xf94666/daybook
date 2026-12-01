@@ -703,6 +703,39 @@
     return { cur, best };
   }
 
+  // 近 7 天小柱条：每天一根，柱子高度 = 当天完成比例，数字是条数
+  function renderWeekStrip(map) {
+    const box = $('wStrip');
+    if (!box) return;
+    box.innerHTML = '';
+    const t = todayStr();
+    const wks = ['日', '一', '二', '三', '四', '五', '六'];
+    for (let i = -6; i <= 0; i++) {
+      const ds = shift(t, i);
+      const rec = map.get(ds);
+      const total = rec ? rec.total : 0;
+      const done = rec ? (rec.done || 0) : 0;
+
+      const col = document.createElement('div');
+      col.className = 'wcol' + (i === 0 ? ' now' : '');
+      const bar = document.createElement('div');
+      bar.className = 'wbar';
+      const fill = document.createElement('i');
+      fill.className = 'wfill';
+      fill.style.height = total ? Math.max(6, Math.round(done / total * 100)) + '%' : '0';
+      bar.appendChild(fill);
+      const val = document.createElement('span');
+      val.className = 'wv';
+      val.textContent = total ? done + '/' + total : '';
+      const lab = document.createElement('span');
+      lab.className = 'wd';
+      lab.textContent = i === 0 ? '今' : wks[dateOf(ds).getDay()];
+      col.appendChild(val); col.appendChild(bar); col.appendChild(lab);
+      col.title = ds + ' · ' + (total ? done + '/' + total + ' 完成' : '没记录');
+      box.appendChild(col);
+    }
+  }
+
   function renderStats() {
     let days = dayList();
     let its = db.items;
@@ -725,6 +758,7 @@
     $('mItems').textContent = total;
     $('mStreak').textContent = streaks(new Set(days.map((d) => d.day)), todayStr()).cur;
     $('mBest').textContent = streaks(new Set(days.map((d) => d.day)), todayStr()).best;
+    renderWeekStrip(map);
     // 热力图：以周日为一列，范围由顶部按钮（一周／一月／一年／自定义）决定
     const grid = $('hmGrid'), months = $('hmMonths');
     grid.innerHTML = ''; months.innerHTML = '';
@@ -772,6 +806,30 @@
     $('hmTip').textContent = spanTxt + ' · ' + (days.length
       ? '点有颜色的格子可跳回那天'
       : '还没有记录，连着记几天格子就会亮起来');
+    renderHmSide(its, st, en);
+  }
+
+  // 热力图右侧（平板才有）：这段时间的具体数字，别让右边空一大片
+  function renderHmSide(its, st, en) {
+    const box = $('hmSide');
+    if (!box) return;
+    box.innerHTML = '';
+    const total = its.length;
+    const done = its.filter((i) => i.done).length;
+    const byDay = new Map();
+    its.forEach((i) => byDay.set(i.day, (byDay.get(i.day) || 0) + 1));
+    let busyDay = '', busyN = 0;
+    byDay.forEach((n, d) => { if (n > busyN) { busyN = n; busyDay = d; } });
+    const span = Math.min(365, diffDays(st, en) + 1);
+    const rows = [
+      ['完成率', total ? Math.round(done / total * 100) + '%' : '—'],
+      ['有记录的日子', byDay.size + ' / ' + span + ' 天'],
+      ['最忙一天', busyDay ? cnDate(busyDay) + ' · ' + busyN + ' 条' : '—'],
+      ['平均每天', total ? (total / span).toFixed(1) + ' 条' : '—']
+    ];
+    box.innerHTML = '<div class="hmside-h">这段时间</div>' + rows
+      .map(([k, v]) => '<div class="hmside-row"><span>' + k + '</span><b>' + v + '</b></div>')
+      .join('');
   }
 
   // ── 日历 ──
@@ -1898,38 +1956,36 @@
   }
   function openQr() {
     if (!window.PlanApp || !window.PlanApp.lanStart) { toast('这个版本还不支持'); return; }
-    let started = false;
-    if (!lanState().on) {
-      const port = window.PlanApp.lanStart(ownCode());
-      if (!port) { toast('端口被占，没开起来'); return; }
-      db.settings.discover = true;
-      save();
-      started = true;
-    }
+    // 「允许被发现」默认关着：这里不替用户偷偷打开，只提示，由他自己点
     lanPush();
     renderLan();
     drawQr();
     const st = lanState();
-    $('qrTip').textContent = (st.ip || '没连 Wi-Fi') + ' · ' + fmtCode(ownCode());
+    const need = $('qrNeed');
+    if (need) need.hidden = st.on;
+    $('qrTip').textContent = st.on
+      ? (st.ip || '没连 Wi-Fi') + ' · ' + fmtCode(ownCode())
+      : '没开「允许被发现」';
     $('qrVeil').classList.add('show');
-    if (started) toast('已同时打开「允许被发现」');
   }
 
   function openScan() {
     if (!window.PlanApp || !window.PlanApp.lanScan) { toast('这个版本还不支持'); return; }
-    // 和「本机二维码」保持一致：要搜别人，就先把本机服务打开，别让用户自己去猜开关
-    let started = false;
-    if (!lanState().on) {
-      const port = window.PlanApp.lanStart(ownCode());
-      if (port) { db.settings.discover = true; save(); started = true; lanPush(); }
-    }
+    // 同样不自动开，只提示；要开就由用户点「现在打开」
     renderLan();
-    if (started) toast('已同时打开「允许被发现」');
-    else if (!lanState().on) toast('提示：本机没开「允许被发现」，对方搜不到你');
-    $('scanList').innerHTML = '<div class="tempty">正在搜索…</div>';
-    $('scanTip').textContent = '搜索中';
+    const on = lanState().on;
+    const need = $('scanNeed');
+    if (need) need.hidden = on;
     $('scanVeil').classList.add('show');
     clearInterval(scanTimer);
+    if (!on) {
+      // 没开发现就别空转，直接说清要先开
+      $('scanList').innerHTML = '<div class="tempty">还没开「允许被发现」，开了才搜得到</div>';
+      $('scanTip').textContent = '等开启';
+      return;
+    }
+    $('scanList').innerHTML = '<div class="tempty">正在搜索…</div>';
+    $('scanTip').textContent = '搜索中';
     window.PlanApp.lanScan();
     let n = 0;
     scanTimer = setInterval(() => {
@@ -2223,7 +2279,44 @@
   $('qrVeil').addEventListener('click', (e) => { if (e.target === $('qrVeil')) $('qrVeil').classList.remove('show'); });
   $('lanScanRow').addEventListener('click', openScan);
   $('scanClose').addEventListener('click', () => $('scanVeil').classList.remove('show'));
-  $('scanAgain').addEventListener('click', () => { window.PlanApp.lanScan(); openScan(); });
+  $('scanAgain').addEventListener('click', () => openScan());
+
+  // 「允许被发现」由用户点按钮才开，开完顺手刷新当前这个弹层
+  function enableDiscover(fromScan) {
+    if (!window.PlanApp || !window.PlanApp.lanStart) { toast('这个版本还不支持'); return; }
+    if (!lanState().on) {
+      const port = window.PlanApp.lanStart(ownCode());
+      if (!port) { toast('端口被占，没开起来'); return; }
+    }
+    db.settings.discover = true;
+    save(); lanPush(); renderLan(); renderSettings(); buzz(6);
+    toast('已打开「允许被发现」');
+    if (fromScan) {
+      $('scanNeed').hidden = true;
+      $('scanList').innerHTML = '<div class="tempty">正在搜索…</div>';
+      $('scanTip').textContent = '搜索中';
+      clearInterval(scanTimer);
+      let n = 0;
+      scanTimer = setInterval(() => {
+        n++;
+        renderScanList();
+        if (n >= 6) {
+          clearInterval(scanTimer);
+          let list = [];
+          try { list = JSON.parse(window.PlanApp.lanDevices()); } catch (e) {}
+          $('scanTip').textContent = list.length ? '搜到 ' + list.length + ' 台' : '没搜到，确认两台在同一个 Wi-Fi';
+        }
+      }, 500);
+      if (window.PlanApp.lanScan) window.PlanApp.lanScan();
+    } else {
+      $('qrNeed').hidden = true;
+      drawQr();
+      const st = lanState();
+      $('qrTip').textContent = (st.ip || '没连 Wi-Fi') + ' · ' + fmtCode(ownCode());
+    }
+  }
+  $('qrOpen').addEventListener('click', () => enableDiscover(false));
+  $('scanOpen').addEventListener('click', () => enableDiscover(true));
   $('scanVeil').addEventListener('click', (e) => { if (e.target === $('scanVeil')) $('scanVeil').classList.remove('show'); });
   $('pairCodeRow').addEventListener('click', () => {
     db.pairCode = genPairCode();

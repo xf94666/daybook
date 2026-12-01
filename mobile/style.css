@@ -702,3 +702,58 @@
   .actrow[hidden]{display:none}
   body.focus .fab{opacity:0;visibility:hidden;pointer-events:none}
 
+
+/* ═══ 统计 hero：分格指标 + 近 7 天柱条 ═══ */
+.sgrid{position:relative;display:grid;grid-template-columns:repeat(4,1fr);margin-top:16px;padding-top:14px;border-top:1px solid rgba(37,99,235,.10)}
+.stile{padding:0 12px}
+.stile:first-child{padding-left:2px}
+.stile+.stile{border-left:1px solid rgba(37,99,235,.10)}
+.stile span{display:block;font-size:10.5px;color:#8b9cb5;letter-spacing:.2px}
+.stile b{display:block;margin-top:3px;font-size:19px;font-weight:650;line-height:1.15;color:#16325c;font-variant-numeric:tabular-nums}
+.wstrip{position:relative;display:flex;gap:7px;margin-top:15px;padding-top:3px}
+.wcol{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px}
+.wcol .wv{font-size:9px;color:#a3b1c6;font-variant-numeric:tabular-nums;min-height:11px;line-height:11px}
+.wcol.now .wv{color:#2563eb}
+.wcol .wbar{position:relative;width:100%;max-width:30px;height:34px;border-radius:7px;background:#f1f5fc;overflow:hidden}
+.wcol.now .wbar{box-shadow:0 0 0 1.5px rgba(37,99,235,.28);background:#eef4ff}
+.wfill{position:absolute;left:0;right:0;bottom:0;border-radius:7px;background:linear-gradient(180deg,#7aa8f8,#2b5fd9)}
+.wcol.now .wfill{background:linear-gradient(180deg,#4f8df9,#1c56cf)}
+.wcol .wd{font-size:10px;color:#98a8be;line-height:1.2}
+.wcol.now .wd{color:#1c56cf;font-weight:600}
+
+/* 「还没开允许被发现」提示条 */
+.lanneed{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:9px 11px;
+  background:#fff8e8;border:1px solid #f5e2b8;border-radius:12px}
+.lanneed span{font-size:11.5px;color:#9a7420;line-height:1.45}
+.lanneed button{flex:none;border:1px solid #e8c473;background:#fff;color:#8a6113;font-family:inherit;font-size:11px;
+  font-weight:600;padding:6px 10px;border-radius:999px}
+.lanneed[hidden]{display:none}
+
+/* 平板：统计 hero 左右分栏，左边大数字，右边指标+柱条，别让 7 根柱子散在整行里 */
+@media (min-width:820px){
+  .shero{display:grid;grid-template-columns:300px 1fr;column-gap:28px;align-items:center;padding:22px 24px 20px}
+  .big{grid-column:1;grid-row:1;font-size:54px}
+  .hs-sub{grid-column:1;grid-row:2;margin-top:8px;font-size:13px;line-height:1.5}
+  .sgrid{grid-column:2;grid-row:1;margin-top:0;padding-top:0;border-top:0}
+  .wstrip{grid-column:2;grid-row:2;margin-top:10px}
+  .wcol .wbar{height:30px}
+}
+
+/* 热力图右侧数字块：手机隐藏，平板并排 */
+.hm-main{display:block}
+.hm-side{display:none}
+.hmside-h{font-size:10.5px;color:#8b9cb5;letter-spacing:.4px;margin-bottom:2px}
+.hmside-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #f2f6fc}
+.hmside-row span{font-size:11.5px;color:#8b9cb5}
+.hmside-row b{font-size:13px;font-weight:600;color:#1b3355;font-variant-numeric:tabular-nums}
+@media (min-width:820px){
+  .hm-main{display:grid;grid-template-columns:minmax(0,1fr) 236px;column-gap:26px;align-items:start}
+  .hm-side{display:block;padding-left:24px;border-left:1px solid #eef2f9}
+  .hm-scroll{justify-self:start}
+}
+
+@media (min-width:820px){
+  .hm-scroll{justify-self:stretch;padding:6px 0 2px}
+  .hm-inner{margin:0 auto}
+  .hm-foot{margin-top:14px}
+}
