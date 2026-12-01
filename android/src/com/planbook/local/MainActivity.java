@@ -540,6 +540,65 @@ public class MainActivity extends Activity {
                 return "";
             }
         }
+
+        /** 备份打包成 zip：里面只放一个 json，条数多时体积比纯文本小得多 */
+        @JavascriptInterface
+        public String saveBackupZip(String zipName, String innerName, String content) {
+            try {
+                byte[] data = content.getBytes("UTF-8");
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(bos);
+                zos.putNextEntry(new java.util.zip.ZipEntry(innerName));
+                zos.write(data);
+                zos.closeEntry();
+                zos.finish();
+                zos.close();
+                byte[] zip = bos.toByteArray();
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues cv = new ContentValues();
+                    cv.put(MediaStore.Downloads.DISPLAY_NAME, zipName);
+                    cv.put(MediaStore.Downloads.MIME_TYPE, "application/zip");
+                    cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri uri = act.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                    if (uri == null) return "";
+                    OutputStream os = act.getContentResolver().openOutputStream(uri);
+                    if (os == null) return "";
+                    os.write(zip);
+                    os.close();
+                    return "下载/" + zipName;
+                }
+                File dir = act.getExternalFilesDir(null);
+                File f = new File(dir, zipName);
+                FileOutputStream fos = new FileOutputStream(f);
+                fos.write(zip);
+                fos.close();
+                return f.getAbsolutePath();
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        /** 导入 zip：页面把文件转成 base64，这里解出第一个文件的内容 */
+        @JavascriptInterface
+        public String unzipText(String b64) {
+            try {
+                byte[] raw = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                if (raw == null || raw.length == 0 || raw.length > 40 * 1024 * 1024) return "";
+                java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(
+                        new java.io.ByteArrayInputStream(raw));
+                java.util.zip.ZipEntry e = zis.getNextEntry();
+                while (e != null && e.isDirectory()) e = zis.getNextEntry();
+                if (e == null) return "";
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = zis.read(buf)) > 0) bos.write(buf, 0, n);
+                zis.close();
+                return new String(bos.toByteArray(), "UTF-8");
+            } catch (Exception e) {
+                return "";
+            }
+        }
     }
 
     /** Android 13 起通知要单独授权，开关一开就来要一次 */

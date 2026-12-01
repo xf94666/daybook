@@ -698,11 +698,22 @@
   // ── 备份 ──
   function exportFile() {
     const json = JSON.stringify(db, null, 2);
-    const name = 'planbook-' + todayStr() + '.json';
-    // App 里：交给原生写进「下载」目录（WebView 不支持 blob 下载）
+    const zipName = 'planbook-' + todayStr() + '.zip';
+    const jsonName = 'planbook-' + todayStr() + '.json';
+    // App 里：交给原生写进「下载」目录（WebView 不支持 blob 下载）。
+    // 默认打成 zip：条数多了（全是重复字段名）能省一半以上体积
+    if (window.PlanApp && window.PlanApp.saveBackupZip) {
+      let path = '';
+      try { path = window.PlanApp.saveBackupZip(zipName, 'planbook.json', json); } catch (e) { path = ''; }
+      if (path) {
+        logEvent('io', '导出备份 zip 到 ' + path);
+        toast('已导出压缩包，在「下载」里');
+        return;
+      }
+    }
     if (window.PlanApp && window.PlanApp.saveBackup) {
       let path = '';
-      try { path = window.PlanApp.saveBackup(name, json); } catch (e) { path = ''; }
+      try { path = window.PlanApp.saveBackup(jsonName, json); } catch (e) { path = ''; }
       logEvent(path ? 'io' : 'error', path ? '导出备份到 ' + path : '导出备份失败');
       toast(path ? '已保存到 ' + path : '保存失败');
       return;
@@ -710,44 +721,62 @@
     const blob = new Blob([json], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = name;
+    a.download = jsonName;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 3000);
     toast('已导出 ' + db.items.length + ' 条');
   }
 
+  // 合并一份备份（json 与 zip 最后都走到这里）
+  function mergeBackup(incoming) {
+    const list = Array.isArray(incoming) ? incoming : (incoming.items || []);
+    if (!Array.isArray(list)) throw new Error('bad');
+    let added = 0;
+    list.forEach((i) => {
+      if (!i || !i.day || !i.content) return;
+      if (db.items.some((x) => x.day === i.day && x.content === i.content)) return;
+      db.items.push({
+        id: db.nextId++, day: i.day, content: String(i.content).slice(0, 500),
+        done: !!i.done, createdAt: i.createdAt || new Date().toISOString(), doneAt: i.doneAt || null
+      });
+      added++;
+    });
+    const cds = (incoming && Array.isArray(incoming.countdowns)) ? incoming.countdowns : [];
+    cds.forEach((c) => {
+      if (!c || !c.title) return;
+      const due = (typeof c.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.due)) ? c.due : null;
+      if (db.countdowns.some((x) => x.title === c.title && x.due === due)) return;
+      db.countdowns.push({
+        id: db.cdNextId++, title: String(c.title).slice(0, 120), due: due,
+        remind: c.remind !== false, done: !!c.done, createdAt: c.createdAt || new Date().toISOString()
+      });
+      added++;
+    });
+    save(); refresh(); syncReminders();
+    logEvent('io', '导入完成：新增 ' + added + ' 条');
+    toast(added ? '合并了 ' + added + ' 条' : '没有新的内容');
+  }
+
   function importFile(file) {
+    if (/\.zip$/i.test(file.name || '')) {
+      if (!(window.PlanApp && window.PlanApp.unzipText)) { toast('这个版本还不能导入压缩包'); return; }
+      const fz = new FileReader();
+      fz.onload = () => {
+        const s = String(fz.result || '');
+        const b64 = s.slice(s.indexOf(',') + 1);
+        let txt = '';
+        try { txt = window.PlanApp.unzipText(b64) || ''; } catch (e) { txt = ''; }
+        if (!txt) { logEvent('error', '导入 zip 失败：解压不出内容'); toast('压缩包解不开'); return; }
+        try { mergeBackup(JSON.parse(txt)); }
+        catch (e) { logEvent('error', '导入失败：' + (e && e.message ? e.message : '解析异常')); toast('文件解析失败'); }
+      };
+      fz.readAsDataURL(file);
+      return;
+    }
     const fr = new FileReader();
     fr.onload = () => {
-      try {
-        const incoming = JSON.parse(fr.result);
-        const list = Array.isArray(incoming) ? incoming : (incoming.items || []);
-        if (!Array.isArray(list)) throw new Error('bad');
-        let added = 0;
-        list.forEach((i) => {
-          if (!i || !i.day || !i.content) return;
-          if (db.items.some((x) => x.day === i.day && x.content === i.content)) return;
-          db.items.push({
-            id: db.nextId++, day: i.day, content: String(i.content).slice(0, 500),
-            done: !!i.done, createdAt: i.createdAt || new Date().toISOString(), doneAt: i.doneAt || null
-          });
-          added++;
-        });
-        const cds = (incoming && Array.isArray(incoming.countdowns)) ? incoming.countdowns : [];
-        cds.forEach((c) => {
-          if (!c || !c.title) return;
-          const due = (typeof c.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.due)) ? c.due : null;
-          if (db.countdowns.some((x) => x.title === c.title && x.due === due)) return;
-          db.countdowns.push({
-            id: db.cdNextId++, title: String(c.title).slice(0, 120), due: due,
-            remind: c.remind !== false, done: !!c.done, createdAt: c.createdAt || new Date().toISOString()
-          });
-          added++;
-        });
-        save(); refresh(); syncReminders();
-        logEvent('io', '导入完成：新增 ' + added + ' 条');
-        toast(added ? '合并了 ' + added + ' 条' : '没有新的内容');
-      } catch (e) { logEvent('error', '导入失败：' + (e && e.message ? e.message : '解析异常')); toast('文件解析失败'); }
+      try { mergeBackup(JSON.parse(fr.result)); }
+      catch (e) { logEvent('error', '导入失败：' + (e && e.message ? e.message : '解析异常')); toast('文件解析失败'); }
     };
     fr.readAsText(file);
   }
@@ -1209,7 +1238,9 @@
   }
 
   // ── 视图 ──
+  let lastView = 'today';
   function setView(v) {
+    if (view !== 'settings' && v !== view) lastView = view;
     view = v;
     ['today', 'history', 'stats', 'count', 'settings'].forEach((k) => $('v-' + k).classList.toggle('on', k === v));
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
@@ -1249,6 +1280,9 @@
   $('veil').addEventListener('click', (e) => { if (e.target === $('veil')) hideCal(); });
   $('calPrev').addEventListener('click', () => { calM--; if (calM < 1) { calM = 12; calY--; } renderCalendar(); });
   $('calNext').addEventListener('click', () => { calM++; if (calM > 12) { calM = 1; calY++; } renderCalendar(); });
+  // 整年跳：月历场景里翻年比翻月省事，年份跨得多时好用
+  $('calPrevY').addEventListener('click', () => { calY--; renderCalendar(); });
+  $('calNextY').addEventListener('click', () => { calY++; renderCalendar(); });
   $('goToday').addEventListener('click', () => { day = todayStr(); hideCal(); setView('today'); });
   $('exportBtn').addEventListener('click', exportFile);
   $('importBtn').addEventListener('click', () => $('fileInput').click());
@@ -1283,9 +1317,8 @@
   $('diagReport').addEventListener('click', reportIssue);
   $('diagVeil').addEventListener('click', (e) => { if (e.target === $('diagVeil')) $('diagVeil').classList.remove('show'); });
 
-  // 设置（独立页面）
-  $('setBtn').addEventListener('click', () => { renderSettings(); setView('settings'); });
-  $('setBack').addEventListener('click', () => setView('stats'));
+  // 设置（独立页面，底栏第 5 个图标进入）
+  $('setBack').addEventListener('click', () => setView(lastView || 'today'));
   $('setTrashBtn').addEventListener('click', () => {
     trashOpen = !trashOpen;
     $('setTrashBtn').textContent = trashOpen ? '收起' : '查看';

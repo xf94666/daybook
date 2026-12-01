@@ -347,16 +347,14 @@
   .opcard{
     background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(247,250,255,.95));
     border:1px solid rgba(255,255,255,.85);border-radius:20px;overflow:hidden;
-    box-shadow:0 12px 30px -26px rgba(22,40,72,.55);margin-bottom:14px;
+    box-shadow:0 12px 30px -26px rgba(22,40,72,.55);margin-bottom:14px;padding:6px;
   }
   .oprow{
     display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;
     font-family:inherit;font-size:14px;color:var(--ink2);text-align:left;
-    padding:15px 16px;transition:background .16s;
+    padding:15px 14px;border-radius:14px;transition:background .16s;
   }
   .oprow span{flex:none}
-  .oprow em{font-style:normal;font-size:11.5px;color:#a8b8cd;margin-left:2px;
-    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .oprow b{margin-left:auto;color:#c2cfe0;font-weight:400;font-size:16px;flex:none}
   .oprow:active{background:#eff4fd}
   .tool{
@@ -432,6 +430,8 @@
   .sheethead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
   .sheethead .t{font-size:17px;font-weight:600;letter-spacing:.5px}
   .snav{width:36px;height:36px;border:0;border-radius:50%;background:#eef4fe;color:#40506b;font-size:15px}
+  #calTitle{flex:1;text-align:center}
+  .snav:active{background:#e2ecfd}
   .wk{display:grid;grid-template-columns:repeat(7,1fr)}
   .wk span{text-align:center;font-size:11.5px;color:var(--muted);padding:4px 0}
   .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px}

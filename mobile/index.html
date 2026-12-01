@@ -70,11 +70,7 @@
 <!-- 统计 -->
 <section class="view" id="v-stats">
   <div class="wrap">
-    <div class="pagetop"><h2 class="serif">统计</h2><div class="sub">数据都在本机</div>
-      <button class="gear" id="setBtn" aria-label="设置">
-        <svg viewBox="0 0 24 24"><path d="M4 7h9M17.5 7H20M4 17h2.5M11 17H20"/><circle cx="14.8" cy="7" r="2.2"/><circle cx="8.2" cy="17" r="2.2"/></svg>
-      </button>
-    </div>
+    <div class="pagetop"><h2 class="serif">统计</h2></div>
 
     <div class="shero">
       <div class="big" id="bigRate">0<span class="pct">%</span></div>
@@ -104,14 +100,14 @@
       </div>
     </div>
     <div class="opcard">
-      <button class="oprow" id="exportBtn"><span>导出备份</span><em>把数据存成文件</em><b>›</b></button>
-      <button class="oprow" id="importBtn"><span>导入</span><em>从备份文件恢复</em><b>›</b></button>
+      <button class="oprow" id="exportBtn"><span>导出备份</span><b>›</b></button>
+      <button class="oprow" id="importBtn"><span>导入备份</span><b>›</b></button>
       <button class="oprow" id="updateBtn"><span>检查更新</span><b>›</b></button>
-      <button class="oprow" id="diagBtn"><span>诊断日志</span><em>看运行记录、导出反馈</em><b>›</b></button>
+      <button class="oprow" id="diagBtn"><span>诊断日志</span><b>›</b></button>
     </div>
     <p class="note" id="verLine">更新从 GitHub Releases 拉取</p>
     <p class="note" id="note">数据只存在这台设备，不会上传到任何服务器。换手机或清理浏览器数据前，先导出备份。</p>
-    <input type="file" id="fileInput" accept=".json,application/json" hidden>
+    <input type="file" id="fileInput" accept=".json,.zip,application/json,application/zip" hidden>
   </div>
 </section>
 
@@ -194,7 +190,6 @@
     <div class="pagetop settop">
       <button class="nav back" id="setBack" aria-label="返回">‹</button>
       <h2 class="serif">设置</h2>
-      <div class="sub">只影响这台设备</div>
     </div>
 
     <div class="sgroup">
@@ -270,15 +265,20 @@
     <button class="tab" data-view="stats" aria-label="统计">
       <svg class="ic" viewBox="0 0 24 24"><path d="M5 19V11M12 19V5M19 19v-6"/></svg>
     </button>
+    <button class="tab" data-view="settings" aria-label="设置">
+      <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 4.2v2.2M12 17.6v2.2M4.2 12h2.2M17.6 12h2.2M6.5 6.5l1.6 1.6M15.9 15.9l1.6 1.6M17.5 6.5l-1.6 1.6M8.1 15.9l-1.6 1.6"/></svg>
+    </button>
   </nav>
 </div>
 
 <div class="veil" id="veil">
   <div class="sheet">
     <div class="sheethead">
+      <button class="snav" id="calPrevY" aria-label="上一年">‹‹</button>
       <button class="snav" id="calPrev" aria-label="上个月">‹</button>
       <div class="t serif" id="calTitle">—</div>
       <button class="snav" id="calNext" aria-label="下个月">›</button>
+      <button class="snav" id="calNextY" aria-label="下一年">››</button>
     </div>
     <div class="wk"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
     <div class="grid" id="calGrid"></div>
