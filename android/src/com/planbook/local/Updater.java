@@ -303,6 +303,19 @@ public class Updater {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             ctx.startActivity(i);
+            // 装完新版本后把旧进程收掉：否则从安装器返回时会带着旧的 WebView 恢复到半死状态，
+            // 表现就是「更新后第一次打开长时间白屏，彻底退出重进才正常」
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                public void run() {
+                    try {
+                        if (ctx instanceof android.app.Activity) {
+                            ((android.app.Activity) ctx).finishAffinity();
+                        }
+                        android.os.Process.killProcess(android.os.Process.myPid());
+                    } catch (Exception ignored) {
+                    }
+                }
+            }, 1500);
         } catch (Exception e) {
             push("window.__updateFailed && window.__updateFailed()");
         }
