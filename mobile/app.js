@@ -1291,6 +1291,22 @@
     renderLan();
     renderPeers();
     renderTrash();
+    renderUpdRow();
+  }
+
+  // 设置页里那条「安装已下载的包」：有留存包才出现，顺带展示它放哪
+  function renderUpdRow() {
+    const row = $('updApkRow');
+    if (!row) return;
+    let info = null;
+    try { info = window.PlanApp && window.PlanApp.updLocal ? JSON.parse(window.PlanApp.updLocal()) : null; } catch (e) {}
+    const has = !!(info && info.has);
+    row.hidden = !has;
+    if (!has) return;
+    $('updApkSub').textContent = info.tag + ' · 存在 内部存储/Android/data/com.planbook.local/files/updates';
+    $('updApkVal').textContent = '安装 ›';
+    row.dataset.path = info.path || '';
+    row.dataset.name = info.name || '';
   }
 
   // ── 诊断 ──
@@ -2535,29 +2551,54 @@
     }
     logEvent('update', '发现新版本 ' + r.tag);
     try { $('verLine').textContent = '有新版本 ' + r.tag; } catch (e) {}
+    // 上一次下载的包还在：不再下一遍，直接问要不要用现成的
+    let local = null;
+    try { local = window.PlanApp && window.PlanApp.updLocal ? JSON.parse(window.PlanApp.updLocal()) : null; } catch (e) {}
+    if (local && local.has && (!local.tag || local.tag === r.tag)) {
+      logEvent('update', '已有同版本安装包，跳过下载直接装：' + r.tag);
+      try { $('verLine').textContent = '已下载 ' + r.tag; } catch (e) {}
+      renderUpdRow();
+      try {
+        window.PlanApp.updInstall();   // 直接用已经下好的包，不再走一遍下载
+        toast('用已下载的 ' + r.tag + ' 安装包，正在打开安装器');
+      } catch (e) {
+        toast(r.tag + ' 的安装包已经下好了 · 点这里直接安装', () => {
+          try { window.PlanApp.updInstall(); } catch (e2) {}
+        });
+      }
+      return;
+    }
     const needPick = (() => { try { return !!localStorage.getItem(UP_FAIL_KEY); } catch (e) { return false; } })();
     if (!silent && window.PlanApp) {
       // 默认直接 App 内下载安装；只有上次装失败过，才让用户选下载方式
       try {
-        if (needPick && window.PlanApp.update) { logEvent('update', '上次安装失败，改为选择下载方式 ' + r.tag); window.PlanApp.update(r.url); }
-        else if (window.PlanApp.updateNow) { logEvent('update', '直接 App 内下载 ' + r.tag); window.PlanApp.updateNow(r.url); }
-        else window.PlanApp.update(r.url);
+        if (needPick && window.PlanApp.update) { logEvent('update', '上次安装失败，改为选择下载方式 ' + r.tag); window.PlanApp.update(r.url, r.tag); }
+        else if (window.PlanApp.updateNow) { logEvent('update', '直接 App 内下载 ' + r.tag); window.PlanApp.updateNow(r.url, r.tag); }
+        else window.PlanApp.update(r.url, r.tag);
       } catch (e) {
         logEvent('error', '发起更新失败：' + e);
         toast('更新发起失败，请稍后再试');
       }
     } else {
       toast('发现新版本 ' + r.tag + ' · 点此选下载方式', () => {
-        if (window.PlanApp) window.PlanApp.update(r.url);
+        if (window.PlanApp) window.PlanApp.update(r.url, r.tag);
       });
     }
   };
   window.__updateFailed = function () {
     logEvent('error', '更新下载或安装失败');
-    try { localStorage.setItem(UP_FAIL_KEY, '1'); } catch (e) {} // 下次改成让用户选下载方式
-    toast('下载或安装失败，本次不再直装；下次可换下载方式再试');
+    try { localStorage.setItem(UP_FAIL_KEY, '1'); } catch (e) {}
+    toast('安装没完成 · 包还留着，设置里点「安装已下载的包」可再试，不用重下');
     const bar = $('upBar');
     if (bar) bar.classList.remove('show');
+    renderUpdRow();
+  };
+  // 壳子下完包、交给安装器之前通知一声：告诉用户文件落在哪，以后能直接找到
+  window.__updateSaved = function (name, path) {
+    logEvent('update', '安装包已保存：' + path);
+    try { localStorage.setItem('planbook.gotApk', name + '|' + path); } catch (e) {}
+    toast('安装包已存到 ' + path.split('/').slice(-2).join('/') + ' · 装不上可再点一次');
+    renderUpdRow();
   };
   // 壳子把下载进度推过来，页面上直接显示进度条（通知栏里也会有一条）
   window.__updateProgress = function (pct) {
@@ -2617,6 +2658,28 @@
     toast('正在检查更新…');
     window.PlanApp.check();
   });
+
+  // 有下载留存：直接再装一次，不用重新下载
+  $('updApkRow').addEventListener('click', () => {
+    if (!window.PlanApp || !window.PlanApp.updInstall) return;
+    logEvent('action', '安装已下载的包：' + ($('updApkRow').dataset.name || ''));
+    toast('正在打开安装器…');
+    window.PlanApp.updInstall();
+  });
+  // 长按复制完整路径，想用别的方式装或者想找到文件时用
+  let updPress = 0;
+  $('updApkRow').addEventListener('pointerdown', () => {
+    updPress = setTimeout(() => {
+      const p = $('updApkRow').dataset.path;
+      if (p && window.PlanApp && window.PlanApp.copy) {
+        window.PlanApp.copy(p, '已复制安装包路径');
+        buzz(10);
+        toast('已复制路径：' + p);
+      }
+    }, 480);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
+    $('updApkRow').addEventListener(ev, () => clearTimeout(updPress)));
 
   restoreDraft();
   setView('today');

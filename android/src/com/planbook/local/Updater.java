@@ -152,23 +152,98 @@ public class Updater {
     }
 
     /** 自己下载 apk（不碰系统 DownloadManager，避免被厂商下载器接管），完成后拉起系统安装器 */
-    public void download(final String url) {
+    public void download(final String url, final String tag) {
         if (url == null || url.length() == 0) return;
         new Thread(new Runnable() {
             public void run() {
-                doDownload(url);
+                doDownload(url, tag);
             }
         }).start();
     }
 
-    private void doDownload(String url) {
+    /** 下载包放哪：外部私有目录，用户用文件管理器能看见；没有外部存储才退回内部 */
+    private File dir() {
+        File base = null;
+        try {
+            base = ctx.getExternalFilesDir(null);
+        } catch (Exception ignored) {
+        }
+        if (base == null) base = ctx.getFilesDir();
+        File d = new File(base, "updates");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    private android.content.SharedPreferences prefs() {
+        return ctx.getSharedPreferences("planbook.update", Context.MODE_PRIVATE);
+    }
+
+    /** 已下载但还没装成功的包：同版本才认，别的版本当过期删掉 */
+    private File pendingApk(String tag) {
+        String path = prefs().getString("apkPath", "");
+        long size = prefs().getLong("apkSize", 0);
+        String savedTag = prefs().getString("apkTag", "");
+        if (path == null || path.length() == 0 || size <= 0) return null;
+        File f = new File(path);
+        if (!f.exists() || f.length() != size) return null;
+        if (tag != null && tag.length() > 0 && !tag.equals(savedTag)) return null;
+        return f;
+    }
+
+    /** 给页面查：有没有已经下好的包，路径在哪 */
+    public String localInfo() {
+        try {
+            JSONObject o = new JSONObject();
+            File f = pendingApk(null);
+            o.put("has", f != null);
+            o.put("tag", prefs().getString("apkTag", ""));
+            if (f != null) {
+                o.put("name", f.getName());
+                o.put("path", f.getAbsolutePath());
+                o.put("size", f.length());
+                o.put("readable", f.canRead());
+            } else {
+                o.put("dir", dir().getAbsolutePath());
+            }
+            return o.toString();
+        } catch (Exception e) {
+            return "{\"has\":false}";
+        }
+    }
+
+    /** 重新打开安装器：不重新下载，直接装已经下好的那个包 */
+    public void installLocal() {
+        File f = pendingApk(null);
+        if (f == null) {
+            push("window.__updateFailed && window.__updateFailed()");
+            return;
+        }
+        final Uri uri = ApkProvider.uriFor(f);
+        ui.post(new Runnable() {
+            public void run() {
+                push("window.__log && window.__log('update','用已下载的包安装： " + f.getName() + "')");
+                install(uri);
+            }
+        });
+    }
+
+    private void doDownload(String url, String tag) {
+        // 同一版本已经下好，就不再下一遍，直接装
+        File have = pendingApk(tag);
+        if (have != null) {
+            push("window.__log && window.__log('update','已存在同版本安装包，跳过下载')");
+            notifyProgress(100);
+            installLocal();
+            return;
+        }
         notifyProgress(0);   // 先亮一下，让用户立刻知道开始下载了
-        File dir = new File(ctx.getCacheDir(), "updates");
+        File dir = dir();
         if (!dir.exists() && !dir.mkdirs()) {
             fail("建目录失败");
             return;
         }
-        File out = new File(dir, "daybook-update.apk");
+        String name = "daybook-" + (tag == null || tag.length() == 0 ? "update" : tag.replace("v", "")) + ".apk";
+        File out = new File(dir, name);
         if (out.exists() && !out.delete()) {
             fail("旧包删不掉");
             return;
@@ -228,13 +303,24 @@ public class Updater {
 
             if (out.length() < 1024) throw new RuntimeException("下载内容为空");
             notifyProgress(100);
+            // 记住这个包：装失败/用户取消后，下次可以直接再装，不用重下
+            try {
+                prefs().edit()
+                        .putString("apkPath", out.getAbsolutePath())
+                        .putString("apkTag", tag == null ? "" : tag)
+                        .putLong("apkSize", out.length())
+                        .putLong("apkAt", System.currentTimeMillis())
+                        .apply();
+            } catch (Exception ignored) {
+            }
             final Uri uri = ApkProvider.uriFor(out);
             ui.post(new Runnable() {
                 public void run() {
                     install(uri);
                 }
             });
-            push("window.__log && window.__log('update','App 内下载完成')");
+            push("window.__log && window.__log('update','App 内下载完成： " + out.getAbsolutePath() + "')");
+            push("window.__updateSaved && window.__updateSaved('" + name + "','" + out.getAbsolutePath().replace("'", " ") + "')");
         } catch (Exception e) {
             fail(e.getMessage() == null ? "下载失败" : e.getMessage());
         } finally {

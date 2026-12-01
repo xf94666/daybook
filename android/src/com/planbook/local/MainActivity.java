@@ -357,7 +357,7 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void update(final String url) {
+        public void update(final String url, final String tag) {
             if (url == null || url.length() == 0) return;
             String[] items = new String[]{"用浏览器下载", "App 内下载并安装", "复制下载链接"};
             try {
@@ -370,7 +370,7 @@ public class MainActivity extends Activity {
                                 else if (which == 1) {
                                     // Android 13 起通知要单独授权：不给就一直「没反应」，所以下载前先要
                                     try { ((MainActivity) act).askNotify(); } catch (Exception ignored) {}
-                                    up.download(url);
+                                    up.download(url, tag);
                                 } else copyLink(url);
                             }
                         })
@@ -378,20 +378,40 @@ public class MainActivity extends Activity {
                         .show();
                 uiLog("打开下载方式选择");
             } catch (Exception e) {
-                up.download(url);
+                up.download(url, tag);
+            }
+        }
+
+        /** 已经下好的包在哪、能不能直接装 */
+        @JavascriptInterface
+        public String updLocal() {
+            try {
+                return up.localInfo();
+            } catch (Exception e) {
+                return "{\"has\":false}";
+            }
+        }
+
+        /** 不重新下载，直接安装已下载的安装包 */
+        @JavascriptInterface
+        public void updInstall() {
+            uiLog("安装已下载的更新包");
+            try {
+                up.installLocal();
+            } catch (Exception ignored) {
             }
         }
 
         /** 默认路径：不弹选择框，直接在 App 内下载并拉起安装器 */
         @JavascriptInterface
-        public void updateNow(final String url) {
+        public void updateNow(final String url, final String tag) {
             if (url == null || url.length() == 0) return;
             try { ((MainActivity) act).askNotify(); } catch (Exception ignored) {}
             uiLog("直接 App 内下载");
             try {
-                up.download(url);
+                up.download(url, tag);
             } catch (Exception e) {
-                update(url);
+                update(url, tag);
             }
         }
 
@@ -867,6 +887,8 @@ public class MainActivity extends Activity {
         });
     }
 }
+
+
 
 
 

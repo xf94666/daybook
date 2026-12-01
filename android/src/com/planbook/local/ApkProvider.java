@@ -32,10 +32,17 @@ public class ApkProvider extends ContentProvider {
         }
         Context c = getContext();
         if (c == null) throw new FileNotFoundException("no context");
-        File dir = new File(c.getCacheDir(), "updates");
-        File f = new File(dir, name);
-        if (!f.exists()) throw new FileNotFoundException(name);
-        return f;
+        // 新位置在外部私有目录（用户在文件管理器里能看到），老位置在 cache，两个都试
+        java.io.File[] dirs = new java.io.File[]{
+                new java.io.File(c.getExternalFilesDir(null), "updates"),
+                new java.io.File(c.getFilesDir(), "updates"),
+                new java.io.File(c.getCacheDir(), "updates")
+        };
+        for (java.io.File dir : dirs) {
+            java.io.File f = new java.io.File(dir, name);
+            if (f.exists()) return f;
+        }
+        throw new FileNotFoundException(name);
     }
 
     @Override
