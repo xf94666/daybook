@@ -1,0 +1,1142 @@
+(function () {
+  const KEY = 'planbook.v1';
+  const $ = (id) => document.getElementById(id);
+  const pad = (n) => String(n).padStart(2, '0');
+  const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const shift = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+  const todayStr = () => ymd(new Date());
+
+  // ── 设置项（要在 db 初始化之前定义好）──
+  const STAT_WINS = ['all', '365', '90', '30'];
+  const LOG_LEVELS = ['debug', 'info', 'error', 'off'];
+  const LOG_LIMITS = [50, 100, 200, 500];
+  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 100, protectErr: true };
+
+  let db = load();
+  let day = todayStr();
+  let view = 'today';
+  let calY = 0, calM = 0;
+  const openDays = new Set();
+  let undoState = null;
+  let toastTimer = 0;
+
+  // ── 存储 ──
+  /** 把任意来源的 settings 收敛成合法值，缺项补默认 */
+  function normSet(raw) {
+    const s = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    const out = {};
+    out.statsWin = STAT_WINS.indexOf(String(s.statsWin)) >= 0 ? String(s.statsWin) : SET_DEF.statsWin;
+    out.logLevel = LOG_LEVELS.indexOf(String(s.logLevel)) >= 0 ? String(s.logLevel) : SET_DEF.logLevel;
+    const lim = Number(s.logLimit);
+    out.logLimit = LOG_LIMITS.indexOf(lim) >= 0 ? lim : SET_DEF.logLimit;
+    out.protectErr = s.protectErr === false ? false : SET_DEF.protectErr;
+    return out;
+  }
+  function set() {
+    if (!db.settings) db.settings = normSet(null);
+    return db.settings;
+  }
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d && Array.isArray(d.items)) {
+          if (typeof d.nextId !== 'number') d.nextId = d.items.reduce((m, i) => Math.max(m, i.id || 0), 0) + 1;
+          if (!d.notes || typeof d.notes !== 'object' || Array.isArray(d.notes)) d.notes = {};
+          if (!Array.isArray(d.countdowns)) d.countdowns = [];
+          if (!Array.isArray(d.trash)) d.trash = [];
+          if (!d.cdNextId || typeof d.cdNextId !== 'number') d.cdNextId = d.countdowns.reduce((m, i) => Math.max(m, i.id || 0), 0) + 1;
+          d.settings = normSet(d.settings);
+          return d;
+        }
+      }
+    } catch (e) {}
+    return { v: 1, nextId: 1, items: [], notes: {}, countdowns: [], cdNextId: 1, trash: [], settings: normSet(null) };
+  }
+  function save() {
+    const prev = localStorage.getItem(KEY);
+    if (prev) localStorage.setItem(KEY + '.bak', prev);
+    localStorage.setItem(KEY, JSON.stringify(db));
+  }
+  const itemsOf = (d) => db.items.filter((i) => i.day === d).sort((a, b) => a.id - b.id);
+
+  // ── 日志（只存本机，条数与级别在「设置」里可调；错误可单独保留）──
+  const LOG_KEY = 'planbook.logs';
+  let logs = [];
+  try {
+    const r = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+    if (Array.isArray(r)) logs = r.filter((x) => x && x.t && x.m);
+  } catch (e) { logs = []; }
+
+  function logVisible(kind) {
+    const lv = set().logLevel;
+    if (lv === 'off') return false;
+    if (lv === 'error') return kind === 'error';
+    if (lv === 'info') return kind !== 'io';
+    return true;                       // debug：四类全记
+  }
+
+  function trimLogs() {
+    const lim = set().logLimit || 100;
+    if (!set().protectErr) {
+      if (logs.length > lim) logs.splice(0, logs.length - lim);
+      return;
+    }
+    // 普通日志按上限裁，错误单独留最多 30 条，谁都挤不掉谁
+    const others = logs.filter((l) => l.k !== 'error');
+    const errs = logs.filter((l) => l.k === 'error');
+    const keepO = others.slice(Math.max(0, others.length - lim));
+    const keepE = errs.slice(Math.max(0, errs.length - 30));
+    logs = keepO.concat(keepE).sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
+  }
+  trimLogs();
+
+  function logEvent(kind, msg) {
+    try {
+      if (!logVisible(kind)) return;
+      logs.push({ t: new Date().toISOString(), k: String(kind || 'info').slice(0, 8), m: String(msg || '').slice(0, 300) });
+      trimLogs();
+      localStorage.setItem(LOG_KEY, JSON.stringify(logs));
+    } catch (e) {}
+  }
+  window.addEventListener('error', (e) => {
+    const f = String((e && e.filename) || '').split('/').pop();
+    logEvent('error', (e && e.message ? e.message : '脚本错误') + (f ? ' @' + f + ':' + e.lineno : ''));
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e && e.reason ? (e.reason.message || String(e.reason)) : '未知';
+    logEvent('error', 'Promise 异常：' + r);
+  });
+
+  // ── 今天 ──
+  function renderToday() {
+    const d = new Date(day + 'T00:00:00');
+    const isToday = day === todayStr();
+    $('dateBtn').classList.toggle('today', isToday);
+    $('d1').textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日';
+
+    const tags = $('tags');
+    tags.innerHTML = '';
+    const wk = document.createElement('span');
+    wk.className = 'tag wk';
+    wk.textContent = WEEK[d.getDay()];
+    tags.appendChild(wk);
+    if (isToday) {
+      const now = document.createElement('span');
+      now.className = 'tag now';
+      now.textContent = '今天';
+      tags.appendChild(now);
+    } else {
+      const go = document.createElement('span');
+      go.className = 'tag go';
+      go.textContent = '回到今天';
+      go.addEventListener('click', () => { day = todayStr(); renderToday(); });
+      tags.appendChild(go);
+    }
+
+    const items = itemsOf(day);
+    const list = $('list');
+    list.innerHTML = '';
+    if (!items.length) {
+      list.innerHTML = '<li class="empty"><div class="bubble"><span>＋</span></div><p>这一天还没有计划</p><small>写一件小事，先动起来</small></li>';
+    }
+    items.forEach((it) => {
+      const li = document.createElement('li');
+      li.className = 'item' + (it.done ? ' done' : '');
+
+      const chk = document.createElement('button');
+      chk.className = 'check';
+      chk.setAttribute('aria-checked', it.done ? 'true' : 'false');
+      chk.setAttribute('aria-label', '完成');
+      chk.addEventListener('click', () => toggleItem(it));
+
+      const txt = document.createElement('div');
+      txt.className = 'txt';
+      txt.textContent = it.content;
+      txt.addEventListener('click', () => editItem(it, txt));
+
+      const del = document.createElement('button');
+      del.className = 'del';
+      del.textContent = '×';
+      del.setAttribute('aria-label', '删除');
+      del.addEventListener('click', () => removeItem(it));
+
+      li.append(chk, txt, del);
+      list.appendChild(li);
+    });
+    if (items.length) {
+      const ghost = document.createElement('button');
+      ghost.className = 'ghost';
+      ghost.type = 'button';
+      ghost.innerHTML = '<span style="font-size:15px">＋</span> 再加一件';
+      ghost.addEventListener('click', () => $('input').focus());
+      list.appendChild(ghost);
+    }
+
+    const total = items.length, done = items.filter((i) => i.done).length;
+    const pct = total ? Math.round(done / total * 100) : 0;
+    $('ringFg').style.strokeDashoffset = String(113.1 * (1 - pct / 100));
+    $('ringNum').textContent = total ? pct + '%' : '—';
+    $('ptext').classList.toggle('done', total > 0 && done === total);
+    if (!total) {
+      $('plabel').textContent = '还没有计划';
+      $('psub').textContent = '写一条，从最小的一件事开始';
+    } else if (done === total) {
+      $('plabel').textContent = '全部完成 🎉';
+      $('psub').textContent = '共 ' + total + ' 件，今天收工';
+    } else {
+      $('plabel').textContent = '已完成 ' + done + ' / ' + total;
+      $('psub').textContent = '还剩 ' + (total - done) + ' 件没做';
+    }
+
+    // 小结 / 日记
+    const nBox = $('noteBox'), nCnt = $('noteCount');
+    $('noteTitle').textContent = isToday ? '今天的小结' : ((d.getMonth() + 1) + '月' + d.getDate() + '日 · 小结');
+    const note = (db.notes && db.notes[day]) || '';
+    if (document.activeElement !== nBox) nBox.value = note;
+    nCnt.textContent = note ? note.length + ' 字' : '自动保存';
+  }
+
+  function toggleItem(it) {
+    it.done = !it.done;
+    it.doneAt = it.done ? new Date().toISOString() : null;
+    save(); hideCal(); refresh(); buzz(12);
+  }
+
+  function editItem(it, node) {
+    const old = it.content;
+    const input = document.createElement('input');
+    input.value = old;
+    node.replaceChildren(input);
+    input.focus();
+    input.setSelectionRange(old.length, old.length);
+    let closed = false;
+    const close = (keep) => {
+      if (closed) return;
+      closed = true;
+      const v = input.value.trim();
+      if (keep && v) { it.content = v; save(); }
+      node.textContent = it.content;
+    };
+    input.addEventListener('blur', () => close(true));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); close(true); }
+      if (e.key === 'Escape') { e.preventDefault(); close(false); }
+    });
+  }
+
+  function add() {
+    const input = $('input');
+    const content = input.value.trim();
+    if (!content) return;
+    db.items.push({ id: db.nextId++, day, content, done: false, createdAt: new Date().toISOString() });
+    input.value = '';
+    save(); renderToday(); buzz(10);
+    logEvent('action', '添加计划：' + content.slice(0, 40));
+    input.focus();
+  }
+
+  function removeItem(it) {
+    const idx = db.items.findIndex((x) => x.id === it.id);
+    if (idx < 0) return;
+    const gone = db.items[idx];
+    db.trash = db.trash || [];
+    db.trash.unshift(Object.assign({}, gone, { deletedAt: new Date().toISOString() }));
+    if (db.trash.length > 50) db.trash.length = 50;
+    undoState = { item: db.items[idx], idx };
+    db.items.splice(idx, 1);
+    save(); refresh(); buzz(8);
+    logEvent('action', '删除计划：' + String(gone.content).slice(0, 40));
+    toast('已删除 · 进回收站了，也能点此撤销', () => {
+      if (!undoState) return;
+      db.trash = (db.trash || []).filter((x) => x.id !== undoState.item.id);
+      db.items.splice(Math.min(undoState.idx, db.items.length), 0, undoState.item);
+      undoState = null;
+      save(); refresh(); toast('已恢复');
+    });
+  }
+
+  let trashOpen = false;
+
+  function renderTrash() {
+    const box = $('trashBox');
+    if (!box) return;
+    box.innerHTML = '';
+    const list = db.trash || [];
+
+    const card = document.createElement('div');
+    card.className = 'hcard trashbox';
+    const row = document.createElement('button');
+    row.className = 'hrow';
+    const t = document.createElement('span'); t.className = 'hdate'; t.textContent = '回收站';
+    const n = document.createElement('span'); n.className = 'hwk'; n.textContent = list.length + ' 条';
+    const bar = document.createElement('span'); bar.className = 'hbar';
+    const tip = document.createElement('span'); tip.className = 'hnum';
+    tip.textContent = list.length ? (trashOpen ? '' : '点开可找回') : '空的';
+    const chev = document.createElement('span'); chev.className = 'chev'; chev.textContent = trashOpen ? '⌄' : '›';
+    row.append(t, n, bar, tip, chev);
+    row.addEventListener('click', () => { trashOpen = !trashOpen; renderHistory(); });
+    card.appendChild(row);
+
+    if (trashOpen) {
+      const body = document.createElement('div');
+      body.className = 'hbody';
+      if (!list.length) {
+        const hint = document.createElement('div');
+        hint.className = 'tempty';
+        hint.textContent = '删掉的计划会先放到这里，最多留 50 条，可随时恢复';
+        body.appendChild(hint);
+      }
+      list.forEach((it) => {
+        const r = document.createElement('div');
+        r.className = 'trow';
+        const tt = document.createElement('span'); tt.className = 'tt'; tt.textContent = it.content;
+        const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = cnDate(it.day);
+        const tr = document.createElement('button'); tr.className = 'tr'; tr.textContent = '恢复';
+        tr.addEventListener('click', (e) => { e.stopPropagation(); restoreTrash(it); });
+        const tx = document.createElement('button'); tx.className = 'tx'; tx.textContent = '×';
+        tx.setAttribute('aria-label', '彻底删除');
+        tx.addEventListener('click', (e) => { e.stopPropagation(); purgeTrash(it); });
+        r.append(tt, tm, tr, tx);
+        body.appendChild(r);
+      });
+      card.appendChild(body);
+    }
+    box.appendChild(card);
+  }
+
+  function restoreTrash(it) {
+    db.trash = (db.trash || []).filter((x) => x.id !== it.id);
+    if (!db.items.some((x) => x.id === it.id)) {
+      const clean = Object.assign({}, it);
+      delete clean.deletedAt;
+      db.items.push(clean);
+    }
+    save(); logEvent('action', '从回收站恢复：' + String(it.content).slice(0, 40));
+    toast('已恢复到 ' + cnDate(it.day));
+    renderHistory(); refreshTodayIfShown();
+  }
+
+  function purgeTrash(it) {
+    db.trash = (db.trash || []).filter((x) => x.id !== it.id);
+    save(); logEvent('action', '彻底删除：' + String(it.content).slice(0, 40));
+    toast('已彻底删除');
+    renderHistory();
+  }
+
+  function refreshTodayIfShown() { if (view === 'today') renderToday(); }
+
+  // ── 历史 ──
+  function dayList() {
+    const map = new Map();
+    db.items.forEach((i) => {
+      const s = map.get(i.day) || { day: i.day, total: 0, done: 0 };
+      s.total++; if (i.done) s.done++;
+      map.set(i.day, s);
+    });
+    return [...map.values()].sort((a, b) => (a.day < b.day ? 1 : -1));
+  }
+
+  function renderHistory() {
+    renderTrash();
+    const q = ($('q').value || '').trim().toLowerCase();
+    const all = dayList();
+    let days = all;
+    if (q) {
+      days = all
+        .map((d) => Object.assign({}, d, { hits: itemsOf(d.day).filter((i) => i.content.toLowerCase().includes(q)) }))
+        .filter((d) => d.hits.length);
+    }
+    $('histSum').textContent = q
+      ? (days.length ? '命中 ' + days.length + ' 天' : '没找到相关的记录')
+      : (all.length ? all.length + ' 天记录 · 共 ' + db.items.length + ' 条' : '还没有记录');
+
+    const box = $('histList');
+    box.innerHTML = '';
+    if (!days.length) {
+      box.innerHTML = q
+        ? '<div class="empty"><div class="bubble"><span>?</span></div><p>没有匹配的记录</p><small>换个关键词试试</small></div>'
+        : '<div class="empty"><div class="bubble"><span>＋</span></div><p>还没有任何记录</p><small>从今天的第一条开始</small></div>';
+      return;
+    }
+
+    let lastMonth = '';
+    days.forEach((ds) => {
+      const d = new Date(ds.day + 'T00:00:00');
+      const mk = d.getFullYear() + '-' + (d.getMonth() + 1);
+      if (mk !== lastMonth) {
+        lastMonth = mk;
+        const m = document.createElement('div');
+        m.className = 'mhead';
+        m.textContent = d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月';
+        box.appendChild(m);
+      }
+
+      const isOpen = q ? true : openDays.has(ds.day);
+      const cardEl = document.createElement('div');
+      cardEl.className = 'hcard';
+
+      const row = document.createElement('button');
+      row.className = 'hrow';
+      const dateEl = document.createElement('span'); dateEl.className = 'hdate';
+      dateEl.textContent = pad(d.getMonth() + 1) + '/' + pad(d.getDate());
+      const wkEl = document.createElement('span'); wkEl.className = 'hwk';
+      wkEl.textContent = WEEK[d.getDay()].replace('周', '');
+      const barEl = document.createElement('span'); barEl.className = 'hbar';
+      const fillEl = document.createElement('i');
+      fillEl.style.width = Math.round(ds.done / ds.total * 100) + '%';
+      barEl.appendChild(fillEl);
+      const numEl = document.createElement('span'); numEl.className = 'hnum';
+      numEl.textContent = ds.done + '/' + ds.total;
+      const chev = document.createElement('span'); chev.className = 'chev';
+      chev.textContent = isOpen ? '⌄' : '›';
+      row.append(dateEl, wkEl, barEl, numEl, chev);
+      row.addEventListener('click', () => {
+        if (q) return;
+        if (openDays.has(ds.day)) openDays.delete(ds.day); else openDays.add(ds.day);
+        renderHistory();
+      });
+
+      const body = document.createElement('div');
+      body.className = 'hbody';
+      if (isOpen) {
+        const ul = document.createElement('ul');
+        (q ? ds.hits : itemsOf(ds.day)).forEach((it) => {
+          const li = document.createElement('li');
+          if (it.done) li.classList.add('on');
+          const dot = document.createElement('span'); dot.className = 'dotc';
+          const span = document.createElement('span'); span.textContent = it.content;
+          li.append(dot, span);
+          li.addEventListener('click', () => toggleItem(it));
+          ul.appendChild(li);
+        });
+        body.appendChild(ul);
+
+        const nt = db.notes && db.notes[ds.day];
+        if (nt) {
+          const n = document.createElement('div');
+          n.className = 'hnote';
+          n.textContent = nt;
+          body.appendChild(n);
+        }
+      }
+
+      cardEl.append(row, body);
+      box.appendChild(cardEl);
+    });
+  }
+
+  // ── 统计 ──
+  const HM_KEY = 'planbook.hmRange';
+  const HM_MAX_DAYS = 366;
+  const HM_PRESETS = [
+    { k: 'week', label: '一周', days: 7 },
+    { k: 'month', label: '一月', days: 30 },
+    { k: 'year', label: '一年', days: 365 }
+  ];
+
+  const dateOf = (s) => new Date(s + 'T00:00:00');
+  const diffDays = (a, b) => Math.round((dateOf(b) - dateOf(a)) / 86400000);
+  const cnDate = (s) => Number(s.slice(5, 7)) + '月' + Number(s.slice(8, 10)) + '日';
+
+  function presetRange(k) {
+    const p = HM_PRESETS.filter((x) => x.k === k)[0] || HM_PRESETS[1];
+    const en = todayStr();
+    return { mode: p.k, start: shift(en, -(p.days - 1)), end: en };
+  }
+
+  function loadRange() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(HM_KEY) || 'null');
+      if (raw && typeof raw.start === 'string' && typeof raw.end === 'string'
+        && /^\d{4}-\d{2}-\d{2}$/.test(raw.start) && /^\d{4}-\d{2}-\d{2}$/.test(raw.end)
+        && raw.start <= raw.end && diffDays(raw.start, raw.end) < HM_MAX_DAYS) {
+        const mode = HM_PRESETS.some((p) => p.k === raw.mode) ? raw.mode : 'custom';
+        return { mode, start: raw.start, end: raw.end };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  let hmRange = loadRange() || presetRange('month');
+
+  function saveRange() {
+    try { localStorage.setItem(HM_KEY, JSON.stringify(hmRange)); } catch (e) {}
+  }
+
+  function renderHmRange() {
+    const box = $('hmRange');
+    box.innerHTML = '';
+    HM_PRESETS.forEach((p) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hm-seg' + (hmRange.mode === p.k ? ' on' : '');
+      b.textContent = p.label;
+      b.setAttribute('aria-pressed', hmRange.mode === p.k ? 'true' : 'false');
+      b.addEventListener('click', () => {
+        hmRange = presetRange(p.k);
+        saveRange(); buzz(6); renderStats();
+      });
+      box.appendChild(b);
+    });
+    const c = document.createElement('button');
+    c.type = 'button';
+    c.className = 'hm-seg' + (hmRange.mode === 'custom' ? ' on' : '');
+    c.textContent = '自定义';
+    c.setAttribute('aria-pressed', hmRange.mode === 'custom' ? 'true' : 'false');
+    c.addEventListener('click', openRangeSheet);
+    box.appendChild(c);
+  }
+
+  function openRangeSheet() {
+    const st = $('rngStart'), en = $('rngEnd'), t = todayStr();
+    st.max = t; en.max = t;
+    // 结束日期默认就是「使用者的今天」
+    en.value = t;
+    const keepStart = hmRange && hmRange.mode === 'custom' && hmRange.end === t && hmRange.start <= t;
+    st.value = keepStart ? hmRange.start : shift(t, -29);
+    $('rngApply').onclick = applyRange;
+    $('rngClose').onclick = () => $('rngVeil').classList.remove('show');
+    $('rngVeil').classList.add('show');
+  }
+
+  function applyRange() {
+    const st = $('rngStart').value, en = $('rngEnd').value;
+    if (!st || !en) { toast('两个日期都要选'); return; }
+    if (st > en) { toast('开始不能晚于结束'); return; }
+    if (diffDays(st, en) >= HM_MAX_DAYS) { toast('范围最长一年'); return; }
+    hmRange = { mode: 'custom', start: st, end: en };
+    saveRange();
+    $('rngVeil').classList.remove('show');
+    buzz(6);
+    renderStats();
+  }
+
+  function streaks(daySet, today) {
+    let cur = 0, s = today;
+    if (!daySet.has(s)) s = shift(s, -1);
+    while (daySet.has(s)) { cur++; s = shift(s, -1); }
+    let best = 0, run = 0, prev = '';
+    [...daySet].sort().forEach((d) => {
+      run = (prev && shift(prev, 1) === d) ? run + 1 : 1;
+      if (run > best) best = run;
+      prev = d;
+    });
+    return { cur, best };
+  }
+
+  function renderStats() {
+    let days = dayList();
+    let its = db.items;
+    const win = set().statsWin;
+    if (win !== 'all') {
+      const cut = shift(todayStr(), -(Number(win) - 1));
+      days = days.filter((d) => d.day >= cut);
+      its = its.filter((i) => i.day >= cut);
+    }
+    const map = new Map(days.map((d) => [d.day, d]));
+    const total = its.length;
+    const done = its.filter((i) => i.done).length;
+    const rate = total ? Math.round(done / total * 100) : 0;
+
+    $('bigRate').innerHTML = rate + '<span class="pct">%</span>';
+    $('bigSub').textContent = total
+      ? '完成率 · ' + total + ' 条计划里完成 ' + done + ' 条' + (win === 'all' ? '' : ' · 最近 ' + win + ' 天')
+      : '完成率 · 还没有记录';
+    $('mDays').textContent = days.length;
+    $('mItems').textContent = total;
+    $('mStreak').textContent = streaks(new Set(days.map((d) => d.day)), todayStr()).cur;
+    $('mBest').textContent = streaks(new Set(days.map((d) => d.day)), todayStr()).best;
+    // 热力图：以周日为一列，范围由顶部按钮（一周／一月／一年／自定义）决定
+    const grid = $('hmGrid'), months = $('hmMonths');
+    grid.innerHTML = ''; months.innerHTML = '';
+    renderHmRange();
+
+    const t = todayStr();
+    const st = hmRange.start, en = hmRange.end;
+    const colStart = dateOf(st); colStart.setDate(colStart.getDate() - colStart.getDay());
+    const colEnd = dateOf(en); colEnd.setDate(colEnd.getDate() - colEnd.getDay());
+    const cols = Math.floor(diffDays(ymd(colStart), ymd(colEnd)) / 7) + 1;
+    months.style.gridTemplateColumns = 'repeat(' + cols + ',14px)';
+
+    let lastMonth = -1;
+    for (let c = 0; c < cols; c++) {
+      const cs = new Date(colStart); cs.setDate(colStart.getDate() + c * 7);
+      const mid = new Date(cs); mid.setDate(cs.getDate() + 3);
+      const ref = (ymd(mid) > en || ymd(mid) < st) ? cs : mid;
+      const mi = ref.getMonth() + 1;
+      const lab = document.createElement('span');
+      if (mi !== lastMonth) { lab.textContent = mi + '月'; lastMonth = mi; }
+      months.appendChild(lab);
+
+      for (let r = 0; r < 7; r++) {
+        const d = new Date(cs); d.setDate(cs.getDate() + r);
+        const ds = ymd(d);
+        const b = document.createElement('button');
+        b.className = 'hm-cell';
+        b.style.animationDelay = (c * 13) + 'ms';
+        if (ds < st || ds > en || ds > t) {
+          b.style.visibility = 'hidden';
+        } else {
+          const rec = map.get(ds);
+          const n = rec ? rec.total : 0;
+          const lv = n === 0 ? 0 : n === 1 ? 1 : n === 2 ? 2 : n === 3 ? 3 : 4;
+          if (lv) b.classList.add('l' + lv);
+          if (ds === t) b.classList.add('now');
+          b.title = (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + (n ? n + ' 条' : '没记录');
+          b.setAttribute('aria-label', b.title);
+          if (n) b.addEventListener('click', () => { day = ds; setView('today'); });
+        }
+        grid.appendChild(b);
+      }
+    }
+    const spanTxt = st === en ? cnDate(st) : cnDate(st) + ' – ' + cnDate(en);
+    $('hmTip').textContent = spanTxt + ' · ' + (days.length
+      ? '点有颜色的格子可跳回那天'
+      : '还没有记录，连着记几天格子就会亮起来');
+  }
+
+  // ── 日历 ──
+  function renderCalendar() {
+    $('calTitle').textContent = calY + ' 年 ' + calM + ' 月';
+    const grid = $('calGrid');
+    grid.innerHTML = '';
+    const lead = new Date(calY, calM - 1, 1).getDay();
+    const total = new Date(calY, calM, 0).getDate();
+    const t = todayStr();
+    for (let i = 0; i < lead; i++) {
+      const c = document.createElement('div'); c.className = 'cell';
+      const b = document.createElement('button'); b.className = 'blank';
+      c.appendChild(b); grid.appendChild(c);
+    }
+    for (let n = 1; n <= total; n++) {
+      const ds = calY + '-' + pad(calM) + '-' + pad(n);
+      const its = itemsOf(ds);
+      const c = document.createElement('div'); c.className = 'cell';
+      const b = document.createElement('button');
+      b.textContent = n;
+      if (ds === t) b.classList.add('today');
+      if (ds === day) b.classList.add('sel');
+      if (its.length) {
+        b.classList.add('has');
+        const dot = document.createElement('span'); dot.className = 'dot';
+        b.appendChild(dot);
+        if (its.every((i) => i.done)) b.classList.add('full');
+      }
+      b.addEventListener('click', () => { day = ds; hideCal(); setView('today'); });
+      c.appendChild(b); grid.appendChild(c);
+    }
+  }
+  function showCal() { calY = Number(day.slice(0, 4)); calM = Number(day.slice(5, 7)); renderCalendar(); $('veil').classList.add('show'); }
+  function hideCal() { $('veil').classList.remove('show'); }
+
+  // ── 备份 ──
+  function exportFile() {
+    const json = JSON.stringify(db, null, 2);
+    const name = 'planbook-' + todayStr() + '.json';
+    // App 里：交给原生写进「下载」目录（WebView 不支持 blob 下载）
+    if (window.PlanApp && window.PlanApp.saveBackup) {
+      let path = '';
+      try { path = window.PlanApp.saveBackup(name, json); } catch (e) { path = ''; }
+      logEvent(path ? 'io' : 'error', path ? '导出备份到 ' + path : '导出备份失败');
+      toast(path ? '已保存到 ' + path : '保存失败');
+      return;
+    }
+    const blob = new Blob([json], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    toast('已导出 ' + db.items.length + ' 条');
+  }
+
+  function importFile(file) {
+    const fr = new FileReader();
+    fr.onload = () => {
+      try {
+        const incoming = JSON.parse(fr.result);
+        const list = Array.isArray(incoming) ? incoming : (incoming.items || []);
+        if (!Array.isArray(list)) throw new Error('bad');
+        let added = 0;
+        list.forEach((i) => {
+          if (!i || !i.day || !i.content) return;
+          if (db.items.some((x) => x.day === i.day && x.content === i.content)) return;
+          db.items.push({
+            id: db.nextId++, day: i.day, content: String(i.content).slice(0, 500),
+            done: !!i.done, createdAt: i.createdAt || new Date().toISOString(), doneAt: i.doneAt || null
+          });
+          added++;
+        });
+        const cds = (incoming && Array.isArray(incoming.countdowns)) ? incoming.countdowns : [];
+        cds.forEach((c) => {
+          if (!c || !c.title) return;
+          const due = (typeof c.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.due)) ? c.due : null;
+          if (db.countdowns.some((x) => x.title === c.title && x.due === due)) return;
+          db.countdowns.push({
+            id: db.cdNextId++, title: String(c.title).slice(0, 120), due: due,
+            remind: c.remind !== false, done: !!c.done, createdAt: c.createdAt || new Date().toISOString()
+          });
+          added++;
+        });
+        save(); refresh(); syncReminders();
+        logEvent('io', '导入完成：新增 ' + added + ' 条');
+        toast(added ? '合并了 ' + added + ' 条' : '没有新的内容');
+      } catch (e) { logEvent('error', '导入失败：' + (e && e.message ? e.message : '解析异常')); toast('文件解析失败'); }
+    };
+    fr.readAsText(file);
+  }
+
+  // ── 倒计时 ──
+  let cdEdit = null;
+
+  function cdDays(c) { return c.due ? diffDays(todayStr(), c.due) : null; }
+  function cdRank(c) {
+    if (c.done) return 3;
+    if (!c.due) return 2;
+    return cdDays(c) < 0 ? 1 : 0;   // 未到期 → 已过期 → 未设日期 → 已完成
+  }
+  function cdSort(a, b) {
+    const ra = cdRank(a), rb = cdRank(b);
+    if (ra !== rb) return ra - rb;
+    if (a.due && b.due && a.due !== b.due) return a.due < b.due ? -1 : 1;
+    return a.id - b.id;
+  }
+  function cdMeta(c) {
+    if (!c.due) return '还没有截止日期 · 点一下补上';
+    const d = dateOf(c.due), n = cdDays(c);
+    let s = (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + WEEK[d.getDay()];
+    if (n > 0) s += ' · 还剩 ' + n + ' 天';
+    else if (n === 0) s += ' · 就是今天';
+    else s += ' · 已过 ' + (-n) + ' 天';
+    return s;
+  }
+  const BELL = '<svg viewBox="0 0 24 24"><path d="M6.2 9.4a5.8 5.8 0 1111.6 0v3.4l1.5 2.5a.75.75 0 01-.64 1.13H5.34a.75.75 0 01-.64-1.13l1.5-2.5z"/><path d="M9.7 18.4a2.5 2.5 0 004.6 0"/></svg>';
+
+  function syncReminders() {
+    if (!window.PlanApp || !window.PlanApp.setReminders) return;
+    const list = (db.countdowns || [])
+      .filter((c) => !c.done && c.remind !== false && c.due)
+      .slice(0, 64)
+      .map((c) => ({ id: c.id, due: c.due, title: c.title }));
+    try { window.PlanApp.setReminders(JSON.stringify(list)); } catch (e) {}
+  }
+
+  function renderCount() {
+    const all = (db.countdowns || []).slice().sort(cdSort);
+    const live = all.filter((c) => !c.done);
+    const soon = live.filter((c) => c.due && cdDays(c) >= 0);
+    $('cSum').textContent = !all.length
+      ? '还没有节点 · 先加一条，日期可以之后再补'
+      : (live.length
+        ? live.length + ' 个待处理' + (soon.length ? ' · 最近 ' + cnDate(soon[0].due) + '（' + (cdDays(soon[0]) === 0 ? '今天' : '还剩 ' + cdDays(soon[0]) + ' 天') + '）' : '')
+        : '全部处理完了');
+
+    const box = $('cList');
+    box.innerHTML = '';
+    if (!all.length) {
+      box.innerHTML = '<li class="empty"><div class="bubble"><span>⏳</span></div><p>还没有倒计时的事项</p><small>先写一件事，截止日期留着以后再补</small></li>';
+      return;
+    }
+
+    all.forEach((c) => {
+      const n = cdDays(c);
+      const li = document.createElement('li');
+      li.className = 'citem'
+        + (c.done ? ' done' : '')
+        + (!c.done && c.due && n < 0 ? ' past' : '');
+
+      const num = document.createElement('div');
+      num.className = 'cnum' + (!c.done && c.due && n === 0 ? ' today' : '');
+      const nb = document.createElement('b');
+      const ns = document.createElement('span');
+      if (c.done) { nb.textContent = '✓'; ns.textContent = '已完成'; }
+      else if (!c.due) { nb.textContent = '—'; ns.textContent = '待定日期'; }
+      else if (n === 0) { nb.textContent = '今天'; ns.textContent = '到期'; }
+      else if (n > 0) { nb.textContent = n; ns.textContent = '天'; }
+      else { nb.textContent = -n; ns.textContent = '天前'; }
+      num.append(nb, ns);
+
+      const body = document.createElement('div');
+      body.className = 'cbody';
+      const tt = document.createElement('b');
+      tt.className = 'ctt';
+      tt.textContent = c.title;
+      const mt = document.createElement('span');
+      mt.className = 'cmeta';
+      mt.textContent = cdMeta(c);
+      body.append(tt, mt);
+
+      const bell = document.createElement('button');
+      bell.className = 'cbell';
+      bell.setAttribute('aria-label', '到期提醒');
+      bell.setAttribute('aria-checked', (!c.done && c.remind !== false && c.due) ? 'true' : 'false');
+      bell.innerHTML = BELL;
+      bell.addEventListener('click', (e) => { e.stopPropagation(); toggleCdBell(c); });
+
+      li.append(num, body, bell);
+      li.addEventListener('click', () => openDue(c));
+      box.appendChild(li);
+    });
+  }
+
+  function addCd() {
+    const inp = $('cInput');
+    const t = inp.value.trim();
+    if (!t) { toast('先写一件事'); return; }
+    db.countdowns = db.countdowns || [];
+    db.countdowns.push({
+      id: db.cdNextId++, title: t.slice(0, 120), due: null,
+      remind: true, done: false, createdAt: new Date().toISOString()
+    });
+    inp.value = '';
+    save(); renderCount(); buzz(10);
+    logEvent('action', '添加倒计时：' + t.slice(0, 40));
+    toast('已添加 · 点这条可以补截止日期');
+  }
+
+  function toggleCdBell(c) {
+    if (c.done) { toast('这条已完成'); return; }
+    if (!c.due) { toast('先给它设个截止日期'); return; }
+    c.remind = c.remind === false;
+    save(); renderCount(); syncReminders(); buzz(6);
+    logEvent('action', (c.remind ? '开启' : '关闭') + '提醒：' + c.title.slice(0, 30));
+    if (c.remind) {
+      if (window.PlanApp && window.PlanApp.askNotify && !window.PlanApp.canNotify()) {
+        window.PlanApp.askNotify();
+        toast('已开启提醒 · 请允许通知权限');
+      } else toast('已开启提醒，到那天会弹通知');
+    } else toast('已关闭提醒');
+  }
+
+  function openDue(c) {
+    cdEdit = c || null;
+    $('dueTitle').value = c ? c.title : '';
+    $('dueDate').value = (c && c.due) ? c.due : '';
+    $('dueRemind').setAttribute('aria-checked', (!c || c.remind !== false) ? 'true' : 'false');
+    $('dueDone').setAttribute('aria-checked', (c && c.done) ? 'true' : 'false');
+    $('dueDel').style.display = c ? 'block' : 'none';
+    $('dueVeil').classList.add('show');
+  }
+  function closeDue() { $('dueVeil').classList.remove('show'); }
+
+  function saveDue() {
+    if (!cdEdit) return;
+    const t = $('dueTitle').value.trim();
+    if (!t) { toast('事项不能为空'); return; }
+    cdEdit.title = t.slice(0, 120);
+    cdEdit.due = $('dueDate').value || null;
+    cdEdit.remind = $('dueRemind').getAttribute('aria-checked') === 'true';
+    cdEdit.done = $('dueDone').getAttribute('aria-checked') === 'true';
+    save(); closeDue(); renderCount(); syncReminders(); buzz(8);
+    logEvent('action', '倒计时保存：' + cdEdit.title.slice(0, 30) + (cdEdit.due ? ' · ' + cdEdit.due : ' · 无截止日期') + (cdEdit.remind ? ' · 提醒开' : ' · 提醒关'));
+    if (cdEdit.remind && cdEdit.due) {
+      if (window.PlanApp && window.PlanApp.askNotify && !window.PlanApp.canNotify()) window.PlanApp.askNotify();
+      toast('已保存 · 到那天会提醒你');
+    } else toast('已保存');
+  }
+
+  function delDue() {
+    if (!cdEdit) return;
+    const gone = cdEdit.title;
+    db.countdowns = (db.countdowns || []).filter((x) => x.id !== cdEdit.id);
+    cdEdit = null;
+    save(); closeDue(); renderCount(); syncReminders(); buzz(8);
+    logEvent('action', '删除倒计时：' + gone.slice(0, 40));
+    toast('已删除');
+  }
+
+  // ── 设置 ──
+  const LEVEL_LABEL = { debug: '详细', info: '常规', error: '仅错误', off: '关闭' };
+  const STAT_LABEL = { all: '全部记录', 365: '最近一年', 90: '最近 90 天', 30: '最近 30 天' };
+
+  function segs(boxId, list, cur, onPick) {
+    const box = $(boxId);
+    box.innerHTML = '';
+    list.forEach((it) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'seg' + (String(cur) === String(it.v) ? ' on' : '');
+      b.textContent = it.t;
+      b.setAttribute('aria-pressed', String(cur) === String(it.v) ? 'true' : 'false');
+      b.addEventListener('click', () => onPick(it.v));
+      box.appendChild(b);
+    });
+  }
+
+  function renderSettings() {
+    const st = set();
+    segs('setStatSegs', STAT_WINS.map((v) => ({ v: v, t: STAT_LABEL[v] })), st.statsWin, (v) => {
+      st.statsWin = v; save(); buzz(6); renderSettings(); renderStats();
+    });
+    segs('setLogSegs', LOG_LEVELS.map((v) => ({ v: v, t: LEVEL_LABEL[v] })), st.logLevel, (v) => {
+      st.logLevel = v; save(); buzz(6); renderSettings();
+      logEvent('action', '日志级别改为「' + LEVEL_LABEL[v] + '」');
+    });
+    segs('setLimSegs', LOG_LIMITS.map((v) => ({ v: v, t: String(v) + ' 条' })), st.logLimit, (v) => {
+      st.logLimit = v; save(); buzz(6); trimLogs(); renderSettings();
+    });
+    $('setProtect').setAttribute('aria-checked', st.protectErr ? 'true' : 'false');
+    $('setStatNote').textContent = STAT_LABEL[st.statsWin];
+    $('setLogNote').textContent = LEVEL_LABEL[st.logLevel] === '常规' ? '动作 / 更新 / 错误' : LEVEL_LABEL[st.logLevel];
+    $('setLimNote').textContent = '当前 ' + logs.length + ' 条';
+  }
+
+  // ── 诊断 ──
+  function fmtLogTime(iso) {
+    const d = new Date(iso);
+    return pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function diagText() {
+    let ver = '浏览器';
+    if (window.PlanApp) { try { ver = 'App ' + window.PlanApp.version(); } catch (e) {} }
+    const head = '每日计划 · 诊断日志\n'
+      + '版本：' + ver + '\n'
+      + '导出时间：' + new Date().toLocaleString('zh-CN') + '\n'
+      + '计划 ' + db.items.length + ' 条 / 倒计时 ' + (db.countdowns || []).length + ' 个 / 回收站 ' + (db.trash || []).length + ' 条\n\n';
+    if (!logs.length) return head + '（暂无日志）';
+    return head + logs.map((l) => '[' + l.t + '] ' + l.k + '  ' + l.m).join('\n');
+  }
+  function renderDiag() {
+    let ver = '浏览器';
+    if (window.PlanApp) { try { ver = 'App ' + window.PlanApp.version(); } catch (e) {} }
+    let size = 0;
+    try { const raw = localStorage.getItem(KEY); size = raw ? raw.length : 0; } catch (e) {}
+    const rows = [
+      ['版本', ver],
+      ['数据', db.items.length + ' 条计划 / ' + (db.countdowns || []).length + ' 个倒计时 / ' + (db.trash || []).length + ' 条回收站'],
+      ['本机存储', size ? (Math.round(size / 1024 * 10) / 10) + ' KB' : '—'],
+      ['日志', logs.length + ' 条（上限 ' + set().logLimit + ' · ' + LEVEL_LABEL[set().logLevel]
+        + (set().protectErr ? ' · 错误单独保留' : '') + '）']
+    ];
+    $('dinfo').innerHTML = rows
+      .map((r) => '<b>' + r[0] + '</b><span>' + r[1].replace(/</g, '&lt;') + '</span>')
+      .join('');
+
+    const box = $('dlogBox');
+    box.innerHTML = '';
+    if (!logs.length) {
+      box.innerHTML = '<div class="dempty">还没有日志</div>';
+      return;
+    }
+    logs.slice().reverse().forEach((l) => {
+      const el = document.createElement('div');
+      el.className = 'dlog' + (l.k === 'error' ? ' err' : '');
+      const tm = document.createElement('time'); tm.textContent = fmtLogTime(l.t);
+      const kk = document.createElement('span'); kk.className = 'kk'; kk.textContent = l.k;
+      const mm = document.createElement('span'); mm.className = 'mm'; mm.textContent = l.m;
+      el.append(tm, kk, mm);
+      box.appendChild(el);
+    });
+  }
+
+  function exportLogs() {
+    const txt = diagText();
+    const name = 'planbook-logs-' + todayStr() + '.txt';
+    if (window.PlanApp && window.PlanApp.saveBackup) {
+      let path = '';
+      try { path = window.PlanApp.saveBackup(name, txt); } catch (e) { path = ''; }
+      if (path) { logEvent('io', '导出日志到 ' + path); toast('日志已保存到 ' + path); }
+      else { logEvent('error', '导出日志失败'); toast('导出失败'); }
+      return;
+    }
+    const blob = new Blob([txt], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    toast('日志已导出');
+  }
+
+  function copyLogs() {
+    const txt = diagText();
+    const done = () => { toast('已复制到剪贴板'); };
+    const fail = () => { toast('复制失败，改用“导出日志”'); };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done).catch(fail);
+        return;
+      }
+    } catch (e) {}
+    fail();
+  }
+
+  // ── 视图 ──
+  function setView(v) {
+    view = v;
+    ['today', 'history', 'stats', 'count'].forEach((k) => $('v-' + k).classList.toggle('on', k === v));
+    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+    $('dock').style.display = v === 'today' ? 'block' : 'none';
+    document.body.classList.toggle('nodock', v !== 'today');
+    fitPad();
+    refresh();
+  }
+  function fitPad() {
+    const b = document.getElementById('bottom');
+    document.querySelector('.pad').style.height = (b ? b.offsetHeight + 14 : 150) + 'px';
+  }
+  function refresh() {
+    if (view === 'today') renderToday();
+    else if (view === 'history') renderHistory();
+    else if (view === 'count') renderCount();
+    else renderStats();
+  }
+
+  function toast(msg, action) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.toggle('act', !!action);
+    el.onclick = action ? () => { action(); el.classList.remove('show'); } : null;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), action ? 4000 : 1800);
+  }
+  function buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
+
+  // ── 事件 ──
+  $('addBtn').addEventListener('click', add);
+  $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter') add(); });
+  $('prev').addEventListener('click', () => { day = shift(day, -1); renderToday(); });
+  $('next').addEventListener('click', () => { day = shift(day, 1); renderToday(); });
+  $('dateBtn').addEventListener('click', showCal);
+  $('veil').addEventListener('click', (e) => { if (e.target === $('veil')) hideCal(); });
+  $('calPrev').addEventListener('click', () => { calM--; if (calM < 1) { calM = 12; calY--; } renderCalendar(); });
+  $('calNext').addEventListener('click', () => { calM++; if (calM > 12) { calM = 1; calY++; } renderCalendar(); });
+  $('goToday').addEventListener('click', () => { day = todayStr(); hideCal(); setView('today'); });
+  $('exportBtn').addEventListener('click', exportFile);
+  $('importBtn').addEventListener('click', () => $('fileInput').click());
+  $('fileInput').addEventListener('change', (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ''; });
+
+  // 倒计时：添加、编辑、提醒开关
+  $('cAddBtn').addEventListener('click', addCd);
+  $('cInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addCd(); });
+  $('dueClose').addEventListener('click', closeDue);
+  $('dueSave').addEventListener('click', saveDue);
+  $('dueDel').addEventListener('click', delDue);
+  $('dueClear').addEventListener('click', () => { $('dueDate').value = ''; });
+  $('dueRemind').addEventListener('click', () => {
+    const on = $('dueRemind').getAttribute('aria-checked') !== 'true';
+    $('dueRemind').setAttribute('aria-checked', on ? 'true' : 'false');
+    if (on && window.PlanApp && window.PlanApp.askNotify && !window.PlanApp.canNotify()) window.PlanApp.askNotify();
+  });
+  $('dueDone').addEventListener('click', () => {
+    const on = $('dueDone').getAttribute('aria-checked') !== 'true';
+    $('dueDone').setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  $('dueVeil').addEventListener('click', (e) => { if (e.target === $('dueVeil')) closeDue(); });
+
+  // 诊断日志
+  $('diagBtn').addEventListener('click', () => { renderDiag(); $('diagVeil').classList.add('show'); });
+  $('diagClose').addEventListener('click', () => $('diagVeil').classList.remove('show'));
+  $('diagClear').addEventListener('click', () => {
+    logs = [];
+    try { localStorage.removeItem(LOG_KEY); } catch (e) {}
+    renderDiag(); toast('日志已清空');
+  });
+  $('diagExport').addEventListener('click', exportLogs);
+  $('diagCopy').addEventListener('click', copyLogs);
+  $('diagVeil').addEventListener('click', (e) => { if (e.target === $('diagVeil')) $('diagVeil').classList.remove('show'); });
+
+  // 设置
+  $('setBtn').addEventListener('click', () => { renderSettings(); $('setVeil').classList.add('show'); });
+  $('setClose').addEventListener('click', () => $('setVeil').classList.remove('show'));
+  $('setDone').addEventListener('click', () => $('setVeil').classList.remove('show'));
+  $('setProtect').addEventListener('click', () => {
+    const st = set();
+    st.protectErr = !st.protectErr;
+    save(); buzz(6); trimLogs(); renderSettings();
+  });
+  $('setReset').addEventListener('click', () => {
+    db.settings = normSet(null);
+    save(); trimLogs(); renderSettings(); renderStats();
+    toast('设置已恢复默认');
+  });
+  $('setVeil').addEventListener('click', (e) => { if (e.target === $('setVeil')) $('setVeil').classList.remove('show'); });
+
+  // 小结自动保存（停手 600ms 落盘）
+  let noteTimer = null;
+  $('noteBox').addEventListener('input', () => {
+    const box = $('noteBox'), at = day;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => {
+      db.notes = db.notes || {};
+      const v = box.value.trim();
+      if (v) db.notes[at] = box.value; else delete db.notes[at];
+      save();
+      if (at === day) $('noteCount').textContent = v ? v.length + ' 字' : '自动保存';
+    }, 600);
+  });
+  $('q').addEventListener('input', () => { if (view === 'history') renderHistory(); });
+  document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+
+  let sx = 0, sy = 0;
+  document.body.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  document.body.addEventListener('touchend', (e) => {
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if (view === 'today' && Math.abs(dx) > 60 && Math.abs(dy) < 50 && !$('veil').classList.contains('show')) {
+      day = shift(day, dx < 0 ? 1 : -1); renderToday();
+    }
+  }, { passive: true });
+
+  // ── 更新 ──
+  let updateSilent = false;
+  const UP_KEY = 'planbook.updateCheckedAt';
+
+  window.__updateResult = function (r) {
+    const silent = updateSilent;
+    updateSilent = false;
+    if (!r || !r.ok) {
+      logEvent('error', '检查更新失败：' + ((r && r.error) || '网络错误'));
+      if (!silent) toast('检查更新失败：' + ((r && r.error) || '网络错误'));
+      return;
+    }
+    if (!r.hasUpdate) {
+      logEvent('update', '已是最新版本 ' + (r.current || ''));
+      if (!silent) toast('已是最新版本 ' + (r.current || ''));
+      return;
+    }
+    logEvent('update', '发现新版本 ' + r.tag);
+    toast('发现新版本 ' + r.tag + ' · 点此选下载方式', () => {
+      if (window.PlanApp) {
+        logEvent('update', '打开下载方式选择 ' + r.tag);
+        window.PlanApp.update(r.url);
+      }
+    });
+  };
+  window.__updateFailed = function () {
+    logEvent('error', '更新下载或安装失败');
+    toast('下载或安装失败，请稍后再试');
+  };
+  // 原生壳里可以让 Java 往诊断日志里补一条
+  window.__log = function (k, m) { try { logEvent(k, m); } catch (e) {} };
+
+  if (window.PlanApp) {
+    try { $('verLine').textContent = '当前版本 ' + window.PlanApp.version() + ' · 更新来自 GitHub Releases'; } catch (e) {}
+    const last = Number(localStorage.getItem(UP_KEY) || 0);
+    if (Date.now() - last > 6 * 3600 * 1000) {
+      localStorage.setItem(UP_KEY, String(Date.now()));
+      setTimeout(() => { updateSilent = true; try { window.PlanApp.check(); } catch (e) {} }, 1500);
+    }
+  }
+
+  $('updateBtn').addEventListener('click', () => {
+    if (!window.PlanApp) { toast('更新只在 App 内可用'); return; }
+    toast('正在检查更新…');
+    window.PlanApp.check();
+  });
+
+  setView('today');
+  syncReminders();
+  window.addEventListener('resize', fitPad);
+  window.addEventListener('orientationchange', () => setTimeout(fitPad, 260));
+  if (window.ResizeObserver) new ResizeObserver(fitPad).observe(document.getElementById('bottom'));
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
+})();
