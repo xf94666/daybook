@@ -2,6 +2,12 @@
 
 以「天」为单位的极简计划本。单进程、零依赖、一个 JSON 文件存全部数据。
 
+> **本分支 = 服务器部署版**：在程序基础上多了 `deploy.ps1` / `deploy.bat` / `deploy.json` 与 `dev/deploy.local.example.json`，用于把程序一键推到自己的服务器。文中服务器地址一律用 `your-server` 占位，复制 `dev/deploy.local.example.json` 为 `dev/deploy.local.json` 并填入真实信息即可（该文件已被 gitignore）。
+>
+> - 只想要程序本身：见 `main` 分支
+> - 想要手机版前端与 Android 壳：见 `mobile` 分支
+
+
 - 常驻内存 **约 50–65 MB**（服务器实测 64 MB）
 - 部署目录 **113 MB**（其中 110 MB 是自带的 Node 运行时），**数据文件不到 10 MB**
 - 依赖 **0 个**：`package.json` 里没有任何第三方包，服务器上不用 `npm install`
