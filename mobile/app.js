@@ -10,10 +10,10 @@
   // ── 设置项（要在 db 初始化之前定义好）──
   const STAT_WINS = ['all', '365', '90', '30'];
   const LOG_LEVELS = ['debug', 'info', 'error', 'off'];
-  const LOG_LIMITS = [50, 100, 200, 500];
+  const LOG_LIMITS = [100, 500, 1000, 3000];
   const BOOT_LIMITS = [1000, 2000, 4000, 0];
   const BOOT_LABEL = { 1000: '1 秒', 2000: '2 秒', 4000: '4 秒', 0: '关闭' };
-  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 100, protectErr: true, bootLimit: 2000 };
+  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000 };
 
   let db = load();
   let day = todayStr();
@@ -1005,7 +1005,16 @@
       box.innerHTML = '<div class="dempty">还没有日志</div>';
       return;
     }
-    logs.slice().reverse().forEach((l) => {
+    // 上限可以开很大，但面板一次只渲染最近 200 条，免得几千条 DOM 卡住
+    const SHOW = 200;
+    const shown = logs.slice(Math.max(0, logs.length - SHOW));
+    if (logs.length > SHOW) {
+      const tip = document.createElement('div');
+      tip.className = 'dempty';
+      tip.textContent = '只显示最近 ' + SHOW + ' 条（共 ' + logs.length + ' 条，导出可拿全部）';
+      box.appendChild(tip);
+    }
+    shown.reverse().forEach((l) => {
       const el = document.createElement('div');
       el.className = 'dlog' + (l.k === 'error' ? ' err' : '');
       const tm = document.createElement('time'); tm.textContent = fmtLogTime(l.t);
