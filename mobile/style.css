@@ -517,3 +517,7 @@
   .devrow span{flex:none}
   .devrow em{font-style:normal;margin-left:auto;font-size:11.5px;color:#9aabc4;font-variant-numeric:tabular-nums}
   .devrow b{color:#c2cfe0;font-weight:400;font-size:16px;flex:none}
+
+  /* ═══ 本机二维码 ═══ */
+  .qrbox{display:flex;justify-content:center;padding:8px 0 4px}
+  .qrbox canvas{width:216px;height:216px;border-radius:14px;background:#fff;display:block}

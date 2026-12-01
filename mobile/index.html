@@ -181,6 +181,17 @@
   </div>
 </div>
 
+<div class="veil" id="qrVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">本机二维码</div>
+      <button class="snav" id="qrClose" aria-label="关闭">×</button>
+    </div>
+    <div class="qrbox"><canvas id="qrCanvas"></canvas></div>
+    <div class="sheetfoot"><span class="h" id="qrTip"></span></div>
+  </div>
+</div>
+
 <div class="veil" id="pairVeil">
   <div class="sheet">
     <div class="sheethead">
@@ -277,6 +288,10 @@
       <div class="srow">
         <div class="lab"><span>附近设备</span><em id="pairNote"></em></div>
         <div class="segs"><button class="seg" id="lanScanBtn" type="button">搜索</button></div>
+      </div>
+      <div class="srow">
+        <div class="lab"><span>本机二维码</span><em id="qrNote"></em></div>
+        <div class="segs"><button class="seg" id="qrBtn" type="button">显示</button></div>
       </div>
       <div id="pairList"></div>
     </div>

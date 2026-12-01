@@ -1499,6 +1499,165 @@
       box.appendChild(b);
     });
   }
+  // ── 本机二维码：手写一个只做「版本 4 / 纠错 L / 掩码 0」的编码器
+  //    要编的内容是 pb1|ip|port|code，最长 40 字节左右，版本 4（33×33、80 数据码字）足够
+  //    只支持单块（v4-L 正好 1 块），所以不用交织，代码短很多
+  const QR_SIZE = 33, QR_DATA = 80, QR_EC = 20;
+  const QR_EXP = new Array(512), QR_LOG = new Array(256);
+  (function () {
+    let x = 1;
+    for (let i = 0; i < 255; i++) { QR_EXP[i] = x; QR_LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+    for (let i = 255; i < 512; i++) QR_EXP[i] = QR_EXP[i - 255];
+  })();
+  const qrMul = (a, b) => (a && b ? QR_EXP[QR_LOG[a] + QR_LOG[b]] : 0);
+  function qrEc(data, deg) {
+    let gen = [1];
+    for (let i = 0; i < deg; i++) {
+      const next = new Array(gen.length + 1).fill(0);
+      for (let a = 0; a < gen.length; a++) {
+        next[a] ^= gen[a];
+        next[a + 1] ^= qrMul(gen[a], QR_EXP[i]);
+      }
+      gen = next;
+    }
+    const out = data.concat(new Array(deg).fill(0));
+    for (let i = 0; i < data.length; i++) {
+      const f = out[i];
+      if (!f) continue;
+      for (let j = 0; j < gen.length; j++) out[i + j] ^= qrMul(gen[j], f);
+    }
+    return out.slice(data.length);
+  }
+  function qrCodewords(text) {
+    const s = String(text).replace(/[^\x20-\x7e]/g, '?').slice(0, 60);
+    const bits = [];
+    const push = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push((v >>> i) & 1); };
+    push(4, 4);
+    push(s.length, 8);
+    for (let i = 0; i < s.length; i++) push(s.charCodeAt(i), 8);
+    const cap = QR_DATA * 8;
+    for (let i = 0; i < 4 && bits.length < cap; i++) bits.push(0);
+    while (bits.length % 8) bits.push(0);
+    const cw = [];
+    for (let i = 0; i < bits.length; i += 8) {
+      let v = 0;
+      for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+      cw.push(v);
+    }
+    let pad = 0xec;
+    while (cw.length < QR_DATA) { cw.push(pad); pad = pad === 0xec ? 0x11 : 0xec; }
+    return cw.concat(qrEc(cw, QR_EC));
+  }
+  /** 返回 33×33 的 0/1 点阵（1 = 黑） */
+  function qrMatrix(text) {
+    const n = QR_SIZE;
+    const m = [];
+    for (let r = 0; r < n; r++) m.push(new Array(n).fill(null));
+    const put = (r, c, v) => { if (r >= 0 && r < n && c >= 0 && c < n) m[r][c] = v; };
+    // 三个定位图形 + 分隔符
+    [[0, 0], [0, n - 7], [n - 7, 0]].forEach(([r0, c0]) => {
+      for (let r = -1; r <= 7; r++) {
+        for (let c = -1; c <= 7; c++) {
+          const inner = r >= 0 && c >= 0 && r <= 6 && c <= 6;
+          const on = inner && (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4));
+          put(r0 + r, c0 + c, on ? 1 : 0);
+        }
+      }
+    });
+    // 定时图形
+    for (let i = 8; i < n - 8; i++) { put(6, i, i % 2 === 0 ? 1 : 0); put(i, 6, i % 2 === 0 ? 1 : 0); }
+    // 校正图形（v4 只有中心 (26,26) 一个）
+    for (let r = -2; r <= 2; r++) {
+      for (let c = -2; c <= 2; c++) {
+        const edge = Math.max(Math.abs(r), Math.abs(c));
+        put(26 + r, 26 + c, edge === 2 || (r === 0 && c === 0) ? 1 : 0);
+      }
+    }
+    // 格式信息的位置先占位，稍后统一写
+    for (let i = 0; i < 9; i++) { if (m[8][i] === null) m[8][i] = 0; if (m[i][8] === null) m[i][8] = 0; }
+    for (let i = 0; i < 8; i++) { m[8][n - 1 - i] = 0; m[n - 1 - i][8] = 0; }
+    m[n - 8][8] = 1; // 固定的黑模块
+    // 数据：从右下角两列一组往上蛇形填
+    const cw = qrCodewords(text);
+    let row = n - 1, inc = -1, bit = 7, byte = 0;
+    for (let col = n - 1; col > 0; col -= 2) {
+      if (col === 6) col--;
+      for (;;) {
+        for (let k = 0; k < 2; k++) {
+          const c = col - k;
+          if (m[row][c] !== null) continue;
+          let on = byte < cw.length ? (cw[byte] >>> bit) & 1 : 0;
+          if ((row + c) % 2 === 0) on ^= 1; // 掩码 0
+          m[row][c] = on;
+          bit--;
+          if (bit < 0) { bit = 7; byte++; }
+        }
+        row += inc;
+        if (row < 0 || row >= n) { row -= inc; inc = -inc; break; }
+      }
+    }
+    // 格式信息：纠错等级 L(=01) + 掩码 0，带上 BCH 校验
+    const fd = (1 << 3) | 0;
+    let v = fd << 10;
+    for (let i = 4; i >= 0; i--) if ((v >>> (10 + i)) & 1) v ^= 0x537 << i;
+    const fbits = ((fd << 10) | v) ^ 0x5412;
+    for (let i = 0; i < 15; i++) {
+      const on = (fbits >>> i) & 1;
+      if (i < 6) m[i][8] = on;
+      else if (i < 8) m[i + 1][8] = on;
+      else m[n - 15 + i][8] = on;
+      if (i < 8) m[8][n - 1 - i] = on;
+      else if (i < 9) m[8][15 - i] = on;
+      else m[8][14 - i] = on;
+    }
+    m[n - 8][8] = 1;
+    return m;
+  }
+  window.__qrMatrix = qrMatrix; // 调试/自测用
+
+  function ownPayload() {
+    const st = lanState();
+    return 'pb1|' + (st.ip || '') + '|' + (st.port || 0) + '|' + ownCode();
+  }
+  function drawQr() {
+    const cv = $('qrCanvas');
+    if (!cv) return;
+    const m = qrMatrix(ownPayload());
+    const n = m.length, quiet = 4, total = n + quiet * 2;
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const px = Math.round(216 * dpr);
+    cv.width = px; cv.height = px;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, px, px);
+    ctx.fillStyle = '#0f172a';
+    const cell = px / total;
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (!m[r][c]) continue;
+        ctx.fillRect(Math.round((c + quiet) * cell), Math.round((r + quiet) * cell), Math.ceil(cell), Math.ceil(cell));
+      }
+    }
+  }
+  function openQr() {
+    if (!window.PlanApp || !window.PlanApp.lanStart) { toast('这个版本还不支持'); return; }
+    let started = false;
+    if (!lanState().on) {
+      const port = window.PlanApp.lanStart(ownCode());
+      if (!port) { toast('端口被占，没开起来'); return; }
+      db.settings.discover = true;
+      save();
+      started = true;
+    }
+    lanPush();
+    renderLan();
+    drawQr();
+    const st = lanState();
+    $('qrTip').textContent = (st.ip || '没连 Wi-Fi') + ' · ' + fmtCode(ownCode());
+    $('qrVeil').classList.add('show');
+    if (started) toast('已同时打开「允许被发现」');
+  }
+
   function openScan() {
     if (!window.PlanApp || !window.PlanApp.lanScan) { toast('这个版本还不支持'); return; }
     if (!lanState().on) toast('提示：本机没开"允许被发现"，对方搜不到你');
@@ -1577,6 +1736,9 @@
     save(); renderSettings();
     logEvent('action', '允许被发现：' + (lanState().on ? '开' : '关'));
   });
+  $('qrBtn').addEventListener('click', openQr);
+  $('qrClose').addEventListener('click', () => $('qrVeil').classList.remove('show'));
+  $('qrVeil').addEventListener('click', (e) => { if (e.target === $('qrVeil')) $('qrVeil').classList.remove('show'); });
   $('lanScanBtn').addEventListener('click', openScan);
   $('scanClose').addEventListener('click', () => $('scanVeil').classList.remove('show'));
   $('scanAgain').addEventListener('click', () => { window.PlanApp.lanScan(); openScan(); });
@@ -1585,6 +1747,11 @@
     db.pairCode = genPairCode();
     save(); renderSettings(); buzz(6);
     if (lanState().on) window.PlanApp.lanStart(db.pairCode);
+    if ($('qrVeil').classList.contains('show')) {
+      drawQr();
+      const st = lanState();
+      $('qrTip').textContent = (st.ip || '没连 Wi-Fi') + ' · ' + fmtCode(ownCode());
+    }
     logEvent('action', '更换配对码：' + db.pairCode);
   });
   $('pairClose').addEventListener('click', closePair);
