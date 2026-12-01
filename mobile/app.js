@@ -231,13 +231,13 @@
         editItem(it, txt);
       });
 
-      const del = document.createElement('button');
-      del.className = 'del';
-      del.textContent = '×';
-      del.setAttribute('aria-label', '删除');
-      del.addEventListener('click', () => removeItem(it));
+      const more = document.createElement('button');
+      more.className = 'del';
+      more.textContent = '⋯';
+      more.setAttribute('aria-label', '更多操作');
+      more.addEventListener('click', (e) => { e.stopPropagation(); openItemMenu(it); });
 
-      li.append(chk, txt, del);
+      li.append(chk, txt, more);
       list.appendChild(li);
     });
     if (items.length) {
@@ -271,6 +271,7 @@
     const note = (db.notes && db.notes[day]) || '';
     if (document.activeElement !== nBox) nBox.value = note;
     nCnt.textContent = note ? note.length + ' 字' : '自动保存';
+    renderCarry();
   }
 
   function toggleItem(it) {
@@ -328,6 +329,93 @@
       if (e.key === 'Enter') { e.preventDefault(); close(true); }
       if (e.key === 'Escape') { e.preventDefault(); close(false); }
     });
+  }
+
+  // ── 条目更多操作 / 专注计时 / 昨天顺延 ──
+  let menuItem = null;
+  function openItemMenu(it) {
+    menuItem = it;
+    $('itemTitle').textContent = it.content.slice(0, 20) || '这条计划';
+    $('itemFocus').hidden = !!it.done;
+    $('itemVeil').classList.add('show');
+  }
+  function closeItemMenu() { $('itemVeil').classList.remove('show'); }
+  const dayShift = (d, n) => {
+    const t = new Date(d + 'T00:00:00');
+    t.setDate(t.getDate() + n);
+    return ymd(t);
+  };
+  function moveItemTo(it, d) {
+    if (!it || !d) return;
+    if (it.day === d) { toast('已经是这一天了'); return; }
+    const from = it.day;
+    it.day = d;
+    it.ord = nextOrd(d);
+    save(); refresh();
+    logEvent('action', '改日期：' + it.content.slice(0, 30) + ' ' + cnDate(from) + '→' + cnDate(d));
+    toast('已改到 ' + cnDate(d));
+  }
+  function copyItemTo(it, d) {
+    const cp = Object.assign({}, it, {
+      id: db.nextId++, day: d, content: it.content, done: false,
+      createdAt: new Date().toISOString(), doneAt: null, ord: nextOrd(d)
+    });
+    db.items.push(cp);
+    save(); refresh();
+    logEvent('action', '复制计划到 ' + cnDate(d) + '：' + it.content.slice(0, 30));
+    toast('已复制一份到 ' + cnDate(d));
+  }
+  // 专注计时：只在本机跑，结束震动 + 记一条；中途退出应用就以结束时刻为准
+  let focusTimer = 0, focusEnd = 0, focusItem = null, focusMin = 25;
+  function focusLeft() { return Math.max(0, Math.round((focusEnd - Date.now()) / 1000)); }
+  function paintFocus() {
+    const left = focusLeft();
+    $('focusTime').textContent = pad(Math.floor(left / 60)) + ':' + pad(left % 60);
+  }
+  function startFocus(it, min) {
+    focusItem = it || null;
+    focusMin = min || 25;
+    focusEnd = Date.now() + focusMin * 60 * 1000;
+    $('focusBar').hidden = false;
+    document.body.classList.add('focus');
+    $('focusLab').textContent = focusItem ? '专注 · ' + focusItem.content.slice(0, 10) : '专注';
+    paintFocus();
+    clearInterval(focusTimer);
+    focusTimer = setInterval(() => {
+      paintFocus();
+      if (focusLeft() <= 0) finishFocus(true);
+    }, 1000);
+    if (focusItem && !focusItem.done) $('focusLab').textContent = '专注中 · ' + focusItem.content.slice(0, 10);
+    logEvent('action', '开始专注 ' + focusMin + ' 分钟' + (focusItem ? '：' + focusItem.content.slice(0, 30) : ''));
+  }
+  function finishFocus(done) {
+    clearInterval(focusTimer);
+    focusTimer = 0;
+    $('focusBar').hidden = true;
+    document.body.classList.remove('focus');
+    if (!done) { toast('已结束专注'); return; }
+    buzz(220);
+    toast('专注 ' + focusMin + ' 分钟完成' + (focusItem ? ' · ' + focusItem.content.slice(0, 14) : ''));
+    db.focus = (db.focus || []).slice(-199).concat([{
+      day: todayStr(), at: new Date().toISOString(), mins: focusMin,
+      itemId: focusItem ? focusItem.id : 0
+    }]);
+    save();
+    logEvent('action', '专注完成 ' + focusMin + ' 分钟' + (focusItem ? '：' + focusItem.content.slice(0, 30) : ''));
+  }
+  /** 昨天没做完的条目：今天一进来就提示一次，可以一键顺延 */
+  function carryItems() {
+    const y = dayShift(todayStr(), -1);
+    if (db.carrySkip === y) return [];
+    return itemsOf(y).filter((i) => !i.done);
+  }
+  function renderCarry() {
+    const bar = $('carryBar');
+    if (!bar) return;
+    const list = (day === todayStr()) ? carryItems() : [];
+    if (!list.length) { bar.hidden = true; return; }
+    $('carryTxt').textContent = '昨天还有 ' + list.length + ' 条没做完';
+    bar.hidden = false;
   }
 
   /** 点＋：直接在列表里插一条空的，就地输入（回车或点别处保存） */
@@ -1364,6 +1452,7 @@
     if ($('diagVeil').classList.contains('show')) { $('diagVeil').classList.remove('show'); return true; }
     if ($('optVeil').classList.contains('show')) { closeOpt(); return true; }
     if ($('trashVeil').classList.contains('show')) { $('trashVeil').classList.remove('show'); return true; }
+    if ($('itemVeil').classList.contains('show')) { closeItemMenu(); return true; }
     if ($('veil').classList.contains('show')) { hideCal(); return true; }
     if (view !== 'today') { setView(lastView || 'today'); return true; }
     return false;
@@ -1448,6 +1537,33 @@
 
   // 设置（独立页面，底栏第 4 个图标进入）
   $('setBack').addEventListener('click', () => setView(lastView || 'today'));
+  // 条目操作层
+  $('itemClose').addEventListener('click', closeItemMenu);
+  $('itemVeil').addEventListener('click', (e) => { if (e.target === $('itemVeil')) closeItemMenu(); });
+  $('itemDel').addEventListener('click', () => { const it = menuItem; closeItemMenu(); if (it) removeItem(it); });
+  $('itemTomorrow').addEventListener('click', () => { const it = menuItem; closeItemMenu(); if (it) moveItemTo(it, dayShift(it.day, 1)); });
+  $('itemCopy').addEventListener('click', () => { const it = menuItem; closeItemMenu(); if (it) copyItemTo(it, dayShift(it.day, 1)); });
+  $('itemMove').addEventListener('click', () => {
+    const it = menuItem;
+    closeItemMenu();
+    if (!it) return;
+    openPick(it.day, { onPick: (v) => moveItemTo(it, v) });
+  });
+  $('itemFocus').addEventListener('click', () => { const it = menuItem; closeItemMenu(); startFocus(it, 25); });
+  $('focusEnd').addEventListener('click', () => finishFocus(false));
+  // 昨天没做完 → 一键顺延
+  $('carryBtn').addEventListener('click', () => {
+    const list = carryItems();
+    if (!list.length) { renderCarry(); return; }
+    list.forEach((it) => { it.day = day; it.ord = nextOrd(day); });
+    save(); refresh(); renderCarry();
+    logEvent('action', '顺延 ' + list.length + ' 条到 ' + cnDate(day));
+    toast('已把 ' + list.length + ' 条带到今天');
+  });
+  $('carrySkip').addEventListener('click', () => {
+    db.carrySkip = dayShift(todayStr(), -1);
+    save(); renderCarry();
+  });
   $('optClose').addEventListener('click', closeOpt);
   $('optVeil').addEventListener('click', (e) => { if (e.target === $('optVeil')) closeOpt(); });
   $('trashClose').addEventListener('click', () => $('trashVeil').classList.remove('show'));
@@ -2416,5 +2532,6 @@
     bootReport();
   }
 })();
+
 
 

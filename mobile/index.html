@@ -26,6 +26,12 @@
       <button class="nav" id="next" aria-label="后一天">›</button>
     </div>
 
+    <div class="carrybar" id="carryBar" hidden>
+      <span class="ctxt" id="carryTxt">昨天还有没做完的</span>
+      <button class="cact" id="carryBtn">带到今天</button>
+      <button class="cx" id="carrySkip" aria-label="不再提示">×</button>
+    </div>
+
     <div class="pcard">
       <div class="ringbox">
         <svg viewBox="0 0 46 46">
@@ -239,6 +245,30 @@
     </div>
     <button class="dreport" id="diagReport">反馈问题 · 把诊断信息带到 GitHub</button>
   </div>
+</div>
+
+<!-- 条目更多操作 -->
+<div class="veil" id="itemVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif" id="itemTitle">操作</div>
+      <button class="snav" id="itemClose" aria-label="关闭">×</button>
+    </div>
+    <div class="actlist">
+      <button class="actrow" id="itemFocus"><span>专注 25 分钟</span><b>计时</b></button>
+      <button class="actrow" id="itemMove"><span>改到别的日期</span><b>›</b></button>
+      <button class="actrow" id="itemTomorrow"><span>移到明天</span><b>›</b></button>
+      <button class="actrow" id="itemCopy"><span>复制一份到明天</span><b>›</b></button>
+      <button class="actrow danger" id="itemDel"><span>删除这条</span><b>›</b></button>
+    </div>
+  </div>
+</div>
+
+<!-- 专注计时条 -->
+<div class="focusbar" id="focusBar" hidden>
+  <span class="flab" id="focusLab">专注中</span>
+  <b class="ftime" id="focusTime">25:00</b>
+  <button class="fend" id="focusEnd">结束</button>
 </div>
 
 <!-- 选项选择层（设置里点一行进来选） -->

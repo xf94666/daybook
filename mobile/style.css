@@ -667,3 +667,38 @@
   .optrow i{margin-left:auto;font-style:normal;color:#2b5fd9;opacity:0}
   .optrow.on i{opacity:1}
   .tlist{max-height:56vh;overflow:auto}
+
+  /* ═══ 昨天顺延提示 ═══ */
+  .carrybar{display:flex;align-items:center;gap:10px;margin:0 0 12px;
+    background:#fff7ec;border:1px solid #f6e0c2;border-radius:14px;padding:11px 13px}
+  .carrybar[hidden]{display:none}
+  .ctxt{flex:1;min-width:0;font-size:12.5px;color:#8a5a1d}
+  .cact{flex:none;border:0;background:#ef8f2f;color:#fff;font-family:inherit;
+    font-size:12px;padding:7px 12px;border-radius:999px}
+  .cx{flex:none;border:0;background:transparent;color:#c9a678;font-size:16px;padding:2px 4px;line-height:1}
+
+  /* ═══ 条目操作层 ═══ */
+  .actlist{margin-bottom:4px}
+  .actrow{display:flex;align-items:center;width:100%;box-sizing:border-box;
+    border:1px solid #e7edf8;background:#fff;border-radius:12px;padding:13px 14px;margin-bottom:7px;
+    font-family:inherit;font-size:14px;color:#22304a;text-align:left}
+  .actrow:active{background:#f5f9ff}
+  .actrow b{margin-left:auto;font-weight:400;font-size:12px;color:#9fb0c6}
+  .actrow.danger span{color:#cf4646}
+
+  /* ═══ 专注计时条 ═══ */
+  .focusbar{position:fixed;left:0;right:0;z-index:60;
+    bottom:calc(env(safe-area-inset-bottom) + 64px);margin:0 auto;
+    width:calc(100% - 36px);max-width:520px;box-sizing:border-box;
+    display:flex;align-items:center;gap:10px;
+    background:#152239;color:#fff;border-radius:14px;padding:10px 14px;
+    box-shadow:0 16px 30px -20px rgba(8,18,38,.8)}
+  .focusbar[hidden]{display:none}
+  .flab{flex:1;min-width:0;font-size:12.5px;color:#c9d6ea;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ftime{font-size:17px;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+  .fend{flex:none;border:0;background:rgba(255,255,255,.16);color:#fff;font-family:inherit;
+    font-size:12px;padding:7px 12px;border-radius:999px}
+  body.kb .focusbar{opacity:0;pointer-events:none}
+  .actrow[hidden]{display:none}
+  body.focus .fab{opacity:0;visibility:hidden;pointer-events:none}
+
