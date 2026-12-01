@@ -912,6 +912,18 @@
       ['日志', logs.length + ' 条（上限 ' + set().logLimit + ' · ' + LEVEL_LABEL[set().logLevel]
         + (set().protectErr ? ' · 错误单独保留' : '') + '）']
     ];
+    if (window.PlanApp && window.PlanApp.bootInfo) {
+      try {
+        const b = JSON.parse(window.PlanApp.bootInfo());
+        const bits = [];
+        bits.push(b.readyMs ? '就绪 ' + b.readyMs + ' ms' : '就绪 —');
+        if (b.crashes) bits.push('重建 ' + b.crashes + ' 次');
+        if (b.timeouts) bits.push('超时 ' + b.timeouts + ' 次');
+        if (b.retries) bits.push('手动重试 ' + b.retries + ' 次');
+        if (b.lastAt) bits.push(b.lastAt);
+        rows.push(['启动', bits.join(' · ')]);
+      } catch (e) {}
+    }
     $('dinfo').innerHTML = rows
       .map((r) => '<b>' + r[0] + '</b><span>' + r[1].replace(/</g, '&lt;') + '</span>')
       .join('');
@@ -1140,5 +1152,10 @@
   // 注册 SW 反而会缓存住旧页面，导致更新后还是老界面
   if ('serviceWorker' in navigator && !window.PlanApp) {
     window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  }
+
+  // 通知原生壳撤掉「正在加载」遮罩；没及时撤会被壳超时接管
+  if (window.PlanApp && window.PlanApp.ready) {
+    try { window.PlanApp.ready(); } catch (e) {}
   }
 })();

@@ -3,15 +3,22 @@ package com.planbook.local;
 import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.MediaStore;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -19,6 +26,10 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
@@ -27,10 +38,16 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 /**
  * 极简外壳：把 index.html 从 assets 里通过 https://app.local 这个虚拟域名喂给 WebView。
  * 走 https 虚拟域名是为了让 localStorage 有稳定的 origin，数据才能长期留存。
+ *
+ * 启动健壮性：WebView 里放一层「正在加载」遮罩，页面 JS 调 PlanApp.ready() 才撤掉；
+ * 超时或渲染进程被系统回收时，自动重建 WebView 并重新加载，避免停在白屏上没法操作。
  */
 public class MainActivity extends Activity {
 
@@ -38,9 +55,26 @@ public class MainActivity extends Activity {
     private static final String START = "https://" + HOST + "/index.html";
     private static final int REQ_PICK = 1001;
     private static final int REQ_NOTIFY = 1002;
+    private static final int READY_TIMEOUT = 9000;
+    private static final String PREF_BOOT = "planbook.boot";
 
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
+    private FrameLayout root;
+    private LinearLayout mask;
+    private TextView maskTip;
+    private ProgressBar maskBar;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Runnable timeoutTask = new Runnable() {
+        public void run() {
+            if (!pageReady) {
+                count("timeouts");
+                showMask("加载有点慢 · 点这里重新加载", true);
+            }
+        }
+    };
+    private boolean pageReady;
+    private long launchedAt;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -54,8 +88,42 @@ public class MainActivity extends Activity {
             dv.setSystemUiVisibility(dv.getSystemUiVisibility() | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         }
 
+        root = new FrameLayout(this);
+        root.setBackgroundColor(bg);
+        setContentView(root);
+
+        mask = new LinearLayout(this);
+        mask.setOrientation(LinearLayout.VERTICAL);
+        mask.setGravity(Gravity.CENTER);
+        mask.setBackgroundColor(bg);
+        maskBar = new ProgressBar(this);
+        maskTip = new TextView(this);
+        maskTip.setTextColor(Color.parseColor("#8296B3"));
+        maskTip.setTextSize(13);
+        mask.setPadding(0, 0, 0, 0);
+        LinearLayout.LayoutParams tipLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tipLp.topMargin = dp(10);
+        mask.addView(maskBar);
+        mask.addView(maskTip, tipLp);
+        mask.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (pageReady) return;
+                showMask("正在重新加载…", false);
+                count("retries");
+                load();
+            }
+        });
+
+        buildWeb();
+        // 进程被杀后系统恢复 Activity 时也是全新 WebView，所以这里始终重新加载（数据在 localStorage 里不会丢）
+        load();
+    }
+
+    /** 建一个 WebView 并挂到容器里（渲染进程被回收时会重建） */
+    private void buildWeb() {
         web = new WebView(this);
-        web.setBackgroundColor(bg);
+        web.setBackgroundColor(Color.parseColor("#F5F8FD"));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
         WebSettings s = web.getSettings();
@@ -97,9 +165,23 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // 渲染进程被系统回收（常见于开机内存紧张、后台被清理）：重建 WebView 重新加载
+                count("crashes");
+                root.removeAllViews();
+                try {
+                    view.destroy();
+                } catch (Exception ignored) {
+                }
+                buildWeb();
+                showMask("正在恢复…", false);
+                load();
+                return true;
+            }
         });
 
-        // 页面里的 <input type=file>（「导入」按钮）需要原生放行，否则点了没有任何反应
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb, FileChooserParams params) {
@@ -124,9 +206,62 @@ public class MainActivity extends Activity {
             }
         });
 
-        setContentView(web);
         web.addJavascriptInterface(new Bridge(this, new Updater(this, web)), "PlanApp");
-        if (state == null) web.loadUrl(START);
+        // WebView 必须在遮罩下面，遮罩覆盖在最上层
+        root.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.removeView(mask);
+        root.addView(mask, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private void load() {
+        pageReady = false;
+        launchedAt = SystemClock.uptimeMillis();
+        ui.removeCallbacks(timeoutTask);
+        ui.postDelayed(timeoutTask, READY_TIMEOUT);
+        try {
+            web.loadUrl(START);
+        } catch (Exception e) {
+            showMask("加载失败 · 点这里重试", true);
+        }
+    }
+
+    /** 页面脚本跑通后由 JS 调 PlanApp.ready() 撤掉遮罩 */
+    void onPageReady() {
+        if (pageReady) return;
+        pageReady = true;
+        ui.removeCallbacks(timeoutTask);
+        long ms = SystemClock.uptimeMillis() - launchedAt;
+        SharedPreferences sp = getSharedPreferences(PREF_BOOT, MODE_PRIVATE);
+        sp.edit().putLong("lastMs", ms)
+                .putString("lastAt", new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(new Date()))
+                .apply();
+        mask.setVisibility(View.GONE);
+        logBoot("页面就绪 " + ms + " ms");
+    }
+
+    private void showMask(String text, boolean clickable) {
+        maskTip.setText(text);
+        maskBar.setVisibility(clickable ? View.INVISIBLE : View.VISIBLE);
+        mask.setClickable(clickable);
+        mask.setVisibility(View.VISIBLE);
+    }
+
+    private void count(String key) {
+        SharedPreferences sp = getSharedPreferences(PREF_BOOT, MODE_PRIVATE);
+        sp.edit().putInt(key, sp.getInt(key, 0) + 1).apply();
+    }
+
+    private void logBoot(String msg) {
+        try {
+            web.evaluateJavascript("window.__log && window.__log('boot','" + msg + "')", null);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
     }
 
     /** 暴露给页面的接口：PlanApp.version() / check() / update(url) / saveBackup(name, json) / setReminders(json) */
@@ -142,6 +277,34 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String version() {
             return up.currentName();
+        }
+
+        /** 页面初始化完成，撤掉「正在加载」遮罩 */
+        @JavascriptInterface
+        public void ready() {
+            if (act instanceof MainActivity) {
+                final MainActivity m = (MainActivity) act;
+                m.runOnUiThread(new Runnable() {
+                    public void run() {
+                        m.onPageReady();
+                    }
+                });
+            }
+        }
+
+        /** 启动统计，给诊断面板看：上次就绪耗时、超时/重试/渲染进程重建次数 */
+        @JavascriptInterface
+        public String bootInfo() {
+            if (!(act instanceof MainActivity)) return "{}";
+            SharedPreferences sp = act.getSharedPreferences(PREF_BOOT, MODE_PRIVATE);
+            StringBuilder sb = new StringBuilder("{");
+            sb.append("\"readyMs\":").append(sp.getLong("lastMs", 0)).append(',');
+            sb.append("\"timeouts\":").append(sp.getInt("timeouts", 0)).append(',');
+            sb.append("\"retries\":").append(sp.getInt("retries", 0)).append(',');
+            sb.append("\"crashes\":").append(sp.getInt("crashes", 0)).append(',');
+            sb.append("\"lastAt\":\"").append(sp.getString("lastAt", "")).append("\"");
+            sb.append("}");
+            return sb.toString();
         }
 
         @JavascriptInterface
