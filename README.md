@@ -2,15 +2,25 @@
 
 以「天」为单位的极简计划本。单进程、零依赖、一个 JSON 文件存全部数据。
 
-- 常驻内存 **约 50–65 MB**（服务器实测 64 MB）
-- 部署目录 **113 MB**（其中 110 MB 是自带的 Node 运行时），**数据文件不到 10 MB**
-- 依赖 **0 个**：`package.json` 里没有任何第三方包，服务器上不用 `npm install`
+- 常驻内存 **约 50–65 MB**
+- 依赖 **0 个**：`package.json` 里没有任何第三方包，不用 `npm install`
+- 前端单文件，内联 CSS/JS，无框架无构建
 
 ![界面](preview.png)
 
 点顶部日期可以打开日历：有记录的日子带底色和圆点，直接点某天跳过去。
 
 ![日历](preview-calendar.png)
+
+## 分支说明
+
+| 分支 | 放什么 |
+|---|---|
+| `main` | 只放可运行的服务器程序（本分支） |
+| `server` | 服务器部署版：在程序基础上加 `deploy.ps1` / `deploy.json` 等推送工具 |
+| `mobile` | 手机版前端（PWA）+ Android 壳工程（`mobile/`、`android/`） |
+
+日常改功能请在新分支上做，`main` 只合入能直接跑起来的版本。
 
 ## 本地跑起来
 
@@ -26,36 +36,20 @@ PLAN_PASSWORD=你的口令 node server.js  # 指定口令（不写则自动生�
 DATA_DIR=/srv/plan-data node server.js # 指定数据目录
 ```
 
-## 部署（一键）
+## 部署
 
-服务器 **root@your-server**，目录 **/opt/daily-plan**，端口 **8899**，systemd 服务名 `daily-plan`。
-
-```bash
-.\deploy.bat          # 双击也可，推完自动重启服务
-```
-
-或者用 PowerShell 直接跑：
-
-```powershell
-.\deploy.ps1            # 推送到默认目标并重启
-.\deploy.ps1 -DryRun    # 只看看要传哪些文件
-.\deploy.ps1 -Diff      # 连服务器比对差异，不传不改
-.\deploy.ps1 -All       # 跳过哈希比对，全部重传
-.\deploy.ps1 -List      # 列出所有部署目标
-```
-
-脚本流程：`include` 里的文件按 sha256 比对 → 只传有变化的 → 执行 `post_command`（`sh install.sh`）。
-
-`install.sh` 做的事（幂等，重复执行安全）：
+`install.sh` 负责把服务装到一台 Linux 服务器上（幂等，重复执行安全）：
 
 1. 系统有 Node 18+ 就直接用；没有就在项目目录里放一个免安装的 `v22.11.0`（`runtime/node/`），不污染系统
 2. 建系统用户 `plan`、建 `data/` 目录
 3. 写入 systemd 服务（`MemoryMax=150M` 是内存保险丝），启动并自检首页返回 200
 4. 打印登录口令与实测内存
 
-部署完访问 `http://your-server:8899/`，用打印出来的口令登录。手机浏览器「添加到主屏幕」即可当 App 用。
+```bash
+sudo sh install.sh
+```
 
-首次访问前确认云服务器安全组已放行 8899 端口。
+需要「本地一键推到服务器」的自动化脚本，见 `server` 分支里的 `deploy.ps1` / `deploy.bat` / `deploy.json`。
 
 ## 结构
 
@@ -63,14 +57,10 @@ DATA_DIR=/srv/plan-data node server.js # 指定数据目录
 plan/
 ├── server.js            # HTTP 服务 + 接口 + 鉴权（一个文件，只暴露 index.html）
 ├── store.js             # JSON 文件存储（先写 .tmp 再 rename，原子写）
-├── index.html           # 前端单文件，内联 CSS/JS，无框架无构建
+├── index.html           # 前端单文件，内联 CSS/JS
 ├── install.sh           # 服务器端安装 / 更新脚本
 ├── daily-plan.service   # systemd 模板（install.sh 里替换占位符）
-├── deploy.ps1 / .bat    # 本地推送工具（配置驱动，不含项目信息）
-├── deploy.json          # 项目结构：目录、文件清单、重启命令
-├── dev/
-│   ├── deploy.local.json         # 本地凭据（gitignore）
-│   └── deploy.local.example.json
+├── Dockerfile           # 备用容器化方案
 └── data/                # 运行时生成：plans.json + password.txt
 ```
 
@@ -78,7 +68,7 @@ plan/
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `PORT` | 3000（服务里是 8899） | 监听端口 |
+| `PORT` | 3000 | 监听端口 |
 | `HOST` | 0.0.0.0 | 监听地址 |
 | `PLAN_PASSWORD` | 自动生成 | 登录口令，改后需重启 |
 | `DATA_DIR` | `./data` | 数据目录 |
@@ -98,21 +88,11 @@ plan/
 ## 备份与恢复
 
 ```bash
-cp /opt/daily-plan/data/plans.json ~/plan-$(date +%F).json      # 备份
-cp ~/plan-2026-12-01.json /opt/daily-plan/data/plans.json       # 恢复
-systemctl restart daily-plan
+cp ./data/plans.json ~/plan-$(date +%F).json      # 备份
+cp ~/plan-2026-12-01.json ./data/plans.json       # 恢复
 ```
 
-或直接登录后访问 `/api/export` 下载全量数据。
-
-## 运维
-
-```bash
-systemctl status daily-plan
-journalctl -u daily-plan -f
-systemctl restart daily-plan
-echo '新口令' > /opt/daily-plan/data/password.txt && systemctl restart daily-plan
-```
+或登录后访问 `/api/export` 下载全量数据。
 
 ## Docker（备用）
 
@@ -120,5 +100,5 @@ echo '新口令' > /opt/daily-plan/data/password.txt && systemctl restart daily-
 docker build -t daily-plan .
 docker run -d --name daily-plan --restart unless-stopped \
   -p 8899:3000 -e PLAN_PASSWORD='你的口令' \
-  -v /opt/daily-plan/data:/app/data --memory 150m daily-plan
+  -v $PWD/data:/app/data --memory 150m daily-plan
 ```
