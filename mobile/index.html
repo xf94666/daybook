@@ -241,6 +241,30 @@
   </div>
 </div>
 
+<!-- 选项选择层（设置里点一行进来选） -->
+<div class="veil" id="optVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif" id="optTitle">选择</div>
+      <button class="snav" id="optClose" aria-label="关闭">×</button>
+    </div>
+    <p class="optnote" id="optNote"></p>
+    <div class="optlist" id="optList"></div>
+  </div>
+</div>
+
+<!-- 回收站：独立一层看历史删除 -->
+<div class="veil" id="trashVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">回收站</div>
+      <button class="snav" id="trashClose" aria-label="关闭">×</button>
+    </div>
+    <p class="optnote">删掉的计划先放这里，最多留 50 条，随时能恢复。</p>
+    <div class="tlist" id="trashList"></div>
+  </div>
+</div>
+
 <!-- 设置（独立页面，不再是浮层） -->
 <section class="view" id="v-settings">
   <div class="wrap">
@@ -250,84 +274,81 @@
     </div>
 
     <div class="sgroup">
-      <div class="gtitle">统计与记录</div>
-      <div class="srow">
-        <div class="lab"><span>统计范围</span><em id="setStatNote"></em></div>
-        <div class="segs" id="setStatSegs"></div>
-      </div>
-      <div class="srow">
-        <div class="lab"><span>回收站</span><em id="setTrashNote"></em></div>
-        <div class="segs"><button class="seg" type="button" id="setTrashBtn">查看</button></div>
-      </div>
-      <div id="setTrash"></div>
-    </div>
-
-    <div class="sgroup">
-      <div class="gtitle">诊断日志</div>
-      <div class="srow">
-        <div class="lab"><span>记录级别</span><em id="setLogNote"></em></div>
-        <div class="segs" id="setLogSegs"></div>
-        <p class="shelp">记录哪些事件写进诊断日志文件。选「仅错误」时只留失败和异常。</p>
-      </div>
-      <div class="srow">
-        <div class="lab"><span>面板显示条数</span><em id="setLimNote"></em></div>
-        <div class="segs" id="setLimSegs"></div>
-        <div class="limrow" id="limRow" hidden>
-          <input id="limCustom" type="number" inputmode="numeric" min="50" max="5000" placeholder="50–5000，输完收键盘就生效" autocomplete="off" enterkeyhint="done">
-        </div>
-        <p class="shelp">只决定诊断面板里列出多少条，日志文件本身不截断，导出时是全部。</p>
-      </div>
-      <div class="crow">
-        <span>错误单独保留，不被普通日志挤掉</span>
-        <button class="switch" id="setProtect" role="switch" aria-checked="true" aria-label="错误单独保留"><i></i></button>
-      </div>
-    </div>
-
-    <div class="sgroup">
       <div class="gtitle">数据</div>
-      <button class="oprow" id="exportBtn"><span>导出备份</span><b>›</b></button>
-      <button class="oprow" id="importBtn"><span>导入备份</span><b>›</b></button>
-      <button class="oprow" id="updateBtn"><span>检查更新</span><b>›</b></button>
-      <button class="oprow" id="diagBtn"><span>诊断日志</span><b>›</b></button>
-      <p class="shelp" id="verLine">更新从 GitHub Releases 拉取</p>
-      <p class="shelp" id="note">数据只存在这台设备，不会上传到任何服务器。换设备或清理应用数据前，先导出备份。</p>
+      <button class="rrow" id="exportBtn">
+        <span class="rmain"><span class="rname">导出备份</span><span class="rsub">把计划、小结、倒计时存成一个文件</span></span>
+        <span class="rval">JSON</span><b class="rchev">›</b>
+      </button>
+      <button class="rrow" id="importBtn">
+        <span class="rmain"><span class="rname">导入备份</span><span class="rsub">从备份文件把数据读回这台设备</span></span>
+        <b class="rchev">›</b>
+      </button>
+      <button class="rrow" id="updateBtn">
+        <span class="rmain"><span class="rname">检查更新</span><span class="rsub">从 GitHub Releases 拉取新安装包</span></span>
+        <span class="rval" id="verLine">—</span><b class="rchev">›</b>
+      </button>
+      <button class="rrow" id="diagBtn">
+        <span class="rmain"><span class="rname">诊断日志</span><span class="rsub">看运行记录，可导出或带到反馈里</span></span>
+        <span class="rval" id="diagVal">—</span><b class="rchev">›</b>
+      </button>
+      <button class="rrow" id="trashBtn">
+        <span class="rmain"><span class="rname">回收站</span><span class="rsub">删掉的计划先存在这儿，还能恢复</span></span>
+        <span class="rval" id="setTrashNote">空的</span><b class="rchev">›</b>
+      </button>
+      <p id="note" hidden></p>
       <input type="file" id="fileInput" accept=".json,.zip,application/json,application/zip" hidden>
     </div>
 
     <div class="sgroup">
-      <div class="gtitle">局域网</div>
-      <div class="crow">
-        <span>允许被发现</span>
-        <button class="switch" id="setDiscover" role="switch" aria-checked="false" aria-label="允许被发现"><i></i></button>
+      <div class="gtitle">偏好</div>
+      <button class="rrow" id="rowStat">
+        <span class="rmain"><span class="rname">统计范围</span><span class="rsub">回顾页的完成率、天数按哪段时间算</span></span>
+        <span class="rval" id="setStatNote">—</span><b class="rchev">›</b>
+      </button>
+      <button class="rrow" id="rowBoot">
+        <span class="rmain"><span class="rname">启动慢提醒</span><span class="rsub">启动超过这个时长就往日志里记一条</span></span>
+        <span class="rval" id="setBootNote">—</span><b class="rchev">›</b>
+      </button>
+      <button class="rrow" id="rowLog">
+        <span class="rmain"><span class="rname">记录级别</span><span class="rsub">决定哪些事件真的写进日志文件</span></span>
+        <span class="rval" id="setLogNote">—</span><b class="rchev">›</b>
+      </button>
+      <button class="rrow" id="rowLim">
+        <span class="rmain"><span class="rname">面板显示条数</span><span class="rsub">只影响面板列出几条，日志文件不截断</span></span>
+        <span class="rval" id="setLimNote">—</span><b class="rchev">›</b>
+      </button>
+      <div class="rrow asrow">
+        <span class="rmain"><span class="rname">错误单独保留</span><span class="rsub">普通日志刷屏时，错误不被挤掉</span></span>
+        <button class="switch" id="setProtect" role="switch" aria-checked="true" aria-label="错误单独保留"><i></i></button>
       </div>
-      <div class="srow">
-        <div class="lab"><span>本机配对码</span><em id="lanSelfNote"></em></div>
-        <div class="segs">
-          <button class="seg code" id="pairCodeBtn" type="button" aria-label="本机配对码"></button>
-          <button class="seg" id="pairNew" type="button">换一个</button>
-        </div>
+      <div class="limrow" id="limRow" hidden>
+        <input id="limCustom" type="number" inputmode="numeric" min="50" max="5000" placeholder="50–5000，输完收键盘就生效" autocomplete="off" enterkeyhint="done">
       </div>
-      <div class="srow">
-        <div class="lab"><span>附近设备</span><em id="pairNote"></em></div>
-        <div class="segs"><button class="seg" id="lanScanBtn" type="button">搜索</button></div>
-      </div>
-      <div class="srow">
-        <div class="lab"><span>本机二维码</span><em id="qrNote"></em></div>
-        <div class="segs"><button class="seg" id="qrBtn" type="button">显示</button></div>
-      </div>
-      <div class="srow">
-        <div class="lab"><span>扫码连接</span><em id="camNote"></em></div>
-        <div class="segs"><button class="seg" id="camBtn" type="button">扫一扫</button></div>
-      </div>
-      <div id="pairList"></div>
     </div>
 
     <div class="sgroup">
-      <div class="gtitle">提醒</div>
-      <div class="srow">
-        <div class="lab"><span>启动慢提醒</span><em id="setBootNote"></em></div>
-        <div class="segs" id="setBootSegs"></div>
+      <div class="gtitle">局域网</div>
+      <div class="rrow asrow">
+        <span class="rmain"><span class="rname">允许被发现</span><span class="rsub">同一 Wi-Fi 下的另一台能搜到这台</span></span>
+        <button class="switch" id="setDiscover" role="switch" aria-checked="false" aria-label="允许被发现"><i></i></button>
       </div>
+      <button class="rrow" id="pairCodeRow">
+        <span class="rmain"><span class="rname">本机配对码</span><span class="rsub" id="lanSelfNote">对方连接时要输这 6 位</span></span>
+        <span class="rval code" id="pairCodeBtn">—</span><span class="ract">换一个</span>
+      </button>
+      <button class="rrow" id="lanScanRow">
+        <span class="rmain"><span class="rname">附近设备</span><span class="rsub" id="pairNote">在同一 Wi-Fi 下搜对方的设备</span></span>
+        <span class="rval">搜索</span><b class="rchev">›</b>
+      </button>
+      <button class="rrow" id="qrRow">
+        <span class="rmain"><span class="rname">本机二维码</span><span class="rsub" id="qrNote">让对方扫一下，省得手输地址</span></span>
+        <span class="rval">显示</span><b class="rchev">›</b>
+      </button>
+      <button class="rrow" id="camRow">
+        <span class="rmain"><span class="rname">扫码连接</span><span class="rsub" id="camNote">扫对方的二维码，先确认再同步</span></span>
+        <span class="rval">扫一扫</span><b class="rchev">›</b>
+      </button>
+      <div id="pairList"></div>
     </div>
 
     <button class="quietrow" id="setReset">恢复默认设置</button>

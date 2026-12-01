@@ -367,18 +367,14 @@
   let trashOpen = false;
 
   function renderTrash() {
-    const box = $('setTrash');
-    const note = $('setTrashNote');
-    if (!box || !note) return;
     const list = db.trash || [];
-    note.textContent = list.length ? list.length + ' 条' : '空的';
+    const note = $('setTrashNote');
+    if (note) note.textContent = list.length ? list.length + ' 条' : '空的';
+    const box = $('trashList');
+    if (!box) return;
     box.innerHTML = '';
-    if (!trashOpen) return;
     if (!list.length) {
-      const hint = document.createElement('div');
-      hint.className = 'tempty';
-      hint.textContent = '删掉的计划会先放到这里，最多留 50 条，可随时恢复';
-      box.appendChild(hint);
+      box.innerHTML = '<div class="tempty">还没有删掉的计划</div>';
       return;
     }
     list.forEach((it) => {
@@ -387,10 +383,10 @@
       const tt = document.createElement('span'); tt.className = 'tt'; tt.textContent = it.content;
       const tm = document.createElement('span'); tm.className = 'tm'; tm.textContent = cnDate(it.day);
       const tr = document.createElement('button'); tr.className = 'tr'; tr.textContent = '恢复';
-      tr.addEventListener('click', (e) => { e.stopPropagation(); restoreTrash(it); });
+      tr.addEventListener('click', (e) => { e.stopPropagation(); restoreTrash(it); renderTrash(); });
       const tx = document.createElement('button'); tx.className = 'tx'; tx.textContent = '×';
       tx.setAttribute('aria-label', '彻底删除');
-      tx.addEventListener('click', (e) => { e.stopPropagation(); purgeTrash(it); });
+      tx.addEventListener('click', (e) => { e.stopPropagation(); purgeTrash(it); renderTrash(); });
       r.append(tt, tm, tr, tx);
       box.appendChild(r);
     });
@@ -1103,45 +1099,46 @@
   }
 
   let limEditing = false;
+  // ── 选项弹层：设置里点一行进来选，选完自动关 ──
+  function openOpt(title, note, items, cur, cb) {
+    $('optTitle').textContent = title;
+    $('optNote').textContent = note || '';
+    $('optNote').hidden = !note;
+    const box = $('optList');
+    box.innerHTML = '';
+    items.forEach((it) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'optrow' + (String(it.v) === String(cur) ? ' on' : '');
+      const t = document.createElement('span');
+      t.textContent = it.t;
+      const c = document.createElement('i');
+      c.textContent = '✓';
+      b.append(t, c);
+      b.addEventListener('click', () => {
+        closeOpt();
+        buzz(6);
+        cb(it.v);
+      });
+      box.appendChild(b);
+    });
+    $('optVeil').classList.add('show');
+  }
+  function closeOpt() { $('optVeil').classList.remove('show'); }
+
   function renderSettings() {
     const st = set();
-    segs('setStatSegs', STAT_WINS.map((v) => ({ v: v, t: STAT_LABEL[v] })), st.statsWin, (v) => {
-      st.statsWin = v; save(); buzz(6); renderSettings(); renderStats();
-    });
-    segs('setLogSegs', LOG_LEVELS.map((v) => ({ v: v, t: LEVEL_LABEL[v] })), st.logLevel, (v) => {
-      st.logLevel = v; save(); buzz(6); renderSettings();
-      logEvent('action', '日志级别改为「' + LEVEL_LABEL[v] + '」');
-    });
-    const isPreset = LOG_LIMITS.indexOf(st.logLimit) >= 0;
-    const limItems = LOG_LIMITS.map((v) => ({ v: v, t: String(v) + ' 条' })).concat([{ v: 'custom', t: '自定义' }]);
-    segs('setLimSegs', limItems, limEditing ? 'custom' : (isPreset ? st.logLimit : 'custom'), (v) => {
-      if (v === 'custom') {
-        limEditing = true;
-        buzz(6);
-        renderSettings();
-        const inp = $('limCustom');
-        inp.value = '';
-        setTimeout(() => { try { inp.focus(); } catch (e) {} }, 20);
-        return;
-      }
-      limEditing = false;
-      st.logLimit = v; save(); buzz(6); trimLogs(); renderSettings();
-    });
+    $('setStatNote').textContent = STAT_LABEL[st.statsWin];
+    $('setBootNote').textContent = st.bootLimit ? '超过 ' + BOOT_LABEL[st.bootLimit] : '不记录';
+    $('setLogNote').textContent = LEVEL_LABEL[st.logLevel];
+    $('setLimNote').textContent = st.logLimit + ' 条';
+    $('diagVal').textContent = LEVEL_LABEL[st.logLevel] + ' · ' + logs.length + ' 条';
+    $('setProtect').setAttribute('aria-checked', st.protectErr ? 'true' : 'false');
     $('limRow').hidden = !limEditing;
     $('limCustom').placeholder = LIM_MIN + '–' + LIM_MAX;
-    segs('setBootSegs', BOOT_LIMITS.map((v) => ({ v: v, t: BOOT_LABEL[v] })), st.bootLimit, (v) => {
-      st.bootLimit = v; save(); buzz(6); renderSettings();
-      logEvent('action', '启动慢提醒改为「' + BOOT_LABEL[v] + '」');
-    });
-    $('setProtect').setAttribute('aria-checked', st.protectErr ? 'true' : 'false');
     $('pairCodeBtn').textContent = fmtCode(ownCode());
     renderLan();
     renderPeers();
-    $('setStatNote').textContent = STAT_LABEL[st.statsWin];
-    $('setLogNote').textContent = LEVEL_LABEL[st.logLevel] === '常规' ? '动作 / 更新 / 错误' : LEVEL_LABEL[st.logLevel];
-    $('setLimNote').textContent = '面板 ' + logs.length + ' 条 · 文件不设限';
-    $('setBootNote').textContent = st.bootLimit ? '超过 ' + BOOT_LABEL[st.bootLimit] + ' 记一条' : '不记录';
-    $('setTrashBtn').textContent = trashOpen ? '收起' : '查看';
     renderTrash();
   }
 
@@ -1365,6 +1362,8 @@
     if ($('qrVeil').classList.contains('show')) { $('qrVeil').classList.remove('show'); return true; }
     if ($('rngVeil').classList.contains('show')) { $('rngVeil').classList.remove('show'); return true; }
     if ($('diagVeil').classList.contains('show')) { $('diagVeil').classList.remove('show'); return true; }
+    if ($('optVeil').classList.contains('show')) { closeOpt(); return true; }
+    if ($('trashVeil').classList.contains('show')) { $('trashVeil').classList.remove('show'); return true; }
     if ($('veil').classList.contains('show')) { hideCal(); return true; }
     if (view !== 'today') { setView(lastView || 'today'); return true; }
     return false;
@@ -1447,12 +1446,49 @@
   $('diagReport').addEventListener('click', reportIssue);
   $('diagVeil').addEventListener('click', (e) => { if (e.target === $('diagVeil')) $('diagVeil').classList.remove('show'); });
 
-  // 设置（独立页面，底栏第 5 个图标进入）
+  // 设置（独立页面，底栏第 4 个图标进入）
   $('setBack').addEventListener('click', () => setView(lastView || 'today'));
-  $('setTrashBtn').addEventListener('click', () => {
-    trashOpen = !trashOpen;
-    $('setTrashBtn').textContent = trashOpen ? '收起' : '查看';
-    renderTrash();
+  $('optClose').addEventListener('click', closeOpt);
+  $('optVeil').addEventListener('click', (e) => { if (e.target === $('optVeil')) closeOpt(); });
+  $('trashClose').addEventListener('click', () => $('trashVeil').classList.remove('show'));
+  $('trashVeil').addEventListener('click', (e) => { if (e.target === $('trashVeil')) $('trashVeil').classList.remove('show'); });
+  $('trashBtn').addEventListener('click', () => { renderTrash(); $('trashVeil').classList.add('show'); });
+  $('rowStat').addEventListener('click', () => {
+    openOpt('统计范围', '回顾页的完成率、记录天数和连续天数都按这段时间来算。',
+      STAT_WINS.map((v) => ({ v: v, t: STAT_LABEL[v] })), set().statsWin, (v) => {
+        set().statsWin = v; save(); renderSettings(); renderStats();
+      });
+  });
+  $('rowBoot').addEventListener('click', () => {
+    openOpt('启动慢提醒', '启动耗时超过所选时长时，往诊断日志里记一条，方便回看哪几次卡了。',
+      BOOT_LIMITS.map((v) => ({ v: v, t: v ? '超过 ' + BOOT_LABEL[v] : BOOT_LABEL[v] })), set().bootLimit, (v) => {
+        set().bootLimit = v; save(); renderSettings();
+        logEvent('action', '启动慢提醒改为「' + BOOT_LABEL[v] + '」');
+      });
+  });
+  $('rowLog').addEventListener('click', () => {
+    openOpt('记录级别', '决定哪些事件真的写进诊断日志文件，也决定诊断面板里显示哪些。选「仅错误」只留失败和异常。',
+      LOG_LEVELS.map((v) => ({ v: v, t: LEVEL_LABEL[v] })), set().logLevel, (v) => {
+        set().logLevel = v; save(); renderSettings();
+        logEvent('action', '日志级别改为「' + LEVEL_LABEL[v] + '」');
+      });
+  });
+  $('rowLim').addEventListener('click', () => {
+    const preset = LOG_LIMITS.indexOf(set().logLimit) >= 0;
+    const items = LOG_LIMITS.map((v) => ({ v: v, t: String(v) + ' 条' })).concat([{ v: 'custom', t: '自定义' }]);
+    openOpt('面板显示条数', '只决定诊断面板里列出多少条。日志文件本身不截断，导出时是全部。',
+      items, limEditing ? 'custom' : (preset ? set().logLimit : 'custom'), (v) => {
+        if (v === 'custom') {
+          limEditing = true;
+          renderSettings();
+          const inp = $('limCustom');
+          inp.value = '';
+          setTimeout(() => { try { inp.focus(); } catch (e) {} }, 20);
+          return;
+        }
+        limEditing = false;
+        set().logLimit = v; save(); trimLogs(); renderSettings();
+      });
   });
   $('setProtect').addEventListener('click', () => {
     const st = set();
@@ -1530,7 +1566,7 @@
     const st = lanState();
     lanOn = !!st.on;
     $('setDiscover').setAttribute('aria-checked', lanOn ? 'true' : 'false');
-    $('lanSelfNote').textContent = (lanOn && st.ip) ? st.ip + ' : ' + st.port : '';
+    $('lanSelfNote').textContent = (lanOn && st.ip) ? '本机 ' + st.ip + ' : ' + st.port : '对方连接时要输这 6 位';
   }
   // 启动/重载后把 Java 那边的服务状态跟设置对齐：设置里开着就起服务，关了且服务还在就关掉
   function syncLanBoot() {
@@ -1549,7 +1585,7 @@
     const box = $('pairList');
     if (!box) return;
     const list = db.peers || [];
-    $('pairNote').textContent = list.length ? list.length + ' 台' : '';
+    $('pairNote').textContent = list.length ? list.length + ' 台已配对' : '同一 Wi-Fi 下搜对方的设备';
     box.innerHTML = '';
     list.forEach((p) => {
       const row = document.createElement('div');
@@ -2047,8 +2083,8 @@
     save(); renderSettings();
     logEvent('action', '允许被发现：' + (lanState().on ? '开' : '关'));
   });
-  $('qrBtn').addEventListener('click', openQr);
-  $('camBtn').addEventListener('click', openCam);
+  $('qrRow').addEventListener('click', openQr);
+  $('camRow').addEventListener('click', openCam);
   $('camClose').addEventListener('click', closeCam);
   $('camVeil').addEventListener('click', (e) => { if (e.target === $('camVeil')) closeCam(); });
   $('cfmOk').addEventListener('click', commitCfm);
@@ -2056,11 +2092,11 @@
   $('cfmVeil').addEventListener('click', (e) => { if (e.target === $('cfmVeil')) closeCfm(); });
   $('qrClose').addEventListener('click', () => $('qrVeil').classList.remove('show'));
   $('qrVeil').addEventListener('click', (e) => { if (e.target === $('qrVeil')) $('qrVeil').classList.remove('show'); });
-  $('lanScanBtn').addEventListener('click', openScan);
+  $('lanScanRow').addEventListener('click', openScan);
   $('scanClose').addEventListener('click', () => $('scanVeil').classList.remove('show'));
   $('scanAgain').addEventListener('click', () => { window.PlanApp.lanScan(); openScan(); });
   $('scanVeil').addEventListener('click', (e) => { if (e.target === $('scanVeil')) $('scanVeil').classList.remove('show'); });
-  $('pairNew').addEventListener('click', () => {
+  $('pairCodeRow').addEventListener('click', () => {
     db.pairCode = genPairCode();
     save(); renderSettings(); buzz(6);
     if (lanState().on) window.PlanApp.lanStart(db.pairCode);
@@ -2271,10 +2307,12 @@
     if (!r.hasUpdate) {
       logEvent('update', '已是最新版本 ' + (r.current || ''));
       try { localStorage.removeItem(UP_FAIL_KEY); } catch (e) {} // 装成功了，下次回到直装
+      try { $('verLine').textContent = '已是最新 ' + (r.current || ''); } catch (e) {}
       if (!silent) toast('已是最新版本 ' + (r.current || ''));
       return;
     }
     logEvent('update', '发现新版本 ' + r.tag);
+    try { $('verLine').textContent = '有新版本 ' + r.tag; } catch (e) {}
     const needPick = (() => { try { return !!localStorage.getItem(UP_FAIL_KEY); } catch (e) { return false; } })();
     if (!silent && window.PlanApp) {
       // 默认直接 App 内下载安装；只有上次装失败过，才让用户选下载方式
@@ -2344,7 +2382,7 @@
   window.__log = function (k, m) { try { logEvent(k, m); } catch (e) {} };
 
   if (window.PlanApp) {
-    try { $('verLine').textContent = '当前版本 ' + window.PlanApp.version() + ' · 更新来自 GitHub Releases'; } catch (e) {}
+    try { $('verLine').textContent = '当前 ' + window.PlanApp.version(); } catch (e) {}
     const last = Number(localStorage.getItem(UP_KEY) || 0);
     if (Date.now() - last > 6 * 3600 * 1000) {
       localStorage.setItem(UP_KEY, String(Date.now()));
@@ -2378,4 +2416,5 @@
     bootReport();
   }
 })();
+
 

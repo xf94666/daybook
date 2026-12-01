@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private LanSync lan;
+    private Updater updater;
     private ValueCallback<Uri[]> fileCb;
     private PermissionRequest pendingCam; // 等系统相机授权弹窗时先存着
     private FrameLayout root;
@@ -237,7 +238,8 @@ public class MainActivity extends Activity {
         });
 
         lan = new LanSync(this, web);
-        web.addJavascriptInterface(new Bridge(this, new Updater(this, web)), "PlanApp");
+        updater = new Updater(this, web);
+        web.addJavascriptInterface(new Bridge(this, updater), "PlanApp");
         // WebView 必须在遮罩下面，遮罩覆盖在最上层
         root.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -749,6 +751,13 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // 回到前台就把「下载更新」那条通知撤掉：没装更新时不在图标上留红点
+        if (updater != null) updater.clearNotice();
+    }
+
+    @Override
     protected void onDestroy() {
         if (lan != null) lan.stop();
         super.onDestroy();
@@ -858,6 +867,8 @@ public class MainActivity extends Activity {
         });
     }
 }
+
+
 
 
 

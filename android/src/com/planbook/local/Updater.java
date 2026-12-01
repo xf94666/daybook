@@ -297,6 +297,11 @@ public class Updater {
         }
     }
 
+    /** 回到前台时清掉下载通知，避免没装更新却在图标上一直留红点 */
+    public void clearNotice() {
+        cancelProgress();
+    }
+
     private void install(Uri uri) {
         if (uri == null) {
             push("window.__updateFailed && window.__updateFailed()");
