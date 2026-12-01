@@ -1,4 +1,29 @@
 (function () {
+  // ── 出错记录：页面脚本一旦抛错，什么都不显示，用户只看到空白。
+  // 这里先把错误记到 localStorage，再去「设置 · 环境检测」里就能看到（也方便反馈）
+  const ERR_KEY = 'planbook.err';
+  function recordErr(kind, msg) {
+    try {
+      let arr = [];
+      try { arr = JSON.parse(localStorage.getItem(ERR_KEY) || '[]'); } catch (e) {}
+      if (!Array.isArray(arr)) arr = [];
+      arr.unshift({ t: Date.now(), k: kind, m: String(msg == null ? '' : msg).slice(0, 400) });
+      localStorage.setItem(ERR_KEY, JSON.stringify(arr.slice(0, 5)));
+    } catch (e) {}
+  }
+  window.addEventListener('error', (e) => {
+    let where = '';
+    try { where = ' @' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || 0); } catch (x) {}
+    recordErr('error', (e.message || 'error') + where);
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e && e.reason;
+    recordErr('promise', (r && (r.message || r)) || 'promise rejection');
+  });
+  try {
+  // 脚本已经开始跑了，先把兜底提示收起来；真出错时在下面 catch 里再放出来
+  try { const bw0 = document.getElementById('bootWarn'); if (bw0) bw0.style.display = 'none'; } catch (e) {}
+
   const KEY = 'planbook.v1';
   const $ = (id) => document.getElementById(id);
   const pad = (n) => String(n).padStart(2, '0');
@@ -2872,6 +2897,24 @@
   $('envClose').addEventListener('click', () => $('envVeil').classList.remove('show'));
   $('envVeil').addEventListener('click', (e) => { if (e.target === $('envVeil')) $('envVeil').classList.remove('show'); });
   $('envAgain').addEventListener('click', () => { renderEnv(); toast('已重新检测'); });
+  // 一键修复：开平稳模式 + 清缓存 + 重建页面，专治「闪一下、显示不全」
+  $('envFix').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    db.settings = Object.assign({}, set(), { lite: true });
+    save(); applyLite();
+    let freed = 0;
+    try {
+      if (window.PlanApp && window.PlanApp.clearCache) freed = Number(JSON.parse(window.PlanApp.clearCache()).freed) || 0;
+    } catch (err) {}
+    logEvent('action', '修复显示：平稳模式开 + 清缓存 ' + freed + ' 字节');
+    try { localStorage.removeItem(ERR_KEY); } catch (err) {}
+    toast('已开平稳模式、清掉 ' + fmtB(freed) + '，马上重建页面');
+    setTimeout(() => {
+      if (window.PlanApp && window.PlanApp.reloadPage) window.PlanApp.reloadPage();
+      else { btn.disabled = false; location.reload(); }
+    }, 650);
+  });
   $('envReload').addEventListener('click', () => {
     if (!(window.PlanApp && window.PlanApp.reloadPage)) { toast('重建页面只在 App 内可用'); return; }
     logEvent('action', '手动重建页面');
@@ -2881,6 +2924,16 @@
     db.settings = Object.assign({}, set(), { lite: !set().lite });
     save(); applyLite();
     toast(set().lite ? '平稳模式已开 · 背景渐变关掉' : '平稳模式已关');
+  });
+  // 兼容渲染：交给壳层关掉 WebView 硬件加速，会重建页面
+  $('softSwitch').addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    const on = btn.getAttribute('aria-checked') !== 'true';
+    if (!(window.PlanApp && window.PlanApp.setSoftRender)) { toast('兼容渲染只在 App 内可用'); return; }
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+    logEvent('action', '兼容渲染 ' + (on ? '开' : '关'));
+    toast(on ? '已开兼容渲染，页面重开中' : '已关兼容渲染，页面重开中');
+    setTimeout(() => window.PlanApp.setSoftRender(on), 500);
   });
   $('rowStore').addEventListener('click', () => { renderStore(); $('storeVeil').classList.add('show'); });
   $('storeClose').addEventListener('click', () => $('storeVeil').classList.remove('show'));
@@ -2925,6 +2978,12 @@
     const sw = $('liteSwitch');
     if (sw) sw.setAttribute('aria-checked', on ? 'true' : 'false');
   }
+  function errList() {
+    try {
+      const a = JSON.parse(localStorage.getItem(ERR_KEY) || '[]');
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
   function renderEnv() {
     const d = envData();
     const box = $('envList');
@@ -2942,7 +3001,18 @@
         '重建 ' + (d.crashes || 0) + ' 次 · 超时 ' + (d.timeouts || 0) + ' 次' + (d.bootMs ? ' · 上次启动 ' + d.bootMs + ' ms' : ''))
     );
     const tip = $('envTip');
-    if (tip) tip.textContent = d.ok === false ? '仅浏览器环境' : '当前 1 秒前';
+    const errs = errList();
+    if (errs.length) {
+      const t = new Date(Number(errs[0].t) || Date.now());
+      box.append(envRow('上次页面错误',
+        String(errs[0].m || '').slice(0, 110),
+        pad(t.getMonth() + 1) + '-' + pad(t.getDate()) + ' ' + pad(t.getHours()) + ':' + pad(t.getMinutes())));
+    }
+    if (tip) tip.textContent = errs.length ? '有过报错 · 可点「修复显示」' : (d.ok === false ? '仅浏览器环境' : '当前 1 秒前');
+    const sw = $('softSwitch');
+    if (sw && window.PlanApp && window.PlanApp.softRender) {
+      try { sw.setAttribute('aria-checked', window.PlanApp.softRender() ? 'true' : 'false'); } catch (e) {}
+    }
     applyLite();
   }
   function renderStore() {
@@ -2992,9 +3062,17 @@
   }
 
   // 通知原生壳撤掉「正在加载」遮罩；没及时撤会被壳超时接管
+  } catch (err) {
+    // 初始化中途抛错也不能让页面停在空白：记下来，再把兜底提示放出来
+    recordErr('boot', err && (err.stack || err.message || String(err)));
+    try {
+      const w = document.getElementById('bootWarn');
+      if (w) w.style.display = 'flex';
+    } catch (e) {}
+  }
   if (window.PlanApp && window.PlanApp.ready) {
     try { window.PlanApp.ready(); } catch (e) {}
-    bootReport();
+    try { if (typeof bootReport === 'function') bootReport(); } catch (e) {}
   }
 })();
 

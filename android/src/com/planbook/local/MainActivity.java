@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
     private static final int REQ_CAM = 1003;
     private static final int READY_TIMEOUT = 9000;
     private static final String PREF_BOOT = "planbook.boot";
+    private static final String PREF_RENDER = "planbook.render";
 
     private WebView web;
     private LanSync lan;
@@ -126,12 +127,32 @@ public class MainActivity extends Activity {
         load();
     }
 
+    /** 兼容渲染开关（关掉 WebView 硬件加速），存在自己的偏好里 */
+    boolean softRender() {
+        return getSharedPreferences(PREF_RENDER, MODE_PRIVATE).getBoolean("soft", false);
+    }
+
+    /** 换掉整个 WebView 重量：改渲染方式之后必须重建才生效 */
+    void rebuildWeb() {
+        root.removeAllViews();
+        try { if (web != null) web.destroy(); } catch (Exception ignored) {}
+        web = null;
+        buildWeb();
+        pageReady = false;
+        showMask("正在重建页面…", false);
+        load();
+    }
+
     /** 建一个 WebView 并挂到容器里（渲染进程被回收时会重建） */
     private void buildWeb() {
         if (lan != null) lan.stop();
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#F5F8FD"));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // 兼容渲染：某些机型 GPU 合成有毛病（字不显示、色块缺失），关掉硬件加速能恢复
+        if (softRender()) {
+            try { web.setLayerType(View.LAYER_TYPE_SOFTWARE, null); } catch (Exception ignored) {}
+        }
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -490,6 +511,25 @@ public class MainActivity extends Activity {
             if (wv == null) return;
             act.runOnUiThread(new Runnable() {
                 public void run() { try { wv.reload(); } catch (Exception ignored) {} }
+            });
+        }
+
+        /** 兼容渲染：关掉 WebView 硬件加速（字不显示、花屏时的最后一招） */
+        @JavascriptInterface
+        public boolean softRender() {
+            return (act instanceof MainActivity) && ((MainActivity) act).softRender();
+        }
+
+        /** 切兼容渲染会重建 WebView，页面会重开一遍 */
+        @JavascriptInterface
+        public void setSoftRender(final boolean on) {
+            final MainActivity m = (act instanceof MainActivity) ? (MainActivity) act : null;
+            if (m == null) return;
+            m.getSharedPreferences(PREF_RENDER, MODE_PRIVATE).edit().putBoolean("soft", on).apply();
+            m.runOnUiThread(new Runnable() {
+                public void run() {
+                    try { m.rebuildWeb(); } catch (Exception ignored) {}
+                }
             });
         }
 

@@ -14,6 +14,18 @@
 </head>
 <body>
 
+<!-- 兜底：页面脚本没跑起来时，这块会留在屏幕上；正常启动后由 app.js 藏掉 -->
+<div class="bootwarn" id="bootWarn">
+  <div class="bwcard">
+    <div class="bwt">页面没正常显示出来</div>
+    <div class="bwd">多半是内核或内存临时出的问题，点一下重新加载就好</div>
+    <div class="bwbtns">
+      <button onclick="location.reload()">重新加载</button>
+      <button onclick="try{PlanApp.reloadPage()}catch(e){location.reload()}">重建页面</button>
+    </div>
+  </div>
+</div>
+
 <!-- 今天 -->
 <section class="view on" id="v-today">
   <div class="wrap">
@@ -450,9 +462,14 @@
       <span class="rmain"><span class="rname">平稳模式</span><span class="rsub">关掉背景渐变，画面不闪、也省点电</span></span>
       <button class="switch" id="liteSwitch" role="switch" aria-checked="false" aria-label="平稳模式"><i></i></button>
     </div>
+    <div class="rrow asrow">
+      <span class="rmain"><span class="rname">兼容渲染</span><span class="rsub">字显示不出来、花屏时才开，画面会稍慢</span></span>
+      <button class="switch" id="softSwitch" role="switch" aria-checked="false" aria-label="兼容渲染"><i></i></button>
+    </div>
     <div class="sheetfoot">
       <span class="h" id="envTip"></span>
       <button id="envAgain">重新检测</button>
+      <button id="envFix">修复显示</button>
       <button id="envReload">重建页面</button>
     </div>
   </div>

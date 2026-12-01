@@ -829,3 +829,13 @@
 @media (min-width:820px){ .recbar{left:50%;right:auto;transform:translateX(-50%);width:min(880px,100vw);border-radius:18px 18px 0 0} }
 
 
+
+/* ── 兜底提示：脚本没跑起来时停在屏幕上，正常启动后由 app.js 藏掉 ── */
+.bootwarn{position:fixed;top:0;right:0;bottom:0;left:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(245,248,253,.94)}
+.bwcard{width:100%;max-width:330px;background:var(--card);border-radius:20px;padding:22px 20px;text-align:center;box-shadow:0 18px 44px rgba(38,72,140,.14)}
+.bwt{font-size:17px;font-weight:600;color:var(--ink)}
+.bwd{margin-top:8px;font-size:13px;line-height:1.6;color:var(--muted)}
+.bwbtns{margin-top:16px;display:flex;gap:10px}
+.bwbtns button{flex:1;height:40px;border:0;border-radius:12px;font-size:14px;font-family:inherit;color:#fff;background:var(--primary);cursor:pointer}
+.bwbtns button:last-child{color:var(--primary);background:var(--soft)}
+body.lite .bootwarn{background:var(--bg)}
