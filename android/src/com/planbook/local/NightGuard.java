@@ -13,6 +13,7 @@ import android.net.VpnService;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.FileInputStream;
@@ -63,6 +64,8 @@ public class NightGuard extends VpnService {
             o.put("mode", p.getString("mode", "block"));
             o.put("start", p.getInt("start", 1410));
             o.put("end", p.getInt("end", 390));
+            o.put("scope", p.getString("scope", "all"));
+            o.put("apps", p.getString("apps", "[]"));
             o.put("live", live);
             o.put("pause", Math.max(0L, p.getLong("pause", 0) - now));
             o.put("inWin", inWin(p.getInt("start", 1410), p.getInt("end", 390)));
@@ -81,6 +84,8 @@ public class NightGuard extends VpnService {
             if (o.has("mode")) e.putString("mode", "remind".equals(o.optString("mode")) ? "remind" : "block");
             if (o.has("start")) e.putInt("start", clampMin(o.optInt("start", 1410)));
             if (o.has("end")) e.putInt("end", clampMin(o.optInt("end", 390)));
+            if (o.has("scope")) e.putString("scope", "picked".equals(o.optString("scope")) ? "picked" : "all");
+            if (o.has("apps")) e.putString("apps", o.optString("apps", "[]"));
             e.putLong("pause", 0);
             e.apply();
             schedule(c, prefs(c));
@@ -133,10 +138,10 @@ public class NightGuard extends VpnService {
             return START_NOT_STICKY;
         }
         if (live) {
-            try { startForeground(NID, notif(this, true)); } catch (Throwable ignored) {}
+            try { startForeground(NID, notif(this, true, 0)); } catch (Throwable ignored) {}
             return START_STICKY;
         }
-        try { startForeground(NID, notif(this, true)); } catch (Throwable ignored) {}
+        try { startForeground(NID, notif(this, true, 0)); } catch (Throwable ignored) {}
         try {
             Builder b = new Builder();
             b.setSession("夜间守卫");
@@ -146,6 +151,20 @@ public class NightGuard extends VpnService {
                 b.addAddress("fd00:1::2", 128);
                 b.addRoute("::", 0);
             } catch (Throwable ignored) {}
+            // 「只掐选中的 App」：把它们的流量单独导进来，其他应用照常上网
+            int allowed = 0;
+            SharedPreferences sp = prefs(this);
+            if ("picked".equals(sp.getString("scope", "all"))) {
+                try {
+                    JSONArray arr = new JSONArray(sp.getString("apps", "[]"));
+                    for (int i = 0; i < arr.length(); i++) {
+                        try {
+                            b.addAllowedApplication(arr.getString(i));
+                            allowed++;
+                        } catch (Throwable ignored) {}
+                    }
+                } catch (Throwable ignored) {}
+            }
             ParcelFileDescriptor fd = b.establish();
             if (fd == null) {
                 shutDown();
@@ -153,6 +172,7 @@ public class NightGuard extends VpnService {
             }
             tun = fd;
             live = true;
+            try { startForeground(NID, notif(this, true, allowed)); } catch (Throwable ignored) {}
             pump = new Thread(new Runnable() {
                 @Override public void run() { drain(); }
             }, "nightguard-drain");
@@ -212,16 +232,20 @@ public class NightGuard extends VpnService {
         nm.createNotificationChannel(ch);
     }
 
-    private static Notification notif(Context c, boolean live) {
+    private static Notification notif(Context c, boolean live, int allowed) {
         channel(c);
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) b = new Notification.Builder(c, CH);
         else b = new Notification.Builder(c);
         int icon = c.getResources().getIdentifier("ic_launcher", "mipmap", c.getPackageName());
         if (icon == 0) icon = android.R.drawable.ic_lock_lock;
+        String text;
+        if (!live) text = "准备中";
+        else if (allowed > 0) text = "已掐掉 " + allowed + " 个 App 的网 · 到点自动解除";
+        else text = "到点自动解除 · 真要上网就点下面临时放行";
         b.setSmallIcon(icon)
-                .setContentTitle(live ? "夜间守卫 · 已断网" : "夜间守卫")
-                .setContentText(live ? "到点自动解除 · 真要上网就点下面临时放行" : "准备中")
+                .setContentTitle(live ? (allowed > 0 ? "夜间守卫 · 部分断网" : "夜间守卫 · 已断网") : "夜间守卫")
+                .setContentText(text)
                 .setOngoing(true)
                 .setShowWhen(false)
                 .setContentIntent(openPi(c));
@@ -302,15 +326,25 @@ public class NightGuard extends VpnService {
     }
 
     private static void set(AlarmManager am, long at, PendingIntent pi) {
-        try {
-            if (Build.VERSION.SDK_INT >= 31 && am.canScheduleExactAlarms()) {
+        boolean done = false;
+        if (Build.VERSION.SDK_INT >= 23) {
+            try {
                 am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
-            } else if (Build.VERSION.SDK_INT >= 23) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
-            } else {
-                am.set(AlarmManager.RTC_WAKEUP, at, pi);
+                done = true;
+            } catch (Throwable t) {
+                android.util.Log.w("PlanBook", "exact alarm: " + t);
             }
-        } catch (Throwable t) {
+        }
+        if (!done && Build.VERSION.SDK_INT >= 21) {
+            // 厂商不给「精准闹钟」权限时，闹钟型定时不需要授权也是准点的
+            try {
+                am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, pi), pi);
+                done = true;
+            } catch (Throwable t) {
+                android.util.Log.w("PlanBook", "alarm clock: " + t);
+            }
+        }
+        if (!done) {
             try { am.set(AlarmManager.RTC_WAKEUP, at, pi); } catch (Throwable ignored) {}
         }
     }

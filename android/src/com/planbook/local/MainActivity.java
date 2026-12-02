@@ -558,6 +558,33 @@ public class MainActivity extends Activity {
         }
 
         /** 夜间守卫 */
+        /** 可断网的应用清单：桌面上能点开的那些，包名 + 名字 */
+        @JavascriptInterface
+        public String appList() {
+            try {
+                android.content.pm.PackageManager pm = act.getPackageManager();
+                Intent main = new Intent(Intent.ACTION_MAIN, null);
+                main.addCategory(Intent.CATEGORY_LAUNCHER);
+                java.util.List<android.content.pm.ResolveInfo> ris = pm.queryIntentActivities(main, 0);
+                String self = act.getPackageName();
+                org.json.JSONArray arr = new org.json.JSONArray();
+                java.util.HashSet<String> seen = new java.util.HashSet<String>();
+                for (android.content.pm.ResolveInfo ri : ris) {
+                    if (ri == null || ri.activityInfo == null) continue;
+                    String pkg = ri.activityInfo.packageName;
+                    if (pkg == null || pkg.equals(self) || !seen.add(pkg)) continue;
+                    org.json.JSONObject o = new org.json.JSONObject();
+                    o.put("p", pkg);
+                    try { o.put("n", String.valueOf(ri.loadLabel(pm))); } catch (Throwable t) { o.put("n", pkg); }
+                    arr.put(o);
+                    if (arr.length() > 400) break;
+                }
+                return arr.toString();
+            } catch (Throwable t) {
+                return "[]";
+            }
+        }
+
         @JavascriptInterface
         public String guardInfo() {
             return NightGuard.infoJson(act);
@@ -598,6 +625,34 @@ public class MainActivity extends Activity {
                 return "consent";
             } catch (Throwable t) {
                 return "err";
+            }
+        }
+
+        /** 精准闹钟权限有没有：没有的话断网可能晚到一小时 */
+        @JavascriptInterface
+        public boolean guardExactOk() {
+            try {
+                if (Build.VERSION.SDK_INT < 31) return true;
+                android.app.AlarmManager am = (android.app.AlarmManager) act.getSystemService(android.content.Context.ALARM_SERVICE);
+                return am != null && am.canScheduleExactAlarms();
+            } catch (Throwable t) {
+                return true;
+            }
+        }
+
+        @JavascriptInterface
+        public void guardExactAsk() {
+            try {
+                Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        android.net.Uri.parse("package:" + act.getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                act.startActivity(i);
+            } catch (Throwable t) {
+                try {
+                    Intent i = new Intent(android.provider.Settings.ACTION_SETTINGS);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    act.startActivity(i);
+                } catch (Throwable ignored) {}
             }
         }
 

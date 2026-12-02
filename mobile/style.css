@@ -115,6 +115,25 @@
   }
   .gseg button.on{background:#eaf1ff;border-color:#bcd3f7;color:#1c56cf;font-weight:600}
   .guardstat .eval{font-size:14px}
+  .appsearch{
+    width:100%;box-sizing:border-box;margin:2px 0 10px;padding:10px 12px;border:1px solid var(--line2);
+    border-radius:12px;background:var(--soft2);font-family:inherit;font-size:14px;color:var(--ink);
+    -webkit-appearance:none;
+  }
+  .appsearch:focus{outline:none;border-color:#b9cdf0;background:#fff}
+  .applist{max-height:44vh;overflow:auto;margin:0 0 8px}
+  .approw{display:flex;align-items:center;gap:10px;padding:11px 4px;border-bottom:1px solid #eef3fb;font-size:14px;color:#1b2942}
+  .approw:active{background:#f6f9ff}
+  .approw.on{color:#1c56cf}
+  .appbox{
+    width:20px;height:20px;flex:none;border-radius:6px;border:1.5px solid #cfdcf0;background:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:12px;line-height:1;color:#fff;
+  }
+  .approw.on .appbox{background:#2b63e0;border-color:#2b63e0}
+  .appname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .apppkg{flex:none;max-width:42%;font-size:11px;color:#a2b0c5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .apptip{margin:0 2px 2px;font-size:11.5px;color:#93a3ba;line-height:1.6}
+  .appempty{padding:22px 6px;text-align:center;color:#93a3ba;font-size:13px}
   body.lite{background:#f6f9ff}
   body.lite .pcard,body.lite .ncard{box-shadow:none}
   /* 平稳模式：把重绘贵的层都关掉，滚动手感更稳 */

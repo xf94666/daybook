@@ -41,7 +41,7 @@
   const LIM_MIN = 50, LIM_MAX = 5000;
   const BOOT_LIMITS = [1000, 2000, 4000, 0];
   const BOOT_LABEL = { 1000: '1 秒', 2000: '2 秒', 4000: '4 秒', 0: '关闭' };
-  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000, reorder: false, discover: false, name: '', guard: { on: false, mode: 'block', start: 1410, end: 390 }, tabs: ['today', 'line', 'count', 'review', 'settings'] };
+  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000, reorder: false, discover: false, name: '', guard: { on: false, mode: 'block', start: 1410, end: 390, scope: 'all', apps: [] }, tabs: ['today', 'line', 'count', 'review', 'settings'] };
   const TAB_KEYS = ['today', 'line', 'count', 'review', 'settings'];
   const TAB_NAME = { today: '今天', line: '时间线', count: '倒计时', review: '回顾', settings: '设置' };
 
@@ -83,6 +83,8 @@
       mode: g.mode === 'remind' ? 'remind' : 'block',
       start: clampMin(g.start, SET_DEF.guard.start),
       end: clampMin(g.end, SET_DEF.guard.end),
+      scope: g.scope === 'picked' ? 'picked' : 'all',
+      apps: Array.isArray(g.apps) ? g.apps.filter((p) => typeof p === 'string' && p).slice(0, 60) : [],
     };
     return out;
   }
@@ -1731,6 +1733,7 @@
     if ($('storeVeil').classList.contains('show')) { $('storeVeil').classList.remove('show'); return true; }
     if ($('ordVeil').classList.contains('show')) { $('ordVeil').classList.remove('show'); return true; }
     if ($('nameVeil').classList.contains('show')) { $('nameVeil').classList.remove('show'); return true; }
+    if ($('appVeil').classList.contains('show')) { closeApps(); return true; }
     if ($('guardVeil').classList.contains('show')) { $('guardVeil').classList.remove('show'); guardPoll(false); return true; }
     if ($('camVeil').classList.contains('show')) { closeCam(); return true; }
     if ($('cfmVeil').classList.contains('show')) { closeCfm(); return true; }
@@ -2959,6 +2962,26 @@
     if (!freeDone) toast('长按 1.5 秒才放行');
     freeDone = false;
   });
+  // 断网范围：选应用（可搜）
+  $('rowScope').addEventListener('click', () => {
+    appSel.clear();
+    (guardCfg().apps || []).forEach((p) => appSel.add(p));
+    $('appSearch').value = '';
+    renderAppList();
+    $('appVeil').classList.add('show');
+    setTimeout(() => { try { $('appSearch').focus(); } catch (e) {} }, 200);
+  });
+  $('appClose').addEventListener('click', closeApps);
+  $('appVeil').addEventListener('click', (e) => { if (e.target === $('appVeil')) closeApps(); });
+  $('appSearch').addEventListener('input', renderAppList);
+  $('appSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('appSearch').blur(); } });
+  $('appSave').addEventListener('click', saveApps);
+  // 精准定时：去系统的「闹钟和提醒」里开
+  $('rowExact').addEventListener('click', () => {
+    if (!(window.PlanApp && window.PlanApp.guardExactAsk)) { toast('这一步只在 App 里能做'); return; }
+    try { window.PlanApp.guardExactAsk(); } catch (e) { toast('没打开设置页，手动去：设置 → 应用 → 特殊权限 → 闹钟和提醒'); return; }
+    toast('在系统页里允许「每日计划」设置闹钟和提醒，回来就准点了');
+  });
   $('ordClose').addEventListener('click', () => $('ordVeil').classList.remove('show'));
   $('ordVeil').addEventListener('click', (e) => { if (e.target === $('ordVeil')) $('ordVeil').classList.remove('show'); });
 
@@ -3098,7 +3121,8 @@
     const g = guardCfg();
     if (!g.on) return '没开';
     const st = guardState();
-    return hm(g.start) + '–' + hm(g.end) + ' · ' + (g.mode === 'remind' ? '只提醒' : '断网')
+    const cut = g.scope === 'picked' && (g.apps || []).length ? ' · ' + g.apps.length + ' 个应用' : '';
+    return hm(g.start) + '–' + hm(g.end) + ' · ' + (g.mode === 'remind' ? '只提醒' : '断网') + cut
       + (st && st.live ? ' · 断网中' : '');
   }
   /** 存规则并推给壳层：排闹钟，必要时立刻接管网络 */
@@ -3110,7 +3134,10 @@
     const api = guardApi();
     if (api && api.guardSave) {
       try {
-        r = String(api.guardSave(JSON.stringify({ on: g.on, mode: g.mode, start: g.start, end: g.end })) || 'ok');
+        r = String(api.guardSave(JSON.stringify({
+          on: g.on, mode: g.mode, start: g.start, end: g.end,
+          scope: g.scope, apps: JSON.stringify(g.apps || []),
+        })) || 'ok');
       } catch (e) { r = 'err'; }
     }
     if (r === 'need_start') guardVpn();
@@ -3166,6 +3193,17 @@
     if ($('guardStart')) $('guardStart').value = hm(g.start);
     if ($('guardEnd')) $('guardEnd').value = hm(g.end);
     document.querySelectorAll('#guardMode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === g.mode));
+    const rowS = $('rowScope');
+    if (rowS) rowS.style.display = g.mode === 'remind' ? 'none' : '';
+    const sv = $('scopeVal');
+    if (sv) sv.textContent = (g.scope === 'picked' && (g.apps || []).length) ? '已选 ' + g.apps.length + ' 个' : '全部应用';
+    // 精准定时没批下来时，提示去开，否则到点可能晚一小时
+    const rex = $('rowExact');
+    if (rex) {
+      let ok = true;
+      try { ok = !(window.PlanApp && window.PlanApp.guardExactOk) || window.PlanApp.guardExactOk() !== false; } catch (e) { ok = true; }
+      rex.style.display = (ok || g.mode === 'remind') ? 'none' : '';
+    }
     const now = $('guardNow');
     if (now) now.textContent = guardNowText();
     const box = $('guardStat');
@@ -3188,6 +3226,75 @@
       try { const n = $('guardNow'); if (n) n.textContent = guardNowText(); } catch (e) {}
     }, 2000);
   }
+
+  // 断网范围：列出桌面上的应用，能搜、能多选
+  let allApps = null;
+  const appSel = new Set();
+  function loadApps() {
+    if (allApps) return allApps;
+    let raw = '[]';
+    try { if (window.PlanApp && window.PlanApp.appList) raw = window.PlanApp.appList(); } catch (e) {}
+    try { allApps = JSON.parse(raw) || []; } catch (e) { allApps = []; }
+    allApps = (Array.isArray(allApps) ? allApps : []).filter((a) => a && a.p);
+    allApps.sort((a, b) => String(a.n || a.p).localeCompare(String(b.n || b.p), 'zh'));
+    return allApps;
+  }
+  function updateAppCount() {
+    const n = appSel.size;
+    $('appCount').textContent = n ? '已选 ' + n + ' 个' : '还没选 · 等于全部';
+  }
+  function renderAppList() {
+    const box = $('appList');
+    if (!box) return;
+    box.innerHTML = '';
+    const list = loadApps();
+    if (!list.length) {
+      const em = document.createElement('div');
+      em.className = 'appempty';
+      em.textContent = (window.PlanApp && window.PlanApp.appList) ? '没读到可列的应用' : '应用列表只在 App 里能读，网页预览看不到';
+      box.appendChild(em);
+      updateAppCount();
+      return;
+    }
+    const q = String($('appSearch').value || '').trim().toLowerCase();
+    const hit = list.filter((a) => !q
+      || String(a.n || '').toLowerCase().indexOf(q) >= 0
+      || String(a.p || '').toLowerCase().indexOf(q) >= 0);
+    if (!hit.length) {
+      const em = document.createElement('div');
+      em.className = 'appempty';
+      em.textContent = '没有对得上「' + q + '」的应用';
+      box.appendChild(em);
+    }
+    hit.forEach((a) => {
+      const row = document.createElement('div');
+      row.className = 'approw' + (appSel.has(a.p) ? ' on' : '');
+      const tick = document.createElement('span'); tick.className = 'appbox'; tick.textContent = appSel.has(a.p) ? '✓' : '';
+      const nm = document.createElement('span'); nm.className = 'appname'; nm.textContent = String(a.n || a.p);
+      const pk = document.createElement('span'); pk.className = 'apppkg'; pk.textContent = String(a.p || '');
+      row.append(tick, nm, pk);
+      row.addEventListener('click', () => {
+        if (appSel.has(a.p)) appSel.delete(a.p); else appSel.add(a.p);
+        const on = appSel.has(a.p);
+        row.classList.toggle('on', on);
+        tick.textContent = on ? '✓' : '';
+        updateAppCount();
+      });
+      box.appendChild(row);
+    });
+    updateAppCount();
+  }
+  function saveApps() {
+    const apps = Array.from(appSel).slice(0, 60);
+    guardSave({ scope: apps.length ? 'picked' : 'all', apps });
+    closeApps();
+    toast(apps.length ? '只掐这 ' + apps.length + ' 个应用的网' : '没选应用，按全部应用处理');
+  }
+  function closeApps() {
+    $('appVeil').classList.remove('show');
+    try { $('appSearch').blur(); } catch (e) {}
+  }
+
 
   function renderEnv() {    const d = envData();
     const box = $('envList');

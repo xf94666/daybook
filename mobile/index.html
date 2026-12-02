@@ -509,6 +509,7 @@
   </div>
 </div>
 
+
 <div class="veil" id="guardVeil">
   <div class="sheet">
     <div class="sheethead">
@@ -529,6 +530,14 @@
       <button data-mode="remind">只提醒</button>
       <button data-mode="block">强制断网</button>
     </div>
+    <button class="rrow" id="rowExact">
+      <span class="rmain"><span class="rname">精准定时</span><span class="rsub">不开的话，到点断网可能晚一小时</span></span>
+      <span class="rval" id="exactVal">去开启</span><b class="rchev">›</b>
+    </button>
+    <button class="rrow" id="rowScope">
+      <span class="rmain"><span class="rname">断网范围</span><span class="rsub">全部应用，还是只掐你选的那几个</span></span>
+      <span class="rval" id="scopeVal">全部应用</span><b class="rchev">›</b>
+    </button>
     <div class="envbox" id="guardStat"></div>
     <p class="optnote" id="guardTip">强制断网会在开始时间接管这台设备的所有流量，只放行本机自己。系统会弹一次「允许 VPN」，同意后到点自动生效、到点自动解除。</p>
     <div class="sheetfoot">
@@ -538,6 +547,21 @@
   </div>
 </div>
 
+<div class="veil" id="appVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">选择要断网的应用</div>
+      <button class="snav" id="appClose" aria-label="关闭">×</button>
+    </div>
+    <input class="appsearch" id="appSearch" placeholder="搜应用名，比如 抖音、微信、B站" autocomplete="off" enterkeyhint="search">
+    <div class="applist" id="appList"></div>
+    <p class="apptip" id="appTip">只掐选中的应用，其他应用照常上网，只提醒你收工；一个都不选就当全部应用。</p>
+    <div class="sheetfoot">
+      <span class="h" id="appCount">还没选</span>
+      <button id="appSave">保存</button>
+    </div>
+  </div>
+</div>
 <div class="veil" id="nameVeil">
   <div class="sheet">
     <div class="sheethead">
