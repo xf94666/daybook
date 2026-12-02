@@ -8,6 +8,7 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { pathToFileURL } = require('url');
 const { chromium } = require('playwright-core');
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8080';
@@ -89,6 +90,15 @@ function seed() {
     await page.waitForTimeout(650);
     await page.screenshot({ path: path.join(OUT, v + '.png') });
   }
+
+  // 方向示例（静态页）：同一套 390×844 尺寸，方便和真实页面并排看
+  const demos = [['direction', 'ui-direction-demo.html'], ['count-v2', 'ui-count.html']];
+  for (const [name, file] of demos) {
+    await page.goto(pathToFileURL(path.join(__dirname, file)).href);
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: path.join(OUT, name + '.png') });
+  }
+
   console.log('截图已写入', OUT);
   await browser.close();
 })();
