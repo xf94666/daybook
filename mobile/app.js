@@ -316,31 +316,21 @@
     const list = $('list');
     list.innerHTML = '';
     list.classList.add('reorder');
-    if (!items.length) {
-      list.innerHTML = '<li class="empty"><div class="bubble"><span>＋</span></div><p>当日暂无计划</p><small>点击 ＋ 添加</small></li>';
-      const bub = list.querySelector('.bubble');
-      if (bub) bub.addEventListener('click', addBlank);
-    }
-    // 三段：待办 → 已完成 → 已放弃。
-    // 放弃的单独成组，和「完成」区分开：它没做成，但也不该继续堆在上面催你
-    const pend = items.filter((i) => !i.done && !i.skip);
+    // 空列表不再画第二套空状态：抬头那行已经在说「暂无计划」，
+    // 再加一个居中的大圆圈就是把同一句话说两遍
+    // 已完成的沉底并加分组；其余（含已记为未完成的）保持原位不乱跳，
+    // 点一下放弃就结束，不该再把它「滑」到另一个组里去
     const fin = items.filter((i) => i.done);
+    const pend = items.filter((i) => !i.done && !i.skip);
     const drop = items.filter((i) => i.skip && !i.done);
-    const ordered = pend.concat(fin, drop);
-    let grpDone = false, grpDrop = false;
+    const ordered = items.filter((i) => !i.done).concat(fin);
+    let grpDone = false;
     ordered.forEach((it) => {
       if (it.done && !grpDone) {
         grpDone = true;
         const g = document.createElement('li');
         g.className = 'grp';
         g.innerHTML = '已完成 ' + fin.length + '<s></s>';
-        list.appendChild(g);
-      }
-      if (it.skip && !it.done && !grpDrop) {
-        grpDrop = true;
-        const g = document.createElement('li');
-        g.className = 'grp';
-        g.innerHTML = '已放弃 ' + drop.length + '<s></s>';
         list.appendChild(g);
       }
       const li = document.createElement('li');
@@ -364,6 +354,13 @@
         const tag = document.createElement('span');
         tag.className = 'from';
         tag.textContent = '顺延';
+        txt.appendChild(tag);
+      }
+      // 放弃是「当天没做成」，光靠变灰说不清，给一个明说的标记
+      if (it.skip && !it.done) {
+        const tag = document.createElement('span');
+        tag.className = 'from fail';
+        tag.textContent = '失败';
         txt.appendChild(tag);
       }
       // 有点详情可补写：点一下进详情页，长按就地改名（原来那套快捷输入还留着）
@@ -514,33 +511,24 @@
     toast('已复制一份到 ' + cnDate(d));
   }
 
-  // 放弃：当天这一条留在原地并标记为「放弃」，同时复制一份到明天。
-  // 注意是复制、不是移动——昨天没做成的事实要留着，不然回顾页就变成「每天都完成了」。
-  // 拆成「只动数据」和「保存刷新」两步，批量顺延的时候不必每条都重渲染一次。
-  function markSkipped(it, nextDay) {
-    if (!it || it.done || it.skip) return null;
+  // 放弃：只是给当天这条记一个「没做成」，到此为止。
+  // 不再自动复制到明天——第二天它会出现在「昨日 N 条未完成」的提示里，
+  // 想接着做就点导入，不想做就让它过去。点完这一下，这条就没有后续动作了。
+  function markSkipped(it) {
+    if (!it || it.done || it.skip) return false;
     it.skip = true;
     it.skipAt = new Date().toISOString();
-    const cp = Object.assign({}, it, {
-      id: db.nextId++, day: nextDay, done: false, skip: false, skipAt: null,
-      skipToId: null, doneAt: null, fromId: it.id,
-      createdAt: new Date().toISOString(), ord: nextOrd(nextDay)
-    });
-    it.skipToId = cp.id;
-    db.items.push(cp);
-    return cp;
+    return true;
   }
 
   function skipItem(it) {
     if (!it) return;
     if (it.done) { toast('这条已经完成了'); return; }
-    if (it.skip) { toast('这条已经放弃过了'); return; }
-    const nextDay = dayShift(it.day, 1);
-    const cp = markSkipped(it, nextDay);
-    if (!cp) return;
+    if (it.skip) { toast('这条已经记过未完成'); return; }
+    if (!markSkipped(it)) return;
     save(); refresh();
-    logEvent('action', '放弃并顺延：' + it.content.slice(0, 30) + ' ' + cnDate(it.day) + '→' + cnDate(nextDay));
-    toast('已放弃 · 明天再出现一次');
+    logEvent('action', '记为未完成：' + it.content.slice(0, 30) + ' ' + cnDate(it.day));
+    toast('已记为未完成 · 明天可在提示里导入');
   }
   // 专注计时：只在本机跑，结束震动 + 记一条；中途退出应用就以结束时刻为准
   let focusTimer = 0, focusEnd = 0, focusItem = null, focusMin = 25;
@@ -584,8 +572,8 @@
   function carryItems() {
     const y = dayShift(todayStr(), -1);
     if (db.carrySkip === y) return [];
-    // 已放弃的不再提示顺延：它已经结掉了，而且明天那条副本已经在列表里
-    return itemsOf(y).filter((i) => !i.done && !i.skip);
+    // 记为未完成的也算「没做完」：第二天照样出现在提示里，能导入就导入
+    return itemsOf(y).filter((i) => !i.done);
   }
   function renderCarry() {
     const bar = $('carryBar');
@@ -2063,17 +2051,30 @@
   });
   $('itemFocus').addEventListener('click', () => { const it = menuItem; closeItemMenu(); startFocus(it, 25); });
   $('focusEnd').addEventListener('click', () => finishFocus(false));
-  // 昨天没做完 → 顺延到今天。
-  // 这里同样不能搬：昨天那几条要留在原地标记为「放弃」，今天是它们的副本，
-  // 否则回顾页看每天都是 100% 完成，等于把没做成的事抹掉了。
+  // 昨天没做完 → 导入到今天。
+  // 导入是复制：昨天那几条留在原地（该是未完成就还显示未完成），
+  // 今天新增副本并标「顺延」。搬走的话回顾页会变成每天都 100%。
   $('carryBtn').addEventListener('click', () => {
     const list = carryItems();
     if (!list.length) { renderCarry(); return; }
     let n = 0;
-    list.forEach((it) => { if (markSkipped(it, day)) n++; });
+    list.forEach((it) => {
+      // 同一条已经导入过就不再建第二份
+      if (db.items.some((x) => x.day === day && x.fromId === it.id)) return;
+      db.items.push(Object.assign({}, it, {
+        id: db.nextId++, day: day, done: false, skip: false, skipAt: null,
+        doneAt: null, fromId: it.id,
+        createdAt: new Date().toISOString(), ord: nextOrd(day)
+      }));
+      n++;
+    });
     save(); refresh(); renderCarry();
-    logEvent('action', '顺延 ' + n + ' 条到 ' + cnDate(day) + '，原条目标记为放弃');
-    toast('已带到今天 ' + n + ' 条 · 昨天那几条标为放弃');
+    if (n) {
+      logEvent('action', '导入 ' + n + ' 条到 ' + cnDate(day));
+      toast('已导入 ' + n + ' 条到今天');
+    } else {
+      toast('这些已经导入过了');
+    }
   });
   $('carrySkip').addEventListener('click', () => {
     db.carrySkip = dayShift(todayStr(), -1);

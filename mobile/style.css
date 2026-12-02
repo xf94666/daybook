@@ -282,7 +282,7 @@
   .item.skip .txt{color:var(--muted)}
   .item.skip .check{border-color:var(--line2)}
   .item.skip .check::after{
-    content:"";position:absolute;left:5px;top:9px;width:10px;height:1.5px;border-radius:1px;background:var(--line2);
+    content:"";position:absolute;left:5px;top:9px;width:10px;height:1.5px;border-radius:1px;background:var(--muted);
   }
   /* 顺延来的条目：标一个来源，否则第二天看到凭空多一条会莫名其妙 */
   .from{
@@ -291,6 +291,8 @@
     border:1px solid var(--line2);border-radius:4px;vertical-align:1px;
     text-decoration:none;white-space:nowrap;
   }
+  /* 放弃是「没做成」，用一点暖红说清楚，别让人以为只是还没轮到 */
+  .from.fail{color:var(--danger);border-color:rgba(180,71,47,.28);background:rgba(180,71,47,.06)}
   .txt input{
     width:100%;border:0;border-bottom:1.5px solid var(--primary);background:none;
     font:inherit;color:var(--ink);outline:none;padding:0 0 2px;
@@ -588,12 +590,17 @@
   .note{font-size:11px;color:var(--line2);line-height:1.9;margin:0 2px}
 
 
-  /* ═══ 常驻输入条：只在今天页显示，紧贴底栏上方 ═══ */
+  /* ═══ 今天页的添加入口 ═══
+     两种形态，只切下面两行的 display 就能互换：
+       FAB（当前启用）    #addBtn 显示、.composer 隐藏
+       常驻输入条         #addBtn 隐藏、.composer 显示
+     输入条那套代码保留着，是因为它处理了「回车提交」和键盘避让，
+     切回去不用重写 */
   .composer{
     position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 54px);z-index:9;
     background:var(--paper);border-top:1px solid var(--line);display:none;
   }
-  .composer.on{display:block}
+  .composer.on{display:none}
   .cin{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:8px;padding:8px 16px;border:0}
   .cin input{
     flex:1;min-width:0;border:0;background:none;font-family:inherit;
@@ -606,8 +613,6 @@
   }
   #qSend svg{width:16px;height:16px;stroke:#FFFFFF;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
   body.kb .composer{bottom:0}
-  /* 悬浮 ＋ 已被输入条取代 */
-  #addBtn{display:none}
 
   /* ═══ 底栏 ═══ */
   .bottom{
@@ -621,7 +626,7 @@
     position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 66px);z-index:9;
     width:52px;height:52px;border:0;border-radius:50%;color:#FFFFFF;display:flex;align-items:center;justify-content:center;
     background:var(--primary);
-    box-shadow:none;transition:opacity .16s;
+    box-shadow:0 6px 18px -6px rgba(20,26,40,.45);transition:opacity .16s;
   }
   .fab svg{width:24px;height:24px;stroke:#FFFFFF;stroke-width:2;fill:none;stroke-linecap:round}
   .fab:active{transform:translateY(1px)}
@@ -866,7 +871,8 @@
     .hm-cell{border-radius:6px}
   }
   .view{
-    padding-bottom:96px;
+    /* 66（FAB 底距）+ 52（FAB 高）+ 一点余量：滚到底时最后一行不会被按钮压住 */
+    padding-bottom:132px;
   }
   .tag{
     display:inline-flex;align-items:center;line-height:1.6;white-space:nowrap;
@@ -911,10 +917,10 @@
   .carrybar{display:flex;align-items:center;gap:10px;margin:0 0 12px;
     background:#FFFFFF;border:1px solid var(--note);border-radius:8px;padding:11px 13px}
   .carrybar[hidden]{display:none}
-  .ctxt{flex:1;min-width:0;font-size:12px;color:var(--primary)}
-  .cact{flex:none;border:0;background:var(--danger);color:#FFFFFF;font-family:inherit;
+  .ctxt{flex:1;min-width:0;font-size:13px;color:var(--ink2)}
+  .cact{flex:none;border:0;background:var(--primary);color:#FFFFFF;font-family:inherit;
     font-size:12px;padding:7px 12px;border-radius:14px}
-  .cx{flex:none;border:0;background:transparent;color:var(--primary);font-size:16px;padding:2px 4px;line-height:1}
+  .cx{flex:none;border:0;background:transparent;color:var(--muted);font-size:16px;padding:2px 4px;line-height:1}
 
   /* ═══ 条目操作层 ═══ */
   .actlist{margin-bottom:4px}
