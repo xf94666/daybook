@@ -830,12 +830,12 @@
 
 
 /* ═══ 统计 hero：分格指标 + 近 7 天柱条 ═══ */
-.sgrid{position:relative;display:grid;grid-template-columns:repeat(4,1fr);margin-top:16px;padding-top:14px;border-top:1px solid rgba(37,99,235,.10)}
-.stile{padding:0 12px}
-.stile:first-child{padding-left:2px}
-.stile+.stile{border-left:1px solid rgba(37,99,235,.10)}
-.stile span{display:block;font-size:10.5px;color:#8b9cb5;letter-spacing:.2px}
-.stile b{display:block;margin-top:3px;font-size:19px;font-weight:650;line-height:1.15;color:#16325c;font-variant-numeric:tabular-nums}
+.sgrid{position:relative;display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:14px}
+.stile{background:#f6f9fe;border:1px solid rgba(37,99,235,.08);border-radius:14px;padding:10px 12px}
+.stile:first-child{padding-left:12px}
+
+.stile span{display:block;font-size:10.5px;color:#7f91aa;letter-spacing:.2px}
+.stile b{display:block;margin-top:2px;font-size:20px;font-weight:650;line-height:1.15;color:#122c52;font-variant-numeric:tabular-nums}
 .wblock{margin-top:16px}
 .whead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
 .whead span{font-size:10.5px;color:#8b9cb5;letter-spacing:.3px}
@@ -862,11 +862,11 @@
   .shero{display:grid;grid-template-columns:300px 1fr;column-gap:28px;align-items:center;padding:22px 24px 20px}
   .big{grid-column:1;grid-row:1;font-size:54px}
   .hs-sub{grid-column:1;grid-row:2;margin-top:8px;font-size:13px;line-height:1.5}
-  .sgrid{grid-column:2;grid-row:1;margin-top:0;padding-top:0;border-top:0}
+  .sgrid{grid-column:2;grid-row:1;margin-top:0;grid-template-columns:repeat(4,1fr);gap:10px}
   .wblock{grid-column:2;grid-row:2;margin-top:12px}
   .wstrip{gap:0;justify-content:space-between}
   .wcol{flex:0 0 46px}
-  .wcol .wbar{height:72px;max-width:22px}
+  .wcol .wbar{height:56px;max-width:22px}
 }
 
 /* 热力图右侧数字块：手机隐藏，平板并排 */
