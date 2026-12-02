@@ -56,6 +56,10 @@ public class MainActivity extends Activity {
     private static final String HOST = "app.local";
     private static final String START = "https://" + HOST + "/index.html";
     private static final int REQ_PICK = 1001;
+    private static final int REQ_VPN = 501;
+
+    /** 系统 VPN 授权回来后要不要立刻接管：只有「现在就要断网」才是 true */
+    boolean vpnStartAfterConsent = true;
     private static final int REQ_NOTIFY = 1002;
     private static final int REQ_CAM = 1003;
     private static final int READY_TIMEOUT = 9000;
@@ -156,6 +160,7 @@ public class MainActivity extends Activity {
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
+        WebView.setWebContentsDebuggingEnabled(true); // TEMP-DEBUG
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(false);
@@ -550,6 +555,65 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setDeviceName(String n) {
             LanSync.saveName(act, n);
+        }
+
+        /** 夜间守卫 */
+        @JavascriptInterface
+        public String guardInfo() {
+            return NightGuard.infoJson(act);
+        }
+
+        @JavascriptInterface
+        public String guardSave(String json) {
+            try { ((MainActivity) act).askNotify(); } catch (Exception ignored) {}
+            return NightGuard.save(act, json);
+        }
+
+        /** 开断网：没授权过就先弹系统的「允许 VPN」，授权回来后 onActivityResult 接着开 */
+        @JavascriptInterface
+        public String guardStart() {
+            try { ((MainActivity) act).askNotify(); } catch (Exception ignored) {}
+            try {
+                Intent v = android.net.VpnService.prepare(act);
+                if (v != null) {
+                    ((MainActivity) act).vpnStartAfterConsent = true;
+                    ((MainActivity) act).startActivityForResult(v, 501);
+                    return "consent";
+                }
+            } catch (Throwable t) {
+                return "err";
+            }
+            NightGuard.startNow(act);
+            return "on";
+        }
+
+        /** 只申请「允许 VPN」，不立刻接管：开守卫时先把授权拿到手 */
+        @JavascriptInterface
+        public String guardAsk() {
+            try {
+                Intent v = android.net.VpnService.prepare(act);
+                if (v == null) return "ok";
+                ((MainActivity) act).vpnStartAfterConsent = false;
+                ((MainActivity) act).startActivityForResult(v, 501);
+                return "consent";
+            } catch (Throwable t) {
+                return "err";
+            }
+        }
+
+        @JavascriptInterface
+        public void guardStop() {
+            NightGuard.stopService(act);
+        }
+
+        @JavascriptInterface
+        public void guardRelease(int minutes) {
+            NightGuard.release(act, minutes);
+        }
+
+        @JavascriptInterface
+        public void guardOff() {
+            NightGuard.off(act);
         }
 
         private WebView wv() {
@@ -1047,6 +1111,12 @@ public class MainActivity extends Activity {
             }
             fileCb.onReceiveValue(out);
             fileCb = null;
+            return;
+        }
+        if (req == 501) {
+            // 系统 VPN 授权回来：这次是要立刻接管才接上，只是预先授权就不动
+            if (res == Activity.RESULT_OK && vpnStartAfterConsent) NightGuard.startNow(this);
+            vpnStartAfterConsent = true;
             return;
         }
         super.onActivityResult(req, res, data);

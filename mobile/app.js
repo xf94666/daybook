@@ -41,7 +41,7 @@
   const LIM_MIN = 50, LIM_MAX = 5000;
   const BOOT_LIMITS = [1000, 2000, 4000, 0];
   const BOOT_LABEL = { 1000: '1 秒', 2000: '2 秒', 4000: '4 秒', 0: '关闭' };
-  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000, reorder: false, discover: false, name: '', tabs: ['today', 'line', 'count', 'review', 'settings'] };
+  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000, reorder: false, discover: false, name: '', guard: { on: false, mode: 'block', start: 1410, end: 390 }, tabs: ['today', 'line', 'count', 'review', 'settings'] };
   const TAB_KEYS = ['today', 'line', 'count', 'review', 'settings'];
   const TAB_NAME = { today: '今天', line: '时间线', count: '倒计时', review: '回顾', settings: '设置' };
 
@@ -76,7 +76,20 @@
     out.lite = s.lite === true;
     // 设备名：同步时对方看到的名字，最多 16 个字，留空就用机型
     out.name = String(s.name == null ? '' : s.name).replace(/["`\\]/g, '').trim().slice(0, 16);
+    // 夜间守卫：时段与模式，壳层按它排闹钟、到点断网
+    const g = (s.guard && typeof s.guard === 'object') ? s.guard : {};
+    out.guard = {
+      on: g.on === true,
+      mode: g.mode === 'remind' ? 'remind' : 'block',
+      start: clampMin(g.start, SET_DEF.guard.start),
+      end: clampMin(g.end, SET_DEF.guard.end),
+    };
     return out;
+  }
+  function clampMin(v, dft) {
+    const n = Math.round(Number(v));
+    if (!isFinite(n) || n < 0 || n > 1439) return dft;
+    return n;
   }
   function set() {
     if (!db.settings) db.settings = normSet(null);
@@ -535,6 +548,7 @@
     recEditId = rec ? rec.id : 0;
     const bar = $('recBar');
     bar.hidden = false;
+    document.body.classList.add('rec');
     $('recTxt').value = rec ? rec.text : '';
     $('recTxt').placeholder = rec ? '改这一条，回车就存' : '记下这一刻，回车就存';
     $('recSend').textContent = rec ? '存' : '记';
@@ -542,6 +556,7 @@
   }
   function closeRec() {
     recEditId = 0;
+    document.body.classList.remove('rec');
     $('recBar').hidden = true;
     $('recTxt').value = '';
     try { $('recTxt').blur(); } catch (e) {}
@@ -1469,6 +1484,7 @@
     $('setLogNote').textContent = LEVEL_LABEL[st.logLevel];
     $('setLimNote').textContent = st.logLimit + ' 条';
     $('setOrderNote').textContent = '5 个 · 第 ' + (st.tabs.indexOf('line') + 1) + ' 位是时间线';
+    try { $('guardVal').textContent = guardLabel(); } catch (e) {}
     try {
       $('nameVal').textContent = st.name ? st.name : (deviceName() || '自动');
     } catch (e) { $('nameVal').textContent = '—'; }
@@ -1686,6 +1702,8 @@
   function setView(v) {
     if (view !== 'settings' && v !== view) lastView = view;
     view = v;
+    // 离开时间线时收掉「记下这一刻」输入条，避免它留在别的页面上
+    if (v !== 'line' && !$('recBar').hidden) closeRec();
     ['today', 'line', 'review', 'count', 'settings'].forEach((k) => $('v-' + k).classList.toggle('on', k === v));
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
     $('dock').style.display = v === 'today' ? 'block' : 'none';
@@ -1713,6 +1731,7 @@
     if ($('storeVeil').classList.contains('show')) { $('storeVeil').classList.remove('show'); return true; }
     if ($('ordVeil').classList.contains('show')) { $('ordVeil').classList.remove('show'); return true; }
     if ($('nameVeil').classList.contains('show')) { $('nameVeil').classList.remove('show'); return true; }
+    if ($('guardVeil').classList.contains('show')) { $('guardVeil').classList.remove('show'); guardPoll(false); return true; }
     if ($('camVeil').classList.contains('show')) { closeCam(); return true; }
     if ($('cfmVeil').classList.contains('show')) { closeCfm(); return true; }
     if ($('pickVeil').classList.contains('show')) { closePick(); return true; }
@@ -2905,6 +2924,41 @@
   $('nameVeil').addEventListener('click', (e) => { if (e.target === $('nameVeil')) $('nameVeil').classList.remove('show'); });
   $('nameSave').addEventListener('click', saveDeviceName);
   $('nameTxt').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveDeviceName(); } });
+
+  // 夜间守卫
+  $('rowGuard').addEventListener('click', () => { renderGuard(); $('guardVeil').classList.add('show'); guardPoll(true); });
+  const closeGuard = () => { $('guardVeil').classList.remove('show'); guardPoll(false); };
+  $('guardClose').addEventListener('click', closeGuard);
+  $('guardVeil').addEventListener('click', (e) => { if (e.target === $('guardVeil')) closeGuard(); });
+  $('guardSwitch').addEventListener('click', () => guardSave({ on: !guardCfg().on }));
+  $('guardStart').addEventListener('change', () => guardSave({ start: toMin($('guardStart').value) }));
+  $('guardEnd').addEventListener('change', () => guardSave({ end: toMin($('guardEnd').value) }));
+  document.querySelectorAll('#guardMode button').forEach((b) => {
+    b.addEventListener('click', () => guardSave({ mode: b.dataset.mode }));
+  });
+  // 临时放行必须长按 1.5 秒：手一滑就放开，等于白设
+  let freeTimer = 0, freeDone = false;
+  $('guardFree').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    freeDone = false;
+    clearTimeout(freeTimer);
+    freeTimer = setTimeout(() => {
+      freeDone = true;
+      const api = guardApi();
+      if (!api || !api.guardRelease) { toast('临时放行只在 App 里有效'); return; }
+      try { api.guardRelease(10); } catch (err) {}
+      toast('放行 10 分钟，到点自动接回来');
+      setTimeout(renderGuard, 800);
+    }, 1500);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => {
+    $('guardFree').addEventListener(ev, () => { if (freeTimer) { clearTimeout(freeTimer); freeTimer = 0; } });
+  });
+  $('guardFree').addEventListener('click', (e) => {
+    e.preventDefault();
+    if (!freeDone) toast('长按 1.5 秒才放行');
+    freeDone = false;
+  });
   $('ordClose').addEventListener('click', () => $('ordVeil').classList.remove('show'));
   $('ordVeil').addEventListener('click', (e) => { if (e.target === $('ordVeil')) $('ordVeil').classList.remove('show'); });
 
@@ -3019,8 +3073,123 @@
     renderPeers();
     toast(raw ? '设备名改成「' + raw + '」' : '已改回机型名');
   }
-  function renderEnv() {
-    const d = envData();
+  // ── 夜间守卫：时段 + 只提醒/强制断网 + 熬夜统计 ──
+  const hm = (m) => pad(Math.floor(Number(m) / 60) % 24) + ':' + pad(Number(m) % 60);
+  const toMin = (s) => {
+    const p = String(s || '').split(':');
+    const h = Number(p[0]), mi = Number(p[1]);
+    if (!isFinite(h) || !isFinite(mi)) return 0;
+    return clampMin(h * 60 + mi, 0);
+  };
+  const guardCfg = () => set().guard || SET_DEF.guard;
+  function inWin(s, e) {
+    const d = new Date();
+    const m = d.getHours() * 60 + d.getMinutes();
+    if (s === e) return false;
+    return s < e ? (m >= s && m < e) : (m >= s || m < e);
+  }
+  const guardApi = () => (window.PlanApp && window.PlanApp.guardInfo) ? window.PlanApp : null;
+  function guardState() {
+    const api = guardApi();
+    if (!api) return null;
+    try { return JSON.parse(api.guardInfo()); } catch (e) { return null; }
+  }
+  function guardLabel() {
+    const g = guardCfg();
+    if (!g.on) return '没开';
+    const st = guardState();
+    return hm(g.start) + '–' + hm(g.end) + ' · ' + (g.mode === 'remind' ? '只提醒' : '断网')
+      + (st && st.live ? ' · 断网中' : '');
+  }
+  /** 存规则并推给壳层：排闹钟，必要时立刻接管网络 */
+  function guardSave(patch) {
+    const g = Object.assign({}, guardCfg(), patch || {});
+    db.settings = Object.assign({}, set(), { guard: g });
+    save();
+    let r = 'ok';
+    const api = guardApi();
+    if (api && api.guardSave) {
+      try {
+        r = String(api.guardSave(JSON.stringify({ on: g.on, mode: g.mode, start: g.start, end: g.end })) || 'ok');
+      } catch (e) { r = 'err'; }
+    }
+    if (r === 'need_start') guardVpn();
+    if (g.on && g.mode === 'block' && api && api.guardAsk) {
+      try { api.guardAsk(); } catch (e) {}
+    }
+    logEvent('action', '夜间守卫：' + (g.on ? hm(g.start) + '–' + hm(g.end) + (g.mode === 'remind' ? ' 只提醒' : ' 断网') : '关掉'));
+    renderGuard();
+    renderSettings();
+  }
+  /** 现在就把网络接管掉（不在时段内也会断，用于「立即生效」） */
+  function guardVpn() {
+    const api = guardApi();
+    if (!api || !api.guardStart) { toast('断网只在 App 里生效'); return; }
+    try {
+      const r = String(api.guardStart() || '');
+      if (r === 'consent') toast('系统会弹「允许 VPN」，点确定才生效');
+      else if (r === 'on') toast('守卫已接管网络');
+      else if (r === 'err') toast('这台设备没允许 VPN，断网起不来');
+    } catch (e) {}
+  }
+  function guardNowText() {
+    const g = guardCfg(), st = guardState();
+    if (!g.on) return '未开启';
+    if (st && st.live) return '断网中 · ' + hm(g.end) + ' 自动解除';
+    if (st && st.pause > 0) return '临时放行 · 还有 ' + Math.ceil(st.pause / 60000) + ' 分钟';
+    if (st && st.inWin) return '在时段内 · ' + (g.mode === 'remind' ? '只提醒，没断网' : '断网没起来');
+    return '待生效 · 下次 ' + hm(g.start);
+  }
+  /** 收工时间：从时间线的记录倒推，凌晨 0–5 点算前一天熬夜 */
+  function nightStats() {
+    const days = {};
+    (db.recs || []).forEach((r) => {
+      if (!r || !r.day || !r.at) return;
+      const d = new Date(r.at);
+      if (isNaN(d.getTime())) return;
+      let m = d.getHours() * 60 + d.getMinutes();
+      if (m < 300) m += 1440;
+      if (!(days[r.day] >= m)) days[r.day] = m;
+    });
+    const keys = Object.keys(days).sort().slice(-30);
+    const vals = keys.map((k) => days[k]);
+    const max = vals.length ? Math.max.apply(null, vals) : 0;
+    const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
+    const late = vals.filter((v) => v > 1410).length;
+    return { n: vals.length, max, avg, late };
+  }
+  const lateHM = (m) => (m >= 1440 ? '次日 ' + hm(m - 1440) : hm(m));
+  function renderGuard() {
+    const g = guardCfg();
+    const sw = $('guardSwitch');
+    if (sw) sw.setAttribute('aria-checked', g.on ? 'true' : 'false');
+    if ($('guardStart')) $('guardStart').value = hm(g.start);
+    if ($('guardEnd')) $('guardEnd').value = hm(g.end);
+    document.querySelectorAll('#guardMode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === g.mode));
+    const now = $('guardNow');
+    if (now) now.textContent = guardNowText();
+    const box = $('guardStat');
+    if (!box) return;
+    box.innerHTML = '';
+    const s = nightStats();
+    const best = s.n ? lateHM(s.max) : '还没有记录';
+    box.append(
+      envRow('最晚收工', best, s.n ? '近 ' + s.n + ' 天里最晚的一条记录' : '先在时间线记几条，这里就有数了'),
+      envRow('平均收工', s.n ? lateHM(s.avg) : '—'),
+      envRow('23:30 后', s.n ? s.late + ' / ' + s.n + ' 天' : '—',
+        s.late ? '这几天晚上，网都该断着' : '还不错，都收得住')
+    );
+  }
+  let guardTimer = 0;
+  function guardPoll(on) {
+    if (guardTimer) { clearInterval(guardTimer); guardTimer = 0; }
+    if (!on) return;
+    guardTimer = setInterval(() => {
+      try { const n = $('guardNow'); if (n) n.textContent = guardNowText(); } catch (e) {}
+    }, 2000);
+  }
+
+  function renderEnv() {    const d = envData();
     const box = $('envList');
     if (!box) return;
     box.innerHTML = '';
@@ -3086,6 +3255,15 @@
   setView('today');
   syncLanBoot();
   syncReminders();
+  // 到点还在用：行吧，先嘴上劝一句（真管人靠断网那档）
+  setTimeout(() => {
+    try {
+      const g = guardCfg();
+      if (g.on && g.mode === 'remind' && inWin(g.start, g.end)) {
+        toast('已经过了 ' + hm(g.start) + '，记一条就收工吧');
+      }
+    } catch (e) {}
+  }, 1500);
   window.addEventListener('resize', fitPad);
   window.addEventListener('orientationchange', () => setTimeout(fitPad, 260));
   if (window.ResizeObserver) new ResizeObserver(fitPad).observe(document.getElementById('bottom'));

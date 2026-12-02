@@ -350,6 +350,18 @@
     </div>
 
     <div class="sgroup">
+      <div class="gtitle">用户</div>
+      <button class="rrow" id="rowName">
+        <span class="rmain"><span class="rname">用户名</span><span class="rsub">传输时对方在设备列表里看到的就是它</span></span>
+        <span class="rval" id="nameVal">—</span><b class="rchev">›</b>
+      </button>
+      <div class="rrow asrow" id="rowMulti" aria-disabled="true">
+        <span class="rmain"><span class="rname">多用户</span><span class="rsub">一台设备上几个人各记各的，还没做</span></span>
+        <span class="rval">预留</span>
+      </div>
+    </div>
+
+    <div class="sgroup">
       <div class="gtitle">数据</div>
       <button class="rrow" id="exportBtn">
         <span class="rmain"><span class="rname">导出备份</span><span class="rsub">把计划、小结、倒计时打包导出</span></span>
@@ -411,6 +423,14 @@
     </div>
 
     <div class="sgroup">
+      <div class="gtitle">自控</div>
+      <button class="rrow" id="rowGuard">
+        <span class="rmain"><span class="rname">夜间守卫</span><span class="rsub">到点提醒，狠一点就把网直接掐掉</span></span>
+        <span class="rval" id="guardVal">没开</span><b class="rchev">›</b>
+      </button>
+    </div>
+
+    <div class="sgroup">
       <div class="gtitle">设备</div>
       <button class="rrow" id="rowEnv">
         <span class="rmain"><span class="rname">环境检测</span><span class="rsub">系统、WebView、内存、渲染进程一看就知道</span></span>
@@ -424,10 +444,6 @@
 
     <div class="sgroup">
       <div class="gtitle">局域网</div>
-      <button class="rrow" id="rowName">
-        <span class="rmain"><span class="rname">设备名称</span><span class="rsub">对方搜到你时看到的就是这个名字</span></span>
-        <span class="rval" id="nameVal">—</span><b class="rchev">›</b>
-      </button>
       <div class="rrow asrow">
         <span class="rmain"><span class="rname">允许被发现</span><span class="rsub">同一 Wi-Fi 下的另一台能搜到这台</span></span>
         <button class="switch" id="setDiscover" role="switch" aria-checked="false" aria-label="允许被发现"><i></i></button>
@@ -493,10 +509,39 @@
   </div>
 </div>
 
+<div class="veil" id="guardVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">夜间守卫</div>
+      <button class="snav" id="guardClose" aria-label="关闭">×</button>
+    </div>
+    <div class="rrow asrow">
+      <span class="rmain"><span class="rname">开启守卫</span><span class="rsub">只在下面这个时段内起作用</span></span>
+      <button class="switch" id="guardSwitch" role="switch" aria-checked="false" aria-label="开启守卫"><i></i></button>
+    </div>
+    <div class="guardtime">
+      <input class="tinput" id="guardStart" type="time" value="23:30" aria-label="开始时间">
+      <span class="tsep">到</span>
+      <input class="tinput" id="guardEnd" type="time" value="06:30" aria-label="结束时间">
+      <span class="tend">次日</span>
+    </div>
+    <div class="gseg" id="guardMode">
+      <button data-mode="remind">只提醒</button>
+      <button data-mode="block">强制断网</button>
+    </div>
+    <div class="envbox" id="guardStat"></div>
+    <p class="optnote" id="guardTip">强制断网会在开始时间接管这台设备的所有流量，只放行本机自己。系统会弹一次「允许 VPN」，同意后到点自动生效、到点自动解除。</p>
+    <div class="sheetfoot">
+      <span class="h" id="guardNow">未开启</span>
+      <button id="guardFree">临时放行 10 分钟</button>
+    </div>
+  </div>
+</div>
+
 <div class="veil" id="nameVeil">
   <div class="sheet">
     <div class="sheethead">
-      <div class="t serif">设备名称</div>
+      <div class="t serif">用户名</div>
       <button class="snav" id="nameClose" aria-label="关闭">×</button>
     </div>
     <div class="namebox">

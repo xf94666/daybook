@@ -59,9 +59,10 @@
   .tlempty{padding:56px 12px;text-align:center;color:#8d9cb3}
   .tlempty b{display:block;font-size:15px;color:#41506b;margin-bottom:6px}
   .tlempty span{font-size:12.5px}
-  .tladd{position:fixed;right:18px;bottom:calc(env(safe-area-inset-bottom) + 80px);z-index:5}
+  .tladd{position:fixed;right:18px;bottom:80px;bottom:calc(env(safe-area-inset-bottom) + 80px);z-index:5}
+  body.rec .tladd{opacity:0;pointer-events:none}
   .recbar{
-    position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 62px);z-index:6;
+    position:fixed;left:0;right:0;bottom:62px;bottom:calc(env(safe-area-inset-bottom) + 62px);z-index:6;
     display:flex;gap:8px;padding:10px 14px;background:#fff;
     box-shadow:0 -12px 26px -20px rgba(16,30,58,.55);
   }
@@ -96,6 +97,24 @@
   .emain{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
   .eval{font-size:13.5px;color:var(--ink2);word-break:break-all}
   .ehint{font-size:11.5px;color:#9aa9bf;word-break:break-all}
+  /* 夜间守卫 */
+  .rrow[aria-disabled="true"]{opacity:.5}
+  .guardtime{display:flex;align-items:center;gap:8px;padding:6px 4px 10px}
+  .tinput{
+    flex:1;min-width:0;border:1px solid var(--line2);border-radius:12px;background:var(--soft2);
+    padding:9px 10px;font-family:inherit;font-size:14px;color:var(--ink);text-align:center;
+    font-variant-numeric:tabular-nums;-webkit-appearance:none;
+  }
+  .tinput:focus{outline:none;border-color:#b9cdf0;background:#fff}
+  .tsep{flex:none;font-size:12.5px;color:#8b9ab1}
+  .tend{flex:none;font-size:11.5px;color:#9aa9bf}
+  .gseg{display:flex;gap:8px;margin:2px 4px 12px}
+  .gseg button{
+    flex:1;border:1px solid #e4ecf8;background:#f7faff;color:#41506b;font-family:inherit;font-size:13px;
+    padding:10px 0;border-radius:12px;
+  }
+  .gseg button.on{background:#eaf1ff;border-color:#bcd3f7;color:#1c56cf;font-weight:600}
+  .guardstat .eval{font-size:14px}
   body.lite{background:#f6f9ff}
   body.lite .pcard,body.lite .ncard{box-shadow:none}
   /* 平稳模式：把重绘贵的层都关掉，滚动手感更稳 */
@@ -454,7 +473,7 @@
   .dock{padding:2px 16px 4px}
   .dockin{max-width:560px;margin:0 auto;display:flex;gap:9px;align-items:center;justify-content:center}
   .fab{
-    position:fixed;right:22px;bottom:calc(env(safe-area-inset-bottom) + 70px);z-index:9;
+    position:fixed;right:22px;bottom:70px;bottom:calc(env(safe-area-inset-bottom) + 70px);z-index:9;
     width:56px;height:56px;border:0;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;
     background:linear-gradient(145deg,var(--primary2),var(--primary));
     box-shadow:0 10px 22px -10px rgba(37,99,235,.95);transition:opacity .16s;
