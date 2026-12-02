@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#F9F8F5">
+<meta name="theme-color" content="#F6F8FC">
 <title>方向示例 v4 · 倒计时</title>
 <style>
 :root{
-  --paper:#F9F8F5; --surface:#FFFFFF; --note:#F2F0EA;
-  --ink:#17191C; --ink2:#4E545B; --mut:#8C9199;
-  --line:#E7E5DF; --line2:#D9D6CE;
-  --accent:#B85C38; --accent-s:#F6EAE4; --danger:#B4472F; --ok:#4A6B57;
+  --paper:#F6F8FC; --surface:#FFFFFF; --note:#E9EEF8;
+  --ink:#14171D; --ink2:#4A5260; --mut:#8792A3;
+  --line:#E3E8F1; --line2:#D3DAE6;
+  --accent:#2C5AA8; --accent-s:#E7EEFA; --danger:#B4472F; --ok:#3F6B52;
   --t1:18px; --t2:16px; --t3:13px; --t4:12px; --t5:11px;
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
   --r1:8px; --r2:14px; --r3:999px;
@@ -66,7 +66,7 @@ body{
   display:flex;align-items:center;gap:var(--s3);padding:14px 0;
   border-bottom:1px solid var(--line);
 }
-.crow:active{background:#FCFBF9}
+.crow:active{background:#FFFFFF}
 .crow .main{flex:1;min-width:0}
 .crow .t{font-size:var(--t2);line-height:1.4;letter-spacing:-.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .crow .s{margin-top:2px;font-size:var(--t3);color:var(--mut);font-variant-numeric:tabular-nums}
@@ -88,9 +88,9 @@ body{
   color:var(--mut);letter-spacing:.6px;
 }
 .fold svg{width:14px;height:14px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.crow.done .t,.crow.done .s{color:#A8A59E}
-.crow.done .t{text-decoration:line-through;text-decoration-color:#D5D2CA;text-decoration-thickness:1px}
-.crow.done .d{font-size:var(--t5);font-weight:400;letter-spacing:0;color:#A8A59E}
+.crow.done .t,.crow.done .s{color:#8792A3}
+.crow.done .t{text-decoration:line-through;text-decoration-color:#D3DAE6;text-decoration-thickness:1px}
+.crow.done .d{font-size:var(--t5);font-weight:400;letter-spacing:0;color:#8792A3}
 
 /* 底部 */
 .tabs{
@@ -100,7 +100,7 @@ body{
 .tabs .in{max-width:520px;margin:0 auto;display:flex}
 .tab{
   flex:1;border:0;background:none;padding:6px 0 7px;display:flex;flex-direction:column;
-  align-items:center;gap:3px;color:#9C9A94;font:inherit;font-size:var(--t5);letter-spacing:.2px;
+  align-items:center;gap:3px;color:#8792A3;font:inherit;font-size:var(--t5);letter-spacing:.2px;
 }
 .tab svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .tab.on{color:var(--ink)}

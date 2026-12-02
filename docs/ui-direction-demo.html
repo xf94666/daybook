@@ -3,23 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#F9F8F5">
+<meta name="theme-color" content="#F6F8FC">
 <title>方向示例 v2 · 今天</title>
 <style>
 :root{
   /* 12 个基色，多一个都不许加 */
-  --paper:#F9F8F5;
+  --paper:#F6F8FC;
   --surface:#FFFFFF;
-  --note:#F2F0EA;      /* 「不是任务」的材料：小结、空状态共用 */
-  --ink:#17191C;
-  --ink2:#4E545B;
-  --mut:#8C9199;
-  --line:#E7E5DF;
-  --line2:#D9D6CE;
-  --accent:#B85C38;
-  --accent-s:#F6EAE4;
+  --note:#E9EEF8;      /* 「不是任务」的材料：小结、空状态共用 */
+  --ink:#14171D;
+  --ink2:#4A5260;
+  --mut:#8792A3;
+  --line:#E3E8F1;
+  --line2:#D3DAE6;
+  --accent:#2C5AA8;
+  --accent-s:#E7EEFA;
   --danger:#B4472F;
-  --ok:#4A6B57;
+  --ok:#3F6B52;
   /* 6 档字号 */
   --t1:18px; --t2:16px; --t3:13px; --t4:12px; --t5:11px;
   /* 间距：4 的倍数 */
@@ -52,8 +52,8 @@ body{
   font-size:var(--t2);font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:-.2px;
 }
 .wd.has b{color:var(--ink)}
-.wd.on{color:var(--ink)}
-.wd.on b{background:var(--ink);color:#fff;font-weight:600}
+.wd.on{color:var(--accent)}
+.wd.on b{background:var(--accent);color:#FFFFFF;font-weight:600}
 .wd:active b{background:var(--note)}
 .wcal{
   flex:none;width:34px;height:34px;margin-left:var(--s1);border:0;background:none;padding:0;
@@ -75,18 +75,18 @@ body{
 }
 .tk{
   flex:none;width:22px;height:22px;margin-top:1px;border-radius:50%;padding:0;
-  border:1.5px solid #C6C3BB;background:transparent;position:relative;
+  border:1.5px solid #D3DAE6;background:transparent;position:relative;
   transition:border-color .15s,background .15s;
 }
 .tk[aria-checked="true"]{background:var(--ink);border-color:var(--ink)}
 .tk[aria-checked="true"]::after{
   content:"";position:absolute;left:7px;top:4px;width:4.5px;height:8px;
-  border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(42deg);
+  border:solid #FFFFFF;border-width:0 1.5px 1.5px 0;transform:rotate(42deg);
 }
 .tk:active{border-color:var(--ink)}
 .tx{flex:1;min-width:0;font-size:var(--t2);line-height:1.5;padding-top:1px;word-break:break-word}
-.task.done .tx{color:#9C9A94;text-decoration:line-through;text-decoration-color:#CFCCC4;text-decoration-thickness:1px}
-.more{flex:none;width:26px;height:26px;margin-top:-2px;border:0;background:none;padding:0;color:#BEBAB2;border-radius:var(--r1)}
+.task.done .tx{color:#8792A3;text-decoration:line-through;text-decoration-color:#D3DAE6;text-decoration-thickness:1px}
+.more{flex:none;width:26px;height:26px;margin-top:-2px;border:0;background:none;padding:0;color:#8792A3;border-radius:var(--r1)}
 .more svg{width:15px;height:15px;fill:currentColor;display:block;margin:0 auto}
 
 /* 组标题：把「待办」和「已完成」在结构上分开，而不是靠删除线让人自己认 */
@@ -100,7 +100,7 @@ body{
   display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;
   padding:var(--s3) 0 var(--s4);font:inherit;font-size:var(--t3);color:var(--mut);
 }
-.add b{font-weight:400;font-size:18px;line-height:1;color:#BEBAB2;margin-top:-1px}
+.add b{font-weight:400;font-size:18px;line-height:1;color:#8792A3;margin-top:-1px}
 
 /* 「接下来」：把倒计时里最近的一件接到今天页，页面不再是断的 */
 .next{
@@ -130,17 +130,17 @@ body{
   flex:1;min-width:0;border:0;background:none;font:inherit;font-size:var(--t2);
   padding:9px 0;color:var(--ink);outline:none;
 }
-.composer input::placeholder{color:#B4B1A9}
+.composer input::placeholder{color:#8792A3}
 .send{
   flex:none;width:32px;height:32px;border:0;border-radius:50%;background:var(--accent);
   display:flex;align-items:center;justify-content:center;
 }
-.send svg{width:17px;height:17px;stroke:#fff;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.send svg{width:17px;height:17px;stroke:#FFFFFF;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
 
 .tabs{display:flex;padding-bottom:env(safe-area-inset-bottom)}
 .tab{
   flex:1;border:0;background:none;padding:6px 0 7px;display:flex;flex-direction:column;
-  align-items:center;gap:3px;color:#9C9A94;font:inherit;font-size:var(--t5);letter-spacing:.2px;
+  align-items:center;gap:3px;color:#8792A3;font:inherit;font-size:var(--t5);letter-spacing:.2px;
 }
 .tab svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .tab.on{color:var(--ink)}
