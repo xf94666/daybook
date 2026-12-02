@@ -265,7 +265,7 @@
     list.innerHTML = '';
     list.classList.add('reorder');
     if (!items.length) {
-      list.innerHTML = '<li class="empty"><div class="bubble"><span>＋</span></div><p>这一天还没有计划</p><small>点＋就能写一条</small></li>';
+      list.innerHTML = '<li class="empty"><div class="bubble"><span>＋</span></div><p>当日暂无计划</p><small>点击 ＋ 添加</small></li>';
       const bub = list.querySelector('.bubble');
       if (bub) bub.addEventListener('click', addBlank);
     }
@@ -323,14 +323,14 @@
     $('ringNum').textContent = total ? pct + '%' : '—';
     $('ptext').classList.toggle('done', total > 0 && done === total);
     if (!total) {
-      $('plabel').textContent = '还没有计划';
+      $('plabel').textContent = '暂无计划';
       $('psub').textContent = '写一条，从最小的一件事开始';
     } else if (done === total) {
       $('plabel').textContent = '全部完成 🎉';
       $('psub').textContent = '共 ' + total + ' 件，今天收工';
     } else {
       $('plabel').textContent = '已完成 ' + done + ' / ' + total;
-      $('psub').textContent = '还剩 ' + (total - done) + ' 件没做';
+      $('psub').textContent = '待完成 ' + (total - done) + ' 件';
     }
 
     // 小结 / 日记
@@ -482,7 +482,7 @@
     if (!bar) return;
     const list = (day === todayStr()) ? carryItems() : [];
     if (!list.length) { bar.hidden = true; return; }
-    $('carryTxt').textContent = '昨天还有 ' + list.length + ' 条没做完';
+    $('carryTxt').textContent = '昨日有 ' + list.length + ' 条未完成';
     bar.hidden = false;
   }
 
@@ -745,7 +745,7 @@
     if (!box) return;
     box.innerHTML = '';
     if (!list.length) {
-      box.innerHTML = '<div class="tempty">还没有删掉的计划</div>';
+      box.innerHTML = '<div class="tempty">回收站为空</div>';
       return;
     }
     list.forEach((it) => {
@@ -806,14 +806,14 @@
     }
     $('histSum').textContent = q
       ? (days.length ? '命中 ' + days.length + ' 天' : '没找到相关的记录')
-      : (all.length ? all.length + ' 天记录 · 共 ' + db.items.length + ' 条' : '还没有记录');
+      : (all.length ? all.length + ' 天记录 · 共 ' + db.items.length + ' 条' : '暂无记录');
 
     const box = $('histList');
     box.innerHTML = '';
     if (!days.length) {
       box.innerHTML = q
         ? '<div class="empty"><div class="bubble"><span>?</span></div><p>没有匹配的记录</p><small>换个关键词试试</small></div>'
-        : '<div class="empty"><div class="bubble"><span>＋</span></div><p>还没有任何记录</p><small>从今天的第一条开始</small></div>';
+        : '<div class="empty"><div class="bubble"><span>＋</span></div><p>暂无记录</p><small>点击 ＋ 添加</small></div>';
       return;
     }
 
@@ -960,7 +960,7 @@
   function applyRange() {
     const st = $('rngStart').value, en = $('rngEnd').value;
     if (!st || !en) { toast('两个日期都要选'); return; }
-    if (st > en) { toast('开始不能晚于结束'); return; }
+    if (st > en) { toast('开始时间不能晚于结束时间'); return; }
     if (diffDays(st, en) >= HM_MAX_DAYS) { toast('范围最长一年'); return; }
     hmRange = { mode: 'custom', start: st, end: en };
     saveRange();
@@ -982,37 +982,38 @@
     return { cur, best };
   }
 
-  // 近 7 天小柱条：每天一根，柱子高度 = 当天完成比例，数字是条数
+  // 近 7 天小柱条：一根柱子 = 当天完成比例；柱顶不写数字，只在顶上给一个总完成率
   function renderWeekStrip(map) {
     const box = $('wStrip');
     if (!box) return;
     box.innerHTML = '';
     const t = todayStr();
     const wks = ['日', '一', '二', '三', '四', '五', '六'];
+    let allDone = 0, allTotal = 0;
     for (let i = -6; i <= 0; i++) {
       const ds = shift(t, i);
       const rec = map.get(ds);
       const total = rec ? rec.total : 0;
       const done = rec ? (rec.done || 0) : 0;
+      allDone += done; allTotal += total;
 
       const col = document.createElement('div');
-      col.className = 'wcol' + (i === 0 ? ' now' : '');
+      col.className = 'wcol' + (i === 0 ? ' now' : '') + (total ? '' : ' void');
       const bar = document.createElement('div');
       bar.className = 'wbar';
       const fill = document.createElement('i');
       fill.className = 'wfill';
-      fill.style.height = total ? Math.max(6, Math.round(done / total * 100)) + '%' : '0';
+      fill.style.height = (total && done) ? Math.max(12, Math.round(done / total * 100)) + '%' : '0';
       bar.appendChild(fill);
-      const val = document.createElement('span');
-      val.className = 'wv';
-      val.textContent = total ? done + '/' + total : '';
       const lab = document.createElement('span');
       lab.className = 'wd';
       lab.textContent = i === 0 ? '今' : wks[dateOf(ds).getDay()];
-      col.appendChild(val); col.appendChild(bar); col.appendChild(lab);
-      col.title = ds + ' · ' + (total ? done + '/' + total + ' 完成' : '没记录');
+      col.appendChild(bar); col.appendChild(lab);
+      col.title = ds + ' · ' + (total ? '完成 ' + done + '/' + total : '没有记录');
       box.appendChild(col);
     }
+    const sum = $('wSum');
+    if (sum) sum.textContent = allTotal ? Math.round(allDone / allTotal * 100) + '%' : '—';
   }
 
   function renderStats() {
@@ -1032,7 +1033,7 @@
     $('bigRate').innerHTML = rate + '<span class="pct">%</span>';
     $('bigSub').textContent = total
       ? '完成率 · ' + total + ' 条计划里完成 ' + done + ' 条' + (win === 'all' ? '' : ' · 最近 ' + win + ' 天')
-      : '完成率 · 还没有记录';
+      : '完成率 · 暂无记录';
     $('mDays').textContent = days.length;
     $('mItems').textContent = total;
     $('mStreak').textContent = streaks(new Set(days.map((d) => d.day)), todayStr()).cur;
@@ -1084,7 +1085,7 @@
     const spanTxt = st === en ? cnDate(st) : cnDate(st) + ' – ' + cnDate(en);
     $('hmTip').textContent = spanTxt + ' · ' + (days.length
       ? '点有颜色的格子可跳回那天'
-      : '还没有记录，连着记几天格子就会亮起来');
+      : '暂无记录，记录后显示');
     renderHmSide(its, st, en);
   }
 
@@ -1289,7 +1290,7 @@
 
   function importFile(file) {
     if (/\.zip$/i.test(file.name || '')) {
-      if (!(window.PlanApp && window.PlanApp.unzipText)) { toast('这个版本还不能导入压缩包'); return; }
+      if (!(window.PlanApp && window.PlanApp.unzipText)) { toast('当前版本不支持导入压缩包'); return; }
       const fz = new FileReader();
       fz.onload = () => {
         const s = String(fz.result || '');
@@ -1327,7 +1328,7 @@
     return a.id - b.id;
   }
   function cdMeta(c) {
-    if (!c.due) return '还没有截止日期 · 点一下补上';
+    if (!c.due) return '未设置截止日期';
     const d = dateOf(c.due), n = cdDays(c);
     let s = (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + WEEK[d.getDay()];
     if (n > 0) s += ' · 还剩 ' + n + ' 天';
@@ -1351,15 +1352,15 @@
     const live = all.filter((c) => !c.done);
     const soon = live.filter((c) => c.due && cdDays(c) >= 0);
     $('cSum').textContent = !all.length
-      ? '还没有节点 · 先加一条，日期可以之后再补'
+      ? '暂无节点'
       : (live.length
         ? live.length + ' 个待处理' + (soon.length ? ' · 最近 ' + cnDate(soon[0].due) + '（' + (cdDays(soon[0]) === 0 ? '今天' : '还剩 ' + cdDays(soon[0]) + ' 天') + '）' : '')
-        : '全部处理完了');
+        : '已全部完成');
 
     const box = $('cList');
     box.innerHTML = '';
     if (!all.length) {
-      box.innerHTML = '<li class="empty"><div class="bubble"><span>＋</span></div><p>还没有倒计时的事项</p><small>点＋直接写一件事，截止日期以后再补</small></li>';
+      box.innerHTML = '<li class="empty"><div class="bubble"><span>＋</span></div><p>暂无倒计时</p><small>点击 ＋ 添加</small></li>';
       const bub = box.querySelector('.bubble');
       if (bub) bub.addEventListener('click', addCdBlank);
       return;
@@ -1630,7 +1631,7 @@
     return pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
   }
   function diagText() {
-    let ver = '浏览器';
+    let ver = '网页预览';
     if (window.PlanApp) { try { ver = 'App ' + window.PlanApp.version(); } catch (e) {} }
     const head = '每日计划 · 诊断日志\n'
       + '版本：' + ver + '\n'
@@ -1640,7 +1641,7 @@
     return head + logs.map((l) => '[' + l.t + '] ' + l.k + '  ' + l.m).join('\n');
   }
   function renderDiag() {
-    let ver = '浏览器';
+    let ver = '网页预览';
     if (window.PlanApp) { try { ver = 'App ' + window.PlanApp.version(); } catch (e) {} }
     let size = 0;
     try { const raw = localStorage.getItem(KEY); size = raw ? raw.length : 0; } catch (e) {}
@@ -1648,8 +1649,7 @@
       ['版本', ver],
       ['数据', db.items.length + ' 条计划 / ' + (db.countdowns || []).length + ' 个倒计时 / ' + (db.trash || []).length + ' 条回收站'],
       ['本机存储', size ? (Math.round(size / 1024 * 10) / 10) + ' KB' : '—'],
-      ['日志', logs.length + ' 条（面板保留 ' + set().logLimit + ' · ' + LEVEL_LABEL[set().logLevel]
-        + (set().protectErr ? ' · 错误单独保留' : '') + '）']
+      ['日志', logs.length + ' 条 · 保留 ' + set().logLimit]
     ];
     if (window.PlanApp && window.PlanApp.logFileInfo) {
       try {
@@ -1681,7 +1681,7 @@
     const box = $('dlogBox');
     box.innerHTML = '';
     if (!logs.length) {
-      box.innerHTML = '<div class="dempty">还没有日志</div>';
+      box.innerHTML = '<div class="dempty">暂无日志</div>';
       return;
     }
     // 上限可以开很大，但面板一次只渲染最近 200 条，免得几千条 DOM 卡住
@@ -1690,7 +1690,7 @@
     if (logs.length > SHOW) {
       const tip = document.createElement('div');
       tip.className = 'dempty';
-      tip.textContent = '只显示最近 ' + SHOW + ' 条（共 ' + logs.length + ' 条，导出可拿全部）';
+      tip.textContent = '仅显示最近 ' + SHOW + ' 条';
       box.appendChild(tip);
     }
     shown.reverse().forEach((l) => {
@@ -1747,7 +1747,7 @@
   function reportText(maxLogs) {
     const st = set();
     const L = ['[每日计划] 反馈', ''];
-    let ver = '浏览器';
+    let ver = '网页预览';
     try { if (window.PlanApp) ver = 'App ' + window.PlanApp.version(); } catch (e) {}
     L.push('- 版本：' + ver);
     try { if (window.PlanApp && window.PlanApp.device) L.push('- 设备：' + window.PlanApp.device()); } catch (e) {}
@@ -1962,20 +1962,20 @@
   $('trashVeil').addEventListener('click', (e) => { if (e.target === $('trashVeil')) $('trashVeil').classList.remove('show'); });
   $('trashBtn').addEventListener('click', () => { renderTrash(); $('trashVeil').classList.add('show'); });
   $('rowStat').addEventListener('click', () => {
-    openOpt('统计范围', '回顾页的完成率、记录天数和连续天数都按这段时间来算。',
+    openOpt('统计范围', '完成率与天数按此范围统计。',
       STAT_WINS.map((v) => ({ v: v, t: STAT_LABEL[v] })), set().statsWin, (v) => {
         set().statsWin = v; save(); renderSettings(); renderStats();
       });
   });
   $('rowBoot').addEventListener('click', () => {
-    openOpt('启动慢提醒', '启动耗时超过所选时长时，往诊断日志里记一条，方便回看哪几次卡了。',
+    openOpt('启动慢提醒', '超过设定时长后写入日志。',
       BOOT_LIMITS.map((v) => ({ v: v, t: v ? '超过 ' + BOOT_LABEL[v] : BOOT_LABEL[v] })), set().bootLimit, (v) => {
         set().bootLimit = v; save(); renderSettings();
         logEvent('action', '启动慢提醒改为「' + BOOT_LABEL[v] + '」');
       });
   });
   $('rowLog').addEventListener('click', () => {
-    openOpt('记录级别', '决定哪些事件真的写进诊断日志文件，也决定诊断面板里显示哪些。选「仅错误」只留失败和异常。',
+    openOpt('记录级别', '决定写入日志的事件范围。',
       LOG_LEVELS.map((v) => ({ v: v, t: LEVEL_LABEL[v] })), set().logLevel, (v) => {
         set().logLevel = v; save(); renderSettings();
         logEvent('action', '日志级别改为「' + LEVEL_LABEL[v] + '」');
@@ -1984,7 +1984,7 @@
   $('rowLim').addEventListener('click', () => {
     const preset = LOG_LIMITS.indexOf(set().logLimit) >= 0;
     const items = LOG_LIMITS.map((v) => ({ v: v, t: String(v) + ' 条' })).concat([{ v: 'custom', t: '自定义' }]);
-    openOpt('面板显示条数', '只决定诊断面板里列出多少条。日志文件本身不截断，导出时是全部。',
+    openOpt('面板显示条数', '面板最多显示的条数。',
       items, limEditing ? 'custom' : (preset ? set().logLimit : 'custom'), (v) => {
         if (v === 'custom') {
           limEditing = true;
@@ -2084,7 +2084,7 @@
     const st = lanState();
     lanOn = !!st.on;
     $('setDiscover').setAttribute('aria-checked', lanOn ? 'true' : 'false');
-    $('lanSelfNote').textContent = (lanOn && st.ip) ? '本机 ' + st.ip + ' : ' + st.port : '对方连接时要输这 6 位';
+    $('lanSelfNote').textContent = (lanOn && st.ip) ? '本机 ' + st.ip + ' : ' + st.port : '连接时输入此码';
   }
   // 启动/重载后把 Java 那边的服务状态跟设置对齐：设置里开着就起服务，关了且服务还在就关掉
   function syncLanBoot() {
@@ -2103,7 +2103,7 @@
     const box = $('pairList');
     if (!box) return;
     const list = db.peers || [];
-    $('pairNote').textContent = list.length ? list.length + ' 台已配对' : '同一 Wi-Fi 下搜对方的设备';
+    $('pairNote').textContent = list.length ? list.length + ' 台已配对' : '搜索局域网设备';
     box.innerHTML = '';
     list.forEach((p) => {
       const row = document.createElement('div');
@@ -2129,7 +2129,7 @@
     let list = [];
     try { list = JSON.parse(window.PlanApp.lanDevices()); } catch (e) { list = []; }
     if (!list.length) {
-      if (!box.querySelector('.tempty')) box.innerHTML = '<div class="tempty">附近还没有设备</div>';
+      if (!box.querySelector('.tempty')) box.innerHTML = '<div class="tempty">未发现附近设备</div>';
       return;
     }
     box.innerHTML = '';
@@ -2303,8 +2303,8 @@
     const need = $('qrNeed');
     if (need) need.hidden = st.on;
     $('qrTip').textContent = st.on
-      ? (st.ip || '没连 Wi-Fi') + ' · ' + fmtCode(ownCode())
-      : '没开「允许被发现」';
+      ? (st.ip || '未连接 Wi-Fi') + ' · ' + fmtCode(ownCode())
+      : '未开启「允许被发现」';
     $('qrVeil').classList.add('show');
   }
 
@@ -2319,7 +2319,7 @@
     clearInterval(scanTimer);
     if (!on) {
       // 没开发现就别空转，直接说清要先开
-      $('scanList').innerHTML = '<div class="tempty">还没开「允许被发现」，开了才搜得到</div>';
+      $('scanList').innerHTML = '<div class="tempty">未开启「允许被发现」，无法搜索</div>';
       $('scanTip').textContent = '等开启';
       return;
     }
@@ -2380,7 +2380,7 @@
         logEvent('error', '局域网同步失败：' + (st.err || 'unknown'));
       } else if (n > 24) {
         clearInterval(syncTimer);
-        toast('同步超时，先别退出再试一次');
+        toast('同步超时，请重试');
       }
     }, 500);
   }
@@ -2599,8 +2599,8 @@
       toast('已停止被发现');
     } else {
       const port = window.PlanApp.lanStart(ownCode());
-      if (!port) { toast('端口被占，没开起来'); }
-      else { lanPush(); toast('已开启，别的设备能搜到这台'); }
+      if (!port) { toast('端口被占用，未能开启'); }
+      else { lanPush(); toast('已开启，其他设备可搜索到本机'); }
     }
     buzz(6);
     db.settings.discover = lanState().on;
@@ -2625,7 +2625,7 @@
     if (!window.PlanApp || !window.PlanApp.lanStart) { toast('这个版本还不支持'); return; }
     if (!lanState().on) {
       const port = window.PlanApp.lanStart(ownCode());
-      if (!port) { toast('端口被占，没开起来'); return; }
+      if (!port) { toast('端口被占用，未能开启'); return; }
     }
     db.settings.discover = true;
     save(); lanPush(); renderLan(); renderSettings(); buzz(6);
@@ -2651,7 +2651,7 @@
       $('qrNeed').hidden = true;
       drawQr();
       const st = lanState();
-      $('qrTip').textContent = (st.ip || '没连 Wi-Fi') + ' · ' + fmtCode(ownCode());
+      $('qrTip').textContent = (st.ip || '未连接 Wi-Fi') + ' · ' + fmtCode(ownCode());
     }
   }
   $('qrOpen').addEventListener('click', () => enableDiscover(false));
@@ -2664,7 +2664,7 @@
     if ($('qrVeil').classList.contains('show')) {
       drawQr();
       const st = lanState();
-      $('qrTip').textContent = (st.ip || '没连 Wi-Fi') + ' · ' + fmtCode(ownCode());
+      $('qrTip').textContent = (st.ip || '未连接 Wi-Fi') + ' · ' + fmtCode(ownCode());
     }
     logEvent('action', '更换配对码：' + db.pairCode);
   });
@@ -3084,7 +3084,7 @@
   // 精准定时：去系统的「闹钟和提醒」里开
   $('rowExact').addEventListener('click', () => {
     if (!(window.PlanApp && window.PlanApp.guardExactAsk)) { toast('这一步只在 App 里能做'); return; }
-    try { window.PlanApp.guardExactAsk(); } catch (e) { toast('没打开设置页，手动去：设置 → 应用 → 特殊权限 → 闹钟和提醒'); return; }
+    try { window.PlanApp.guardExactAsk(); } catch (e) { toast('未能打开设置页'); return; }
     toast('在系统页里允许「每日计划」设置闹钟和提醒，回来就准点了');
   });
   $('ordClose').addEventListener('click', () => $('ordVeil').classList.remove('show'));
@@ -3224,7 +3224,7 @@
   }
   function guardLabel() {
     const g = guardCfg();
-    if (!g.on) return '没开';
+    if (!g.on) return '未开启';
     const st = guardState();
     const cut = g.scope === 'picked' && (g.apps || []).length ? ' · ' + g.apps.length + ' 个应用' : '';
     return hm(g.start) + '–' + hm(g.end) + ' · ' + (g.mode === 'remind' ? '只提醒' : '断网') + cut
@@ -3259,9 +3259,9 @@
     if (!api || !api.guardStart) { toast('断网只在 App 里生效'); return; }
     try {
       const r = String(api.guardStart() || '');
-      if (r === 'consent') toast('系统会弹「允许 VPN」，点确定才生效');
+      if (r === 'consent') toast('请在系统弹窗中选择「确定」以授权 VPN');
       else if (r === 'on') toast('守卫已接管网络');
-      else if (r === 'err') toast('这台设备没允许 VPN，断网起不来');
+      else if (r === 'err') toast('设备未授权 VPN，断网未生效');
     } catch (e) {}
   }
   function guardNowText() {
@@ -3269,7 +3269,7 @@
     if (!g.on) return '未开启';
     if (st && st.live) return '断网中 · ' + hm(g.end) + ' 自动解除';
     if (st && st.pause > 0) return '临时放行 · 还有 ' + Math.ceil(st.pause / 60000) + ' 分钟';
-    if (st && st.inWin) return '在时段内 · ' + (g.mode === 'remind' ? '只提醒，没断网' : '断网没起来');
+    if (st && st.inWin) return '在时段内 · ' + (g.mode === 'remind' ? '仅提醒' : '断网未生效');
     return '待生效 · 下次 ' + hm(g.start);
   }
   /** 收工时间：从时间线的记录倒推，凌晨 0–5 点算前一天熬夜 */
@@ -3315,7 +3315,7 @@
     if (!box) return;
     box.innerHTML = '';
     const s = nightStats();
-    const best = s.n ? lateHM(s.max) : '还没有记录';
+    const best = s.n ? lateHM(s.max) : '暂无记录';
     box.append(
       envRow('最晚收工', best, s.n ? '近 ' + s.n + ' 天里最晚的一条记录' : '先在时间线记几条，这里就有数了'),
       envRow('平均收工', s.n ? lateHM(s.avg) : '—'),
@@ -3346,7 +3346,7 @@
   }
   function updateAppCount() {
     const n = appSel.size;
-    $('appCount').textContent = n ? '已选 ' + n + ' 个' : '还没选 · 等于全部';
+    $('appCount').textContent = n ? '已选 ' + n + ' 个' : '未选择 · 全部应用';
   }
   function renderAppList() {
     const box = $('appList');
@@ -3393,7 +3393,7 @@
     const apps = Array.from(appSel).slice(0, 60);
     guardSave({ scope: apps.length ? 'picked' : 'all', apps });
     closeApps();
-    toast(apps.length ? '只掐这 ' + apps.length + ' 个应用的网' : '没选应用，按全部应用处理');
+    toast(apps.length ? '已限制 ' + apps.length + ' 个应用' : '未选择应用，按全部处理');
   }
   function closeApps() {
     $('appVeil').classList.remove('show');
@@ -3408,13 +3408,13 @@
     const wv = (d.wvVer ? String(d.wvVer).split(' ')[0] : '') || '未知';
     box.append(
       envRow('机型', (d.brand ? d.brand + ' ' : '') + (d.model || '—')),
-      envRow('系统', 'Android ' + (d.release || '—') + '（SDK ' + (d.sdk || '—') + '）'),
-      envRow('WebView 内核', wv),
+      envRow('系统', 'Android ' + (d.release || '—') + ' · SDK ' + (d.sdk || '—')),
+      envRow('WebView', window.PlanApp ? wv : '—'),
       envRow('屏幕', (d.w ? d.w + ' × ' + d.h + ' dp' : '—') + (d.dpr ? ' · ' + Number(d.dpr).toFixed(2) + 'x' : '')),
-      envRow('内存可用', d.memAvail ? d.memAvail + ' MB / ' + d.memTotal + ' MB' : '—', d.lowMem ? '内存偏低' : ''),
-      envRow('存储可用', d.storFree ? fmtMB(d.storFree) + ' / ' + fmtMB(d.storTotal) : '—'),
-      envRow('渲染', d.hw === false ? '未开硬件加速' : '硬件加速正常',
-        '重建 ' + (d.crashes || 0) + ' 次 · 超时 ' + (d.timeouts || 0) + ' 次' + (d.bootMs ? ' · 上次启动 ' + d.bootMs + ' ms' : ''))
+      envRow('内存', d.memAvail ? d.memAvail + ' / ' + d.memTotal + ' MB' : '—', d.lowMem ? '偏低' : ''),
+      envRow('存储', d.storFree ? fmtMB(d.storFree) + ' / ' + fmtMB(d.storTotal) : '—'),
+      envRow('渲染', d.hw === false ? '软件渲染' : '硬件加速'),
+      envRow('页面重建', String(d.crashes || 0) + ' 次')
     );
     const tip = $('envTip');
     const errs = errList();
@@ -3424,7 +3424,7 @@
         String(errs[0].m || '').slice(0, 110),
         pad(t.getMonth() + 1) + '-' + pad(t.getDate()) + ' ' + pad(t.getHours()) + ':' + pad(t.getMinutes())));
     }
-    if (tip) tip.textContent = errs.length ? '有过报错 · 可点「修复显示」' : (d.ok === false ? '仅浏览器环境' : '当前 1 秒前');
+    if (tip) tip.textContent = errs.length ? '有报错记录' : (window.PlanApp ? '刚刚更新' : '预览模式');
     const sw = $('softSwitch');
     if (sw && window.PlanApp && window.PlanApp.softRender) {
       try { sw.setAttribute('aria-checked', window.PlanApp.softRender() ? 'true' : 'false'); } catch (e) {}
@@ -3440,9 +3440,9 @@
     const data = Number(d.dataSize) || 0;
     const apk = Number(d.apkSize) || 0;
     box.append(
-      envRow('缓存', fmtB(cache), '页面缓存、临时文件'),
-      envRow('数据', fmtB(data), '备份包、已下载的安装包'),
-      envRow('安装包', fmtB(apk), 'App 本身体积'),
+      envRow('缓存', fmtB(cache)),
+      envRow('数据', fmtB(data)),
+      envRow('安装包', fmtB(apk)),
       envRow('合计', fmtB(cache + data + apk)),
       envRow('可用空间', d.storFree ? fmtMB(d.storFree) + ' / ' + fmtMB(d.storTotal) : '—')
     );
@@ -3541,7 +3541,7 @@
         + (o.doneAt ? '（' + stamp(o.doneAt) + '）' : '');
     }
     if (k === 'count') {
-      return (o.due ? '截止 ' + cnDate(o.due) + ' · ' + (cdDays(o) === 0 ? '今天到期' : (cdDays(o) > 0 ? '还剩 ' + cdDays(o) + ' 天' : '已过 ' + (-cdDays(o)) + ' 天')) : '还没定日期')
+      return (o.due ? '截止 ' + cnDate(o.due) + ' · ' + (cdDays(o) === 0 ? '今天到期' : (cdDays(o) > 0 ? '还剩 ' + cdDays(o) + ' 天' : '已过 ' + (-cdDays(o)) + ' 天')) : '未设置日期')
         + ' · ' + (o.done ? '已完成' : '待处理');
     }
     return '记于 ' + cnDate(o.day) + ' ' + hhmm(o.at)
@@ -3564,9 +3564,7 @@
     $('detDone').setAttribute('aria-checked', (isCount && obj.done) ? 'true' : 'false');
     $('detNote').value = String(isRec ? (obj.det || '') : (obj.note || ''));
     $('detNoteLab').textContent = isRec ? '补充说明' : '详细内容';
-    $('detNote').placeholder = isRec
-      ? '这条记录还能补一句什么，比如当时的感受、后来怎么处理的'
-      : '补充具体内容：几点做、在哪、先做哪一步、要注意什么…';
+    $('detNote').placeholder = '补充内容';
     $('detMeta').textContent = detMeta(detCtx);
     $('detVeil').classList.add('show');
     document.body.classList.remove('kb');
@@ -3747,27 +3745,23 @@
 
     const wv = parseInt(String(d.wvVer || ''), 10) || 0;
     const sdk = Number(d.sdk) || 0;
-    const crashes = Number(d.crashes) || 0;
     let t = '', s = '', fix = '';
     if (sdk && sdk < SDK_MIN) {
-      t = '系统版本偏低（Android ' + (d.release || sdk) + '）';
-      s = 'WebView 内核跟不上，页面可能闪退或显示不全';
+      t = '系统版本偏低';
+      s = '建议升级系统后再使用';
       fix = 'sys';
     } else if (wv && wv < WV_MIN) {
-      t = '显示内核偏旧（WebView ' + wv + '）';
-      s = '建议更新内核，否则可能出现错位、卡顿、白屏';
+      t = 'WebView 内核版本偏低';
+      s = '建议更新内核，减少显示异常';
       fix = 'wv';
-    } else if (crashes >= 3) {
-      t = '最近有 ' + crashes + ' 次没正常起来';
-      s = '可以点「处理」重置页面，或到设置里开「平稳模式」';
-      fix = 'reset';
     } else {
+      // 渲染进程被系统回收会重建页面，但不影响数据，也不再当作异常来提示
       bar.hidden = true;
       return;
     }
     $('envWarnT').textContent = t;
     $('envWarnS').textContent = s;
-    $('envWarnFix').textContent = fix === 'reset' ? '处理' : (fix === 'sys' ? '去系统设置' : '更新内核');
+    $('envWarnFix').textContent = fix === 'sys' ? '系统设置' : '更新内核';
     $('envWarnFix').dataset.fix = fix;
     bar.hidden = false;
   }
@@ -3842,7 +3836,7 @@
     try {
       const g = guardCfg();
       if (g.on && g.mode === 'remind' && inWin(g.start, g.end)) {
-        toast('已经过了 ' + hm(g.start) + '，记一条就收工吧');
+        toast('已过 ' + hm(g.start) + '，请记录今日小结');
       }
     } catch (e) {}
   }, 1500);
