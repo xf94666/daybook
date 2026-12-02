@@ -1145,7 +1145,7 @@
     }
     const spanTxt = st === en ? cnDate(st) : cnDate(st) + ' – ' + cnDate(en);
     $('hmTip').textContent = spanTxt + ' · ' + (days.length
-      ? '点有颜色的格子可跳回那天'
+      ? '点格子可跳回那天'
       : '暂无记录，记录后显示');
     renderHmSide(its, st, en);
   }

@@ -199,6 +199,11 @@
   .next .nd{flex:none;color:var(--primary);font-weight:500;font-variant-numeric:tabular-nums}
   .next svg{flex:none;width:15px;height:15px;stroke:var(--line2);stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
 
+  /* 回顾页抬头：标题和摘要分两行，别并排挤在一起 */
+  #v-review .pagetop{display:block}
+  #v-review .pagetop h2{font-size:20px;letter-spacing:-.2px}
+  #v-review .pagetop .sub{font-size:13px;color:var(--muted);margin-top:2px}
+
   /* ═══ 顶部 ═══ */
   .hero{padding:calc(env(safe-area-inset-top) + 20px) 0 8px;display:flex;align-items:center;gap:4px}
   .nav{
@@ -458,13 +463,11 @@
 
   /* ═══ 统计 ═══ */
   .shero{
-    position:relative;overflow:hidden;padding:19px 17px 15px;margin-bottom:12px;
+    position:relative;overflow:hidden;padding:20px 18px 18px;margin-bottom:12px;
     background:linear-gradient(155deg,#FFFFFF 0%,#FFFFFF 100%);
     border:1px solid rgba(44,90,168,.12);border-radius:14px;
     box-shadow:none;
   }
-  .shero::after{content:"";position:absolute;right:-48px;top:-60px;width:170px;height:170px;border-radius:50%;
-    background:radial-gradient(circle,rgba(79,141,249,.18),rgba(79,141,249,0) 72%)}
   .big{position:relative;font-size:42px;font-weight:600;line-height:1;letter-spacing:-1.2px;color:var(--primary);font-variant-numeric:tabular-nums}
   .big .pct{font-size:18px;font-weight:500;letter-spacing:0;margin-left:2px;color:var(--primary)}
   .hs-sub{position:relative;margin-top:9px;font-size:12px;color:var(--primary)}
@@ -475,7 +478,7 @@
 
   .hmcard{
     background:#FFFFFF;border:1px solid var(--line2);border-radius:14px;
-    padding:15px 16px 13px;margin-bottom:12px;box-shadow:none;
+    padding:18px 18px 16px;margin-bottom:12px;box-shadow:none;
   }
   .hmhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:13px}
   .hmhead h3{margin:0;font-size:15px;font-weight:600;color:var(--ink);letter-spacing:.4px}
@@ -496,7 +499,7 @@
   .datefield i{font-style:normal;color:var(--line2)}
   .datefield span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .shelp{margin:8px 0 0;font-size:11px;color:var(--primary);line-height:1.7}
-  .hm-inner{width:max-content;margin:0 auto}
+  .hm-inner{width:max-content;margin:0}
   .hm-months{display:none}
   .hm-months span{font-size:11px;color:var(--muted);white-space:nowrap;line-height:13px;overflow:visible}
   .hm-body{display:flex;gap:5px;align-items:flex-start}
@@ -511,8 +514,8 @@
   .hm-cell.l4{background:var(--primary)}
   .hm-cell.now{box-shadow:none;position:relative;z-index:1}
   .hm-cell:active{transform:scale(.86)}
-  .hm-foot{display:flex;justify-content:space-between;align-items:center;margin-top:13px}
-  .hm-tip{font-size:11px;color:var(--muted)}
+  .hm-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+  .hm-tip{font-size:11px;color:var(--muted);flex:1;min-width:0}
   .legend{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted)}
   .legend i{width:11px;height:11px;border-radius:3.5px;display:block}
   .legend i.l0{background:#FFFFFF}
@@ -747,7 +750,7 @@
   .pagetop .sub{font-size:12px;margin-top:2px}
 
   /* 回顾：统计块与历史块同宽同角 */
-  .shero{border-radius:14px;padding:17px 16px 13px;margin-bottom:10px}
+  .shero{border-radius:14px;padding:20px 18px 18px;margin-bottom:10px}
   .hmcard{border-radius:14px}
   .search{margin:12px 0 10px}
   .search input{border-radius:8px;padding:10px 12px 10px 36px;font-size:15px}
@@ -838,7 +841,7 @@
 
 /* ═══ 统计 hero：分格指标 + 近 7 天柱条 ═══ */
 .sgrid{position:relative;display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:14px}
-.stile{background:#FFFFFF;border:1px solid rgba(44,90,168,.08);border-radius:8px;padding:10px 12px}
+.stile{background:#FFFFFF;border:1px solid rgba(44,90,168,.08);border-radius:8px;padding:12px 14px}
 .stile:first-child{padding-left:12px}
 
 .stile span{display:block;font-size:11px;color:var(--primary);letter-spacing:.2px}
@@ -892,7 +895,7 @@
 
 @media (min-width:820px){
   .hm-scroll{justify-self:stretch;padding:6px 0 2px}
-  .hm-inner{margin:0 auto}
+  .hm-inner{margin:0}
   .hm-foot{margin-top:14px}
 }
 
