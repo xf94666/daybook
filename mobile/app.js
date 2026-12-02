@@ -369,14 +369,7 @@
       li.append(chk, txt, more);
       list.appendChild(li);
     });
-    if (items.length) {
-      const ghost = document.createElement('button');
-      ghost.className = 'ghost';
-      ghost.type = 'button';
-      ghost.innerHTML = '<span style="font-size:15px">＋</span> 再加一件';
-      ghost.addEventListener('click', addBlank);
-      list.appendChild(ghost);
-    }
+    // 「再加一件」不用了：底部常驻输入条就是添加入口，重复的按钮只会占地方
 
     const total = items.length, done = items.filter((i) => i.done).length;
     const pct = total ? Math.round(done / total * 100) : 0;
@@ -1388,13 +1381,11 @@
     if (a.due && b.due && a.due !== b.due) return a.due < b.due ? -1 : 1;
     return a.id - b.id;
   }
+  // 副行只写「哪一天」；还剩几天由右侧数字列负责，两处都写等于说两遍
   function cdMeta(c) {
-    if (!c.due) return '未设置截止日期';
-    const d = dateOf(c.due), n = cdDays(c);
-    let s = (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + WEEK[d.getDay()];
-    if (n > 0) s += ' · 还剩 ' + n + ' 天';
-    else if (n === 0) s += ' · 就是今天';
-    else s += ' · 已过 ' + (-n) + ' 天';
+    if (!c.due) return '';
+    const d = dateOf(c.due);
+    const s = (d.getMonth() + 1) + '月' + d.getDate() + '日 · ' + WEEK[d.getDay()];
     return s;
   }
   const BELL = '<svg viewBox="0 0 24 24"><path d="M6.2 9.4a5.8 5.8 0 1111.6 0v3.4l1.5 2.5a.75.75 0 01-.64 1.13H5.34a.75.75 0 01-.64-1.13l1.5-2.5z"/><path d="M9.7 18.4a2.5 2.5 0 004.6 0"/></svg>';
@@ -1427,7 +1418,16 @@
       return;
     }
 
+    const doneCount = all.filter((c) => c.done).length;
+    let grpDone = false;
     all.forEach((c) => {
+      if (c.done && !grpDone) {
+        grpDone = true;
+        const g = document.createElement('li');
+        g.className = 'grp';
+        g.innerHTML = '已完成 ' + doneCount + '<s></s>';
+        box.appendChild(g);
+      }
       const n = cdDays(c);
       const li = document.createElement('li');
       li.dataset.id = String(c.id);
@@ -1866,6 +1866,8 @@
     ['today', 'line', 'review', 'count', 'settings'].forEach((k) => $('v-' + k).classList.toggle('on', k === v));
     document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
     $('dock').style.display = v === 'today' ? 'block' : 'none';
+    const cp = $('composer');
+    if (cp) cp.classList.toggle('on', v === 'today');
     document.body.classList.toggle('nodock', v !== 'today');
     fitPad();
     refresh();
@@ -3888,6 +3890,28 @@
   applyLite();
   applyTabOrder();
   setView('today');
+  // 常驻输入条：回车或点箭头就把这条加到今天
+  (function bindQuickAdd() {
+    const inp = $('qAdd'), form = $('qForm');
+    if (!inp || !form) return;
+    const submit = () => {
+      const text = (inp.value || '').trim();
+      if (!text) { inp.focus(); return; }
+      const it = {
+        id: db.nextId++, day, content: text.slice(0, 500), done: false,
+        createdAt: new Date().toISOString(), ord: nextOrd(day),
+      };
+      db.items.push(it);
+      save();
+      inp.value = '';
+      renderToday();
+      buzz(8);
+      const node = document.querySelector('#list li[data-id="' + it.id + '"]');
+      if (node) { try { node.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+    };
+    // 用表单 submit：WebView 里回车走这条路最稳，不依赖 keydown 是否被输入法吃掉
+    form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
+  })();
   // 首屏画完再查环境，别拖慢启动
   setTimeout(() => { try { checkEnvWarn(); } catch (e) {} }, 600);
   syncLanBoot();
