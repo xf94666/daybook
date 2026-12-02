@@ -1,6 +1,6 @@
 // 离线缓存：装到手机桌面后，没网也能打开（数据本身在 localStorage，与网络无关）
 // 页面走网络优先，改动后刷新即生效；其余静态资源走缓存优先。
-const CACHE = 'planbook-v5';
+const CACHE = 'planbook-v6';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
