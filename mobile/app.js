@@ -231,7 +231,57 @@
   });
 
   // ── 今天 ──
+  /** 一周条：让「我在哪一天」一眼可见，替掉只会翻一页的 ‹ › */
+  function renderWeek() {
+    const box = $('weekStrip');
+    if (!box) return;
+    const d = new Date(day + 'T00:00:00');
+    const dow = (d.getDay() + 6) % 7;              // 周一为 0
+    const start = shift(day, -dow);
+    const names = ['一', '二', '三', '四', '五', '六', '日'];
+    const t = todayStr();
+    box.innerHTML = '';
+    for (let i = 0; i < 7; i++) {
+      const ds = shift(start, i);
+      const dd = new Date(ds + 'T00:00:00');
+      const has = itemsOf(ds).length > 0 || !!(db.notes && db.notes[ds]);
+      const b = document.createElement('button');
+      b.className = 'wkd' + (ds === t ? ' on' : '') + (has ? ' has' : '');
+      const w = document.createElement('i');
+      w.textContent = names[i];
+      const n = document.createElement('b');
+      n.textContent = String(dd.getDate());
+      b.append(w, n);
+      b.addEventListener('click', () => { if (ds !== day) { day = ds; renderToday(); } });
+      box.appendChild(b);
+    }
+    const cal = document.createElement('button');
+    cal.className = 'wcal';
+    cal.setAttribute('aria-label', '打开日历');
+    cal.innerHTML = '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v3.4M16 3v3.4M3.5 10h17"/></svg>';
+    cal.addEventListener('click', () => showCal(false));
+    box.appendChild(cal);
+  }
+
+  /** 「接下来」：把最近一个倒计时接到今天页，两页不再是断的 */
+  function renderNext() {
+    const el = $('nextCd');
+    if (!el) return;
+    const t = todayStr();
+    const up = db.countdowns
+      .filter((c) => !c.done && c.due && c.due >= t)
+      .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0))[0];
+    if (!up) { el.hidden = true; return; }
+    el.hidden = false;
+    el.querySelector('.nt').textContent = up.title;
+    const n = cdDays(up);
+    el.querySelector('.nd').textContent = n === 0 ? '今天' : n + ' 天后';
+    el.onclick = (e) => { e.preventDefault(); setView('count'); };
+  }
+
   function renderToday() {
+    renderWeek();
+    renderNext();
     const d = new Date(day + 'T00:00:00');
     const isToday = day === todayStr();
     $('dateBtn').classList.toggle('today', isToday);
@@ -269,7 +319,18 @@
       const bub = list.querySelector('.bubble');
       if (bub) bub.addEventListener('click', addBlank);
     }
-    items.forEach((it) => {
+    // 待办在前、已完成沉底并加分组标题：不用靠删除线让人自己认
+    const ordered = items.filter((i) => !i.done).concat(items.filter((i) => i.done));
+    const doneCount = items.filter((i) => i.done).length;
+    let grpDone = false;
+    ordered.forEach((it) => {
+      if (it.done && !grpDone) {
+        grpDone = true;
+        const g = document.createElement('li');
+        g.className = 'grp';
+        g.innerHTML = '已完成 ' + doneCount + '<s></s>';
+        list.appendChild(g);
+      }
       const li = document.createElement('li');
       li.className = 'item' + (it.done ? ' done' : '');
       li.dataset.id = String(it.id);

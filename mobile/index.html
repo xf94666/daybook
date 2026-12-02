@@ -29,6 +29,9 @@
 <!-- 今天 -->
 <section class="view on" id="v-today">
   <div class="wrap">
+    <!-- 一周条：翻页不知道翻到哪天，一周条一眼看见位置 -->
+    <div class="week" id="weekStrip"></div>
+
     <div class="hero">
       <button class="nav" id="prev" aria-label="前一天">‹</button>
       <button class="datebtn" id="dateBtn" aria-label="打开日历">
@@ -65,6 +68,14 @@
     </div>
 
     <ul class="list" id="list"></ul>
+
+    <!-- 接下来：最近一个倒计时，把今天页和倒计时页接起来 -->
+    <a class="next" id="nextCd" hidden>
+      <span class="nl">接下来</span>
+      <span class="nt"></span>
+      <span class="nd"></span>
+      <svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>
+    </a>
 
     <div class="ncard">
       <div class="nhead">
