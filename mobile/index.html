@@ -424,6 +424,10 @@
 
     <div class="sgroup">
       <div class="gtitle">局域网</div>
+      <button class="rrow" id="rowName">
+        <span class="rmain"><span class="rname">设备名称</span><span class="rsub">对方搜到你时看到的就是这个名字</span></span>
+        <span class="rval" id="nameVal">—</span><b class="rchev">›</b>
+      </button>
       <div class="rrow asrow">
         <span class="rmain"><span class="rname">允许被发现</span><span class="rsub">同一 Wi-Fi 下的另一台能搜到这台</span></span>
         <button class="switch" id="setDiscover" role="switch" aria-checked="false" aria-label="允许被发现"><i></i></button>
@@ -485,6 +489,23 @@
     <div class="sheetfoot">
       <span class="h" id="storeTip"></span>
       <button id="storeClear">清理缓存</button>
+    </div>
+  </div>
+</div>
+
+<div class="veil" id="nameVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif">设备名称</div>
+      <button class="snav" id="nameClose" aria-label="关闭">×</button>
+    </div>
+    <div class="namebox">
+      <input class="nameinput" id="nameTxt" maxlength="16" autocomplete="off" enterkeyhint="done" placeholder="例如：我的手机 / 办公室平板">
+      <div class="namehint">最多 16 个字，同步时对方在设备列表里看到的就是它</div>
+    </div>
+    <div class="sheetfoot">
+      <span class="h" id="nameAuto">留空就用机型名</span>
+      <button id="nameSave">保存</button>
     </div>
   </div>
 </div>

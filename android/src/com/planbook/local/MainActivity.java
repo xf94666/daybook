@@ -288,6 +288,14 @@ public class MainActivity extends Activity {
         ui.removeCallbacks(timeoutTask);
         long ms = SystemClock.uptimeMillis() - launchedAt;
         SharedPreferences sp = getSharedPreferences(PREF_BOOT, MODE_PRIVATE);
+        // 换版本就把「重建/超时」计数归零，面板上的数字只反映当前这版的表现
+        String ver = "";
+        try {
+            ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception ignored) {}
+        if (ver != null && ver.length() > 0 && !ver.equals(sp.getString("ver", ""))) {
+            sp.edit().putInt("crashes", 0).putInt("timeouts", 0).putInt("retries", 0).putString("ver", ver).apply();
+        }
         String at = new SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(new Date());
         // 最近 6 次启动耗时留档，诊断页看趋势用；格式 "ms@时间;ms@时间"
         String[] old = sp.getString("history", "").split(";");
@@ -531,6 +539,17 @@ public class MainActivity extends Activity {
                     try { m.rebuildWeb(); } catch (Exception ignored) {}
                 }
             });
+        }
+
+        /** 设备名：同步时对方看到的名字，设置里可以改 */
+        @JavascriptInterface
+        public String deviceName() {
+            return LanSync.nameOf(act);
+        }
+
+        @JavascriptInterface
+        public void setDeviceName(String n) {
+            LanSync.saveName(act, n);
         }
 
         private WebView wv() {

@@ -43,7 +43,7 @@ public class LanSync {
     private static final int DISCOVERY_PORT = 8732;
     private static final String MAGIC = "PLANBOOK_DISCOVER";
     private static final String APP = "planbook";
-    private static final String NAME = "每日计划";
+    private static final String PREF_DEV = "planbook.device";
 
     private final Context ctx;
     private final WebView web;
@@ -61,6 +61,39 @@ public class LanSync {
     public LanSync(Context c, WebView w) {
         ctx = c;
         web = w;
+    }
+
+    /** 设备名：设置里填过的就用填的，没填就用机型；别的设备看到的就是这个 */
+    public String deviceName() {
+        return nameOf(ctx);
+    }
+
+    public static String nameOf(Context c) {
+        String n = "";
+        try {
+            n = c.getSharedPreferences(PREF_DEV, Context.MODE_PRIVATE).getString("name", "");
+        } catch (Exception ignored) {}
+        n = cleanName(n);
+        if (n.length() == 0) {
+            try {
+                n = cleanName(android.os.Build.MODEL);
+            } catch (Exception ignored) {}
+        }
+        return n.length() == 0 ? "每日计划" : n;
+    }
+
+    public static void saveName(Context c, String n) {
+        try {
+            c.getSharedPreferences(PREF_DEV, Context.MODE_PRIVATE).edit().putString("name", cleanName(n)).apply();
+        } catch (Exception ignored) {}
+    }
+
+    /** 名字要走 JSON 和广播，先去掉引号反斜杠，截到 16 个字 */
+    public static String cleanName(String s) {
+        if (s == null) return "";
+        String t = s.replace("\"", "").replace("\\", "").replace("\n", "").replace("\r", "").trim();
+        if (t.length() > 16) t = t.substring(0, 16);
+        return t;
     }
 
     public boolean isRunning() {
@@ -195,7 +228,7 @@ public class LanSync {
             String code = param(query, "code");
 
             if ("/info".equals(path)) {
-                reply(s, 200, "{\"app\":\"" + APP + "\",\"name\":\"" + NAME + "\",\"port\":" + port + "}");
+                reply(s, 200, "{\"app\":\"" + APP + "\",\"name\":" + JSONObject.quote(deviceName()) + ",\"port\":" + port + "}");
                 return;
             }
             if (!pairingCode.isEmpty() && !pairingCode.equals(code)) {
@@ -339,7 +372,7 @@ public class LanSync {
                             if (host.equals(selfIp)) continue;
                             int prt = j.optInt("port", 0);
                             if (prt <= 0) continue;
-                            String item = "{\"name\":" + JSONObject.quote(j.optString("name", NAME))
+                            String item = "{\"name\":" + JSONObject.quote(j.optString("name", deviceName()))
                                     + ",\"host\":" + JSONObject.quote(host)
                                     + ",\"port\":" + prt + "}";
                             synchronized (devices) {
@@ -535,7 +568,7 @@ public class LanSync {
                             beacon.receive(p);
                             String text = new String(p.getData(), 0, p.getLength(), "UTF-8");
                             if (!MAGIC.equals(text)) continue;
-                            String back = "{\"app\":\"" + APP + "\",\"name\":\"" + NAME + "\",\"port\":" + port + "}";
+                            String back = "{\"app\":\"" + APP + "\",\"name\":" + JSONObject.quote(deviceName()) + ",\"port\":" + port + "}";
                             byte[] out = back.getBytes("UTF-8");
                             beacon.send(new DatagramPacket(out, out.length, p.getAddress(), p.getPort()));
                         } catch (Exception e) {

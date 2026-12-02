@@ -41,7 +41,7 @@
   const LIM_MIN = 50, LIM_MAX = 5000;
   const BOOT_LIMITS = [1000, 2000, 4000, 0];
   const BOOT_LABEL = { 1000: '1 秒', 2000: '2 秒', 4000: '4 秒', 0: '关闭' };
-  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000, reorder: false, discover: false, tabs: ['today', 'line', 'count', 'review', 'settings'] };
+  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000, reorder: false, discover: false, name: '', tabs: ['today', 'line', 'count', 'review', 'settings'] };
   const TAB_KEYS = ['today', 'line', 'count', 'review', 'settings'];
   const TAB_NAME = { today: '今天', line: '时间线', count: '倒计时', review: '回顾', settings: '设置' };
 
@@ -74,6 +74,8 @@
     TAB_KEYS.forEach((k) => { if (kept.indexOf(k) < 0) kept.push(k); });
     out.tabs = kept;
     out.lite = s.lite === true;
+    // 设备名：同步时对方看到的名字，最多 16 个字，留空就用机型
+    out.name = String(s.name == null ? '' : s.name).replace(/["`\\]/g, '').trim().slice(0, 16);
     return out;
   }
   function set() {
@@ -1468,6 +1470,9 @@
     $('setLimNote').textContent = st.logLimit + ' 条';
     $('setOrderNote').textContent = '5 个 · 第 ' + (st.tabs.indexOf('line') + 1) + ' 位是时间线';
     try {
+      $('nameVal').textContent = st.name ? st.name : (deviceName() || '自动');
+    } catch (e) { $('nameVal').textContent = '—'; }
+    try {
       const ed = envData();
       $('storeVal').textContent = fmtB((Number(ed.cacheSize) || 0) + (Number(ed.dataSize) || 0) + (Number(ed.apkSize) || 0));
     } catch (e) { $('storeVal').textContent = '—'; }
@@ -1707,6 +1712,7 @@
     if ($('envVeil').classList.contains('show')) { $('envVeil').classList.remove('show'); return true; }
     if ($('storeVeil').classList.contains('show')) { $('storeVeil').classList.remove('show'); return true; }
     if ($('ordVeil').classList.contains('show')) { $('ordVeil').classList.remove('show'); return true; }
+    if ($('nameVeil').classList.contains('show')) { $('nameVeil').classList.remove('show'); return true; }
     if ($('camVeil').classList.contains('show')) { closeCam(); return true; }
     if ($('cfmVeil').classList.contains('show')) { closeCfm(); return true; }
     if ($('pickVeil').classList.contains('show')) { closePick(); return true; }
@@ -2889,6 +2895,16 @@
   $('linePrev').addEventListener('click', () => { if (!recEditId) closeRec(); day = shift(day, -1); renderLine(); });
   $('lineNext').addEventListener('click', () => { if (!recEditId) closeRec(); day = shift(day, 1); renderLine(); });
   $('rowOrder').addEventListener('click', () => { renderOrd(); $('ordVeil').classList.add('show'); });
+  $('rowName').addEventListener('click', () => {
+    $('nameTxt').value = set().name || '';
+    $('nameAuto').textContent = set().name ? '现在：' + set().name : '留空就用机型名';
+    $('nameVeil').classList.add('show');
+    setTimeout(() => { try { $('nameTxt').focus(); } catch (e) {} }, 240);
+  });
+  $('nameClose').addEventListener('click', () => $('nameVeil').classList.remove('show'));
+  $('nameVeil').addEventListener('click', (e) => { if (e.target === $('nameVeil')) $('nameVeil').classList.remove('show'); });
+  $('nameSave').addEventListener('click', saveDeviceName);
+  $('nameTxt').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveDeviceName(); } });
   $('ordClose').addEventListener('click', () => $('ordVeil').classList.remove('show'));
   $('ordVeil').addEventListener('click', (e) => { if (e.target === $('ordVeil')) $('ordVeil').classList.remove('show'); });
 
@@ -2983,6 +2999,25 @@
       const a = JSON.parse(localStorage.getItem(ERR_KEY) || '[]');
       return Array.isArray(a) ? a : [];
     } catch (e) { return []; }
+  }
+  function deviceName() {
+    try {
+      if (window.PlanApp && window.PlanApp.deviceName) return String(window.PlanApp.deviceName() || '');
+    } catch (e) {}
+    return '';
+  }
+  function saveDeviceName() {
+    const raw = String($('nameTxt').value || '').replace(/["`\\]/g, '').trim().slice(0, 16);
+    db.settings = Object.assign({}, set(), { name: raw });
+    save();
+    try {
+      if (window.PlanApp && window.PlanApp.setDeviceName) window.PlanApp.setDeviceName(raw);
+    } catch (e) {}
+    $('nameVeil').classList.remove('show');
+    logEvent('action', '设备名改成「' + (raw || '机型名') + '」');
+    renderSettings();
+    renderPeers();
+    toast(raw ? '设备名改成「' + raw + '」' : '已改回机型名');
   }
   function renderEnv() {
     const d = envData();
