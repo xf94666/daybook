@@ -38,6 +38,12 @@
       <button class="nav" id="next" aria-label="后一天">›</button>
     </div>
 
+    <div class="envwarn" id="envWarn" hidden>
+      <div class="ew-txt"><b id="envWarnT">—</b><span id="envWarnS">—</span></div>
+      <button class="ew-fix" id="envWarnFix">处理</button>
+      <button class="ew-x" id="envWarnX" aria-label="知道了">×</button>
+    </div>
+
     <div class="carrybar" id="carryBar" hidden>
       <span class="ctxt" id="carryTxt">昨天还有没做完的</span>
       <button class="cact" id="carryBtn">带到今天</button>
@@ -64,31 +70,47 @@
       <div class="nhead">
         <b id="noteTitle">这一天的小结</b>
         <span id="noteCount"></span>
+        <button class="nmore" id="noteMore" aria-label="小结操作">⋯</button>
       </div>
       <textarea id="noteBox" rows="3" placeholder="写两句今天的总结、心情，或明天要做的事…"></textarea>
     </div>
   </div>
 </section>
 
-<!-- 时间线（随手记 + 按时刻排的流水账） -->
+<!-- 时间线（随手记 + 按时刻排的流水账）：头部与「今天」页同一套 hero -->
 <section class="view" id="v-line">
   <div class="wrap">
-    <div class="pagetop">
-      <h2 class="serif">时间线</h2>
-      <div class="sub" id="lineSum">—</div>
-      <button class="minibtn" id="linePrev">‹</button>
-      <button class="minibtn" id="lineNext">›</button>
+    <div class="hero">
+      <button class="nav" id="linePrev" aria-label="前一天">‹</button>
+      <button class="datebtn" id="lineDateBtn" aria-label="打开日历">
+        <span class="d1 serif" id="lineD1">—</span>
+        <span class="tags" id="lineTags"></span>
+      </button>
+      <button class="nav" id="lineNext" aria-label="后一天">›</button>
     </div>
 
-    <div class="tlwrap">
-      <ul class="tllist" id="lineList"></ul>
-      <div class="tlempty" id="lineEmpty" hidden>
-        <b>这天还没记</b>
-        <span>点右下角的 ＋，记下这一刻在做的事</span>
+    <div class="pcard tlpcard">
+      <div class="ringbox">
+        <svg viewBox="0 0 46 46">
+          <circle class="ring-bg" cx="23" cy="23" r="18"></circle>
+          <circle class="ring-fg" id="lineRing" cx="23" cy="23" r="18"></circle>
+        </svg>
+        <div class="num" id="lineNum">—</div>
+      </div>
+      <div class="ptext">
+        <b id="lineSum">—</b>
+        <span id="lineSub">记下这一刻在做什么</span>
       </div>
     </div>
 
-    <button class="add tladd" id="recAdd" aria-label="记一条">＋</button>
+    <ul class="tllist" id="lineList"></ul>
+    <div class="tlempty" id="lineEmpty" hidden>
+      <div class="bubble"><span>＋</span></div>
+      <p>这天还没记</p>
+      <small>点右下角的 ＋，记下这一刻在做的事</small>
+    </div>
+
+    <button class="fab" id="recAdd" aria-label="记一条">＋</button>
   </div>
 </section>
 
@@ -310,6 +332,40 @@
   </div>
 </div>
 
+<!-- 条目详情：计划 / 倒计时 / 时间线记录共用同一套 -->
+<div class="veil" id="detVeil">
+  <div class="sheet">
+    <div class="sheethead">
+      <div class="t serif" id="detKind">详情</div>
+      <button class="snav" id="detClose" aria-label="关闭">×</button>
+    </div>
+    <div class="detbody">
+      <div class="detrow" id="detTitleRow">
+        <div class="detlab">标题</div>
+        <input class="detinput" id="detTitle" maxlength="120" placeholder="这条写的是什么">
+      </div>
+      <div class="detrow" id="detDueRow" hidden>
+        <div class="detlab">截止日期</div>
+        <button class="datefield" id="detDueBtn" type="button"><span id="detDueTxt">未设置</span><i>›</i></button>
+      </div>
+      <div class="detrow swline" id="detDoneRow" hidden>
+        <div class="detlab">已经处理完了</div>
+        <button class="switch" id="detDone" role="switch" aria-checked="false" aria-label="已完成"><i></i></button>
+      </div>
+      <div class="detrow">
+        <div class="detlab" id="detNoteLab">详细内容</div>
+        <textarea class="detnote" id="detNote" rows="5" placeholder="补充具体内容：几点、在哪、先做哪步、注意什么…"></textarea>
+      </div>
+      <div class="detmeta" id="detMeta">—</div>
+    </div>
+    <div class="detacts">
+      <button id="detCopy">复制一条</button>
+      <button id="detDel" class="danger">删除</button>
+      <button id="detSave" class="primary">保存</button>
+    </div>
+  </div>
+</div>
+
 <!-- 专注计时条 -->
 <div class="focusbar" id="focusBar" hidden>
   <span class="flab" id="focusLab">专注中</span>
@@ -486,6 +542,7 @@
       <span class="rmain"><span class="rname">兼容渲染</span><span class="rsub">字显示不出来、花屏时才开，画面会稍慢</span></span>
       <button class="switch" id="softSwitch" role="switch" aria-checked="false" aria-label="兼容渲染"><i></i></button>
     </div>
+    <button class="envupd" id="envKernel">更新显示内核 / 系统版本</button>
     <div class="sheetfoot">
       <span class="h" id="envTip"></span>
       <button id="envAgain">重新检测</button>

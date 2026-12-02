@@ -36,31 +36,51 @@
   .view{display:none;padding-bottom:26px}
   .view.on{display:block}
 
-  /* ═══ 时间线 ═══ */
-  #v-line .wrap{padding-bottom:110px}
+  /* ═══ 时间线 ═══ 与「今天」页同一套视觉：hero 头部 + 白色卡片 + 同一颗 FAB */
+  #v-line .wrap{padding-bottom:130px}
   .tlwrap{margin-top:4px}
-  .tllist{list-style:none;margin:0;padding:0}
-  .tl-row{display:grid;grid-template-columns:46px 20px 1fr 26px;align-items:flex-start;padding:9px 0}
+  .tllist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+  .tl-row{
+    display:flex;align-items:flex-start;gap:11px;padding:12px 6px 12px 13px;
+    background:var(--card);border:1px solid var(--line);border-radius:16px;
+    box-shadow:0 4px 14px -12px rgba(22,40,72,.55);
+    transition:transform .14s;
+  }
+  .tl-row:active{transform:scale(.994)}
   .tl-t{
-    font-size:12.5px;color:#8695ad;padding-top:3px;
-    font-variant-numeric:tabular-nums;letter-spacing:.2px;
+    flex:none;width:40px;padding-top:2px;
+    font-size:12.5px;color:#6f83a0;font-variant-numeric:tabular-nums;letter-spacing:.2px;
   }
-  .tl-rail{position:relative;display:flex;justify-content:center;align-self:stretch}
-  .tl-rail::before{content:'';position:absolute;top:0;bottom:-9px;width:1.5px;background:#dde7f6}
-  .tl-row:last-child .tl-rail::before{display:none}
-  .tl-rail i{position:relative;width:7px;height:7px;margin-top:8px;border-radius:50%;
-    background:var(--primary);box-shadow:0 0 0 3px #eaf1ff}
-  .tl-txt{font-size:14.5px;line-height:1.55;color:#22314a;padding-top:1px;word-break:break-word}
-  .tl-x{
-    width:24px;height:24px;border:0;border-radius:50%;background:none;color:#c6d2e4;
-    font-size:16px;line-height:1;font-family:inherit;padding:0;
+  .tl-dot{
+    flex:none;width:6px;height:6px;margin-top:7px;border-radius:50%;
+    background:var(--primary);box-shadow:0 0 0 3px #eaf1ff;
   }
-  .tl-x:active{background:#f2f6fd;color:#7b8ba3}
-  .tlempty{padding:56px 12px;text-align:center;color:#8d9cb3}
-  .tlempty b{display:block;font-size:15px;color:#41506b;margin-bottom:6px}
-  .tlempty span{font-size:12.5px}
-  .tladd{position:fixed;right:18px;bottom:80px;bottom:calc(env(safe-area-inset-bottom) + 80px);z-index:5}
-  body.rec .tladd{opacity:0;pointer-events:none}
+  .tl-txt{
+    flex:1;min-width:0;font-size:15px;line-height:1.5;color:#22314a;
+    padding-top:1px;word-break:break-word;white-space:pre-wrap;
+  }
+  .tl-txt i{display:block;font-style:normal;font-size:12px;line-height:1.45;color:#8d9cb3;margin-top:3px;white-space:pre-wrap}
+  .tl-more{
+    flex:none;width:34px;height:34px;border:0;background:none;color:#b6c4da;font-size:18px;line-height:1;
+  }
+  .tl-more:active{color:#2563eb}
+  .tlempty{padding:44px 16px 34px;text-align:center;color:#8d9cb3}
+  .tlempty .bubble{
+    width:74px;height:74px;margin:0 auto 16px;border-radius:50%;
+    background:linear-gradient(140deg,#eaf1fe,#f4f8ff);display:flex;align-items:center;justify-content:center;
+    box-shadow:inset 0 0 0 1px rgba(37,99,235,.08);
+  }
+  .tlempty .bubble span{font-size:26px;color:#b7c9ea}
+  .tlempty p{margin:0;color:#6f809b;font-size:14.5px}
+  .tlempty small{display:block;margin-top:5px;color:#a3b1c6;font-size:12.5px}
+  /* 时间线进度卡：复用 .pcard，内容换成「几点了 · 记了几条」 */
+  .tlpcard{margin-top:0}
+  .tlpcard .ring-fg{stroke:var(--primary)}
+  #v-line .fab{position:fixed;right:22px;bottom:78px;bottom:calc(env(safe-area-inset-bottom) + 78px);z-index:9}
+  /* 时间线页没有底栏（body.nodock 会把 .fab 关掉），这颗要单独放出来 */
+  body.nodock #v-line .fab{display:flex}
+  body.rec #recAdd{opacity:0;pointer-events:none}
+
   .recbar{
     position:fixed;left:0;right:0;bottom:62px;bottom:calc(env(safe-area-inset-bottom) + 62px);z-index:6;
     display:flex;gap:8px;padding:10px 14px;background:#fff;
@@ -884,3 +904,60 @@ body.lite .bootwarn{background:var(--bg)}
   background:#fff;font:15px/1.4 inherit;color:var(--ink);outline:none}
 .nameinput:focus{border-color:rgba(37,99,235,.45);box-shadow:0 0 0 3px rgba(37,99,235,.10)}
 .namehint{margin-top:8px;font-size:11.5px;color:#9aa9bf;line-height:1.5}
+
+/* ── 条目详情（计划 / 倒计时 / 时间线记录共用） ── */
+.detbody{padding:2px 16px 0}
+.detrow{margin-bottom:12px}
+.detlab{font-size:11.5px;color:#8b9bb2;letter-spacing:.4px;margin-bottom:5px}
+.detinput{width:100%;height:44px;padding:0 12px;border:1px solid var(--line2);border-radius:12px;
+  background:#fff;font:15px/1.4 inherit;color:var(--ink);outline:none}
+.detinput:focus{border-color:rgba(37,99,235,.45);box-shadow:0 0 0 3px rgba(37,99,235,.10)}
+.detnote{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid var(--line2);border-radius:12px;
+  background:#fff;font:15px/1.6 inherit;color:var(--ink);outline:none;resize:none;min-height:104px}
+.detnote:focus{border-color:rgba(37,99,235,.45);box-shadow:0 0 0 3px rgba(37,99,235,.10)}
+.detrow .datefield{width:100%;box-sizing:border-box}
+.detrow.swline{display:flex;align-items:center;justify-content:space-between}
+.detrow[hidden]{display:none !important}
+.detrow.swline .detlab{margin:0}
+.detmeta{font-size:11.5px;color:#a3b1c6;line-height:1.6;padding:2px 2px 10px;word-break:break-all}
+.detacts{display:flex;gap:8px;padding:10px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px solid var(--line2)}
+.detacts button{flex:1;height:44px;border:1px solid var(--line2);border-radius:13px;background:#fff;
+  color:#41506b;font:14.5px/1 inherit;font-family:inherit}
+.detacts button:active{background:var(--soft2)}
+.detacts .primary{border-color:transparent;background:linear-gradient(145deg,var(--primary2),var(--primary));color:#fff}
+.detacts .danger{color:#cf4646;border-color:rgba(207,70,70,.22)}
+.detacts button[hidden]{display:none}
+
+/* ── 小结右上角「⋯」 ── */
+.nhead{position:relative}
+.nhead span{margin-left:auto}
+.nmore{margin-left:8px;border:0;background:none;color:#b6c4da;font-size:17px;line-height:1;
+  padding:0 2px;font-family:inherit}
+.nmore:active{color:#2563eb}
+
+/* ── 环境提示条（内核偏旧 / 系统版本低） ── */
+.envwarn{
+  display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 12px;
+  border-radius:14px;background:#fff8ec;border:1px solid #f2dfbe;
+}
+.envwarn[hidden]{display:none}
+.envwarn .ew-txt{flex:1;min-width:0}
+.envwarn .ew-txt b{display:block;font-size:13.5px;font-weight:600;color:#8a5a12}
+.envwarn .ew-txt span{display:block;font-size:11.5px;line-height:1.5;color:#a9803f;margin-top:2px}
+.envwarn .ew-fix{flex:none;height:32px;padding:0 12px;border:0;border-radius:10px;
+  background:#e9a52a;color:#fff;font-size:12.5px;font-family:inherit}
+.envwarn .ew-x{flex:none;width:28px;height:28px;border:0;background:none;color:#c0a374;font-size:16px;font-family:inherit}
+
+/* 详情弹层：内容多了可滚，键盘弹起也不会把按钮顶出屏幕 */
+#detVeil .sheet{max-height:86vh;display:flex;flex-direction:column;padding-bottom:0}
+#detVeil .detbody{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+#detVeil .detacts{background:#fff;border-radius:0 0 24px 24px}
+#detVeil .detacts{padding-bottom:calc(env(safe-area-inset-bottom) + 14px)}
+body.kb #detVeil .sheet{max-height:62vh}
+
+/* 环境面板里的「更新显示内核 / 系统版本」入口 */
+.envupd{display:block;width:calc(100% - 32px);margin:8px 16px 0;height:42px;
+  border:1px solid #f2dfbe;border-radius:12px;background:#fff8ec;color:#8a5a12;
+  font:13.5px/1 inherit;font-family:inherit}
+.envupd:active{background:#fdf1dc}
+.envupd[hidden]{display:none}

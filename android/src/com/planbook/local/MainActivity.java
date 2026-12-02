@@ -167,6 +167,17 @@ public class MainActivity extends Activity {
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
         s.setTextZoom(100);
+        // 页面只有浅色一套配色：别让系统深色模式把颜色算法反转，否则底色/文字会发灰
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                s.setAlgorithmicDarkeningAllowed(false);
+            } else if (Build.VERSION.SDK_INT >= 29) {
+                // 老版本没有公开常量，走反射关掉（2 = FORCE_DARK_OFF）
+                try {
+                    web.getClass().getMethod("setForceDark", int.class).invoke(web, 2);
+                } catch (Throwable ignored2) {}
+            }
+        } catch (Throwable ignored) {}
 
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -653,6 +664,63 @@ public class MainActivity extends Activity {
                     act.startActivity(i);
                 } catch (Throwable ignored) {}
             }
+        }
+
+        /** 打开当前 WebView 内核的更新页：应用市场 → 应用信息页 → 网页，逐级兜底 */
+        @JavascriptInterface
+        public boolean openWebViewUpdate() {
+            String pkg = "com.google.android.webview";
+            try {
+                if (Build.VERSION.SDK_INT >= 26) {
+                    android.content.pm.PackageInfo pi = WebView.getCurrentWebViewPackage();
+                    if (pi != null && pi.packageName != null) pkg = pi.packageName;
+                }
+            } catch (Throwable ignored) {}
+            // 1. 应用市场（小米/华为/OPPO 商店都吃 market:// 这条）
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                act.startActivity(i);
+                return true;
+            } catch (Throwable ignored) {}
+            // 2. 系统里的应用信息页（多数机型这里带「更新」按钮）
+            try {
+                Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + pkg));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                act.startActivity(i);
+                return true;
+            } catch (Throwable ignored) {}
+            // 3. 最后退回网页
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://play.google.com/store/apps/details?id=" + pkg));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                act.startActivity(i);
+                return true;
+            } catch (Throwable ignored) {}
+            return false;
+        }
+
+        /** 打开系统更新页；老 ROM 没有这个入口就退到「设备信息」 */
+        @JavascriptInterface
+        public boolean openSystemUpdate() {
+            String[] acts = { "android.settings.SYSTEM_UPDATE_SETTINGS", "android.settings.DEVICE_INFO_SETTINGS" };
+            for (String a : acts) {
+                try {
+                    Intent i = new Intent(a);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    act.startActivity(i);
+                    return true;
+                } catch (Throwable ignored) {}
+            }
+            try {
+                Intent i = new Intent(android.provider.Settings.ACTION_SETTINGS);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                act.startActivity(i);
+                return true;
+            } catch (Throwable ignored) {}
+            return false;
         }
 
         @JavascriptInterface

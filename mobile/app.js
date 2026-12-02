@@ -283,8 +283,19 @@
       const txt = document.createElement('div');
       txt.className = 'txt';
       txt.textContent = it.content;
+      // 有点详情可补写：点一下进详情页，长按就地改名（原来那套快捷输入还留着）
       txt.addEventListener('click', (e) => {
-        if (activeEdit) return;      // 正在编辑时点输入框只移动光标
+        if (activeEdit) {
+          // 正在编辑这一条：点它只是移动光标，别跳去详情；点别的条目则先把这条收掉
+          if (activeEdit.input && activeEdit.input.parentNode === txt) return;
+          try { activeEdit.close(true); } catch (err) {}
+        }
+        if (Date.now() < suppressTill) return;
+        openDetail('plan', it);
+      });
+      onLongPress(txt, () => {
+        if (activeEdit && activeEdit.input && activeEdit.input.parentNode === txt) return;
+        if (activeEdit) { try { activeEdit.close(true); } catch (e2) {} }
         editItem(it, txt);
       });
 
@@ -487,27 +498,100 @@
 
   function renderLine() {
     const rs = recsOf(day);
-    const sum = $('lineSum');
-    if (sum) {
-      sum.textContent = rs.length
-        ? cnDate(day) + ' · ' + rs.length + ' 条 · ' + hhmm(rs[0].at) + ' – ' + hhmm(rs[rs.length - 1].at)
-        : cnDate(day) + ' · 这天还没记';
+    const d = dateOf(day);
+    const isToday = day === todayStr();
+
+    // 头部与「今天」页同一套：大日期 + 标签
+    const d1 = $('lineD1');
+    if (d1) d1.textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日';
+    const db_ = $('lineDateBtn');
+    if (db_) db_.classList.toggle('today', isToday);
+    const tags = $('lineTags');
+    if (tags) {
+      tags.innerHTML = '';
+      const wk = document.createElement('span');
+      wk.className = 'tag wk';
+      wk.textContent = WEEK[d.getDay()];
+      tags.appendChild(wk);
+      if (isToday) {
+        const tp = document.createElement('span');
+        tp.className = 'tag now';
+        tp.textContent = '今天';
+        tags.appendChild(tp);
+      } else {
+        // 和今天页一样：不在今天时给一颗能点的「回到今天」
+        const go = document.createElement('span');
+        go.className = 'tag go';
+        go.textContent = '回到今天';
+        go.addEventListener('click', (e) => {
+          e.stopPropagation();      // 这颗在日期按钮里，别连带把日历打开
+          day = todayStr();
+          renderLine();
+        });
+        tags.appendChild(go);
+      }
     }
+
+    // 状态卡：几点开始记、记了几条
+    const sum = $('lineSum'), sub = $('lineSub');
+    if (sum) sum.textContent = rs.length ? '已记 ' + rs.length + ' 条' : '这天空着';
+    if (sub) {
+      sub.textContent = rs.length
+        ? hhmm(rs[0].at) + ' – ' + hhmm(rs[rs.length - 1].at) + ' · 点一条可看详情'
+        : '点右下角的 ＋，记下这一刻';
+    }
+    const ring = $('lineRing'), num = $('lineNum');
+    if (num) num.textContent = String(rs.length);
+    if (ring) {
+      // 这里不是进度，是个「条数」徽章：画整圈，别用 12 格去切
+      ring.style.strokeDasharray = '113.1';
+      ring.style.strokeDashoffset = '0';
+    }
+
     const list = $('lineList');
     if (!list) return;
     list.innerHTML = '';
-    $('lineEmpty').hidden = !!rs.length;
+    const empty = $('lineEmpty');
+    if (empty) {
+      empty.hidden = !!rs.length;
+      const bub = empty.querySelector('.bubble');
+      if (bub && !bub.__bound) {
+        bub.__bound = true;
+        bub.addEventListener('click', () => { openRec(null); buzz(8); });
+      }
+    }
     rs.forEach((r) => {
       const li = document.createElement('li');
       li.className = 'tl-row';
-      const t = document.createElement('span'); t.className = 'tl-t'; t.textContent = hhmm(r.at);
-      const rail = document.createElement('span'); rail.className = 'tl-rail'; rail.appendChild(document.createElement('i'));
-      const txt = document.createElement('span'); txt.className = 'tl-txt'; txt.textContent = r.text;
-      const x = document.createElement('button'); x.className = 'tl-x'; x.textContent = '×';
-      x.setAttribute('aria-label', '删除这条记录');
-      x.addEventListener('click', (e) => { e.stopPropagation(); delRec(r); });
-      li.addEventListener('click', () => openRec(r));
-      li.append(t, rail, txt, x);
+      li.dataset.id = String(r.id);
+
+      const t = document.createElement('span');
+      t.className = 'tl-t';
+      t.textContent = hhmm(r.at);
+
+      const dot = document.createElement('span');
+      dot.className = 'tl-dot';
+
+      const txt = document.createElement('span');
+      txt.className = 'tl-txt';
+      txt.textContent = r.text;
+      if (r.det) {
+        const dt = document.createElement('i');
+        dt.textContent = r.det;
+        txt.appendChild(dt);
+      }
+
+      const more = document.createElement('button');
+      more.className = 'tl-more';
+      more.textContent = '⋯';
+      more.setAttribute('aria-label', '这条记录的操作');
+      more.addEventListener('click', (e) => { e.stopPropagation(); recMenu(r); });
+
+      // 点一下看详情（补写内容、复制、删除）；长按直接就地改文字
+      li.addEventListener('click', () => { if (Date.now() < suppressTill) return; openDetail('rec', r); });
+      onLongPress(li, () => openRec(r));
+
+      li.append(t, dot, txt, more);
       list.appendChild(li);
     });
   }
@@ -1054,11 +1138,20 @@
         b.appendChild(dot);
         if (its.every((i) => i.done)) b.classList.add('full');
       }
-      b.addEventListener('click', () => { day = ds; hideCal(); setView('today'); });
+      b.addEventListener('click', () => {
+        day = ds;
+        hideCal();
+        if (calFromLine) { calFromLine = false; setView('line'); renderLine(); }
+        else setView('today');
+      });
       c.appendChild(b); grid.appendChild(c);
     }
   }
-  function showCal() { calY = Number(day.slice(0, 4)); calM = Number(day.slice(5, 7)); renderCalendar(); $('veil').classList.add('show'); }
+  let calFromLine = false;
+  function showCal(fromLine) {
+    calFromLine = fromLine === true;
+    calY = Number(day.slice(0, 4)); calM = Number(day.slice(5, 7)); renderCalendar(); $('veil').classList.add('show');
+  }
   function hideCal() { $('veil').classList.remove('show'); }
 
   // ── 日期选择：WebView 里原生 input[type=date] 弹不出选择器，统一用自绘日历 ──
@@ -1311,7 +1404,10 @@
       bell.addEventListener('click', (e) => { e.stopPropagation(); toggleCdBell(c); });
 
       li.append(num, body, bell);
-      li.addEventListener('click', () => openDue(c));
+      li.addEventListener('click', () => {
+        if (activeEdit) { try { activeEdit.close(true); } catch (e) {} }
+        openDetail('count', c);
+      });
       box.appendChild(li);
     });
 
@@ -1746,6 +1842,7 @@
     if ($('diagVeil').classList.contains('show')) { $('diagVeil').classList.remove('show'); return true; }
     if ($('optVeil').classList.contains('show')) { closeOpt(); return true; }
     if ($('trashVeil').classList.contains('show')) { $('trashVeil').classList.remove('show'); return true; }
+    if ($('detVeil').classList.contains('show')) { closeDetail(); return true; }
     if ($('itemVeil').classList.contains('show')) { closeItemMenu(); return true; }
     if ($('veil').classList.contains('show')) { hideCal(); return true; }
     if (view !== 'today') { setView(lastView || 'today'); return true; }
@@ -1768,7 +1865,8 @@
   $('addBtn').addEventListener('click', addBlank);
   $('prev').addEventListener('click', () => { day = shift(day, -1); renderToday(); });
   $('next').addEventListener('click', () => { day = shift(day, 1); renderToday(); });
-  $('dateBtn').addEventListener('click', showCal);
+  $('dateBtn').addEventListener('click', () => showCal(false));
+  $('lineDateBtn').addEventListener('click', () => showCal(true));
   $('veil').addEventListener('click', (e) => { if (e.target === $('veil')) hideCal(); });
   $('calPrev').addEventListener('click', () => { calM--; if (calM < 1) { calM = 12; calY--; } renderCalendar(); });
   $('calNext').addEventListener('click', () => { calM++; if (calM > 12) { calM = 1; calY++; } renderCalendar(); });
@@ -2827,7 +2925,14 @@
   };
   // 输入时把底栏和悬浮＋收起来：键盘弹起后它会正好盖在小结输入框上
   const isField = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
-  document.addEventListener('focusin', (e) => { if (isField(e.target)) document.body.classList.add('kb'); });
+  document.addEventListener('focusin', (e) => {
+    if (!isField(e.target)) return;
+    document.body.classList.add('kb');
+    // 详情弹层里点输入框时把它滚到可视区中间，别被键盘压住
+    if ($('detVeil').classList.contains('show')) {
+      setTimeout(() => { try { e.target.scrollIntoView({ block: 'center' }); } catch (err) {} }, 120);
+    }
+  });
   document.addEventListener('focusout', (e) => { if (isField(e.target)) document.body.classList.remove('kb'); });
   // 以「没有键盘时的视口高度」为基准判断键盘是否还在：adjustResize 会让 innerHeight 一起变小，
   // 用 innerHeight - visualViewport.height 反而永远是 0，判断不出来
@@ -3356,10 +3461,380 @@
     if (btn) { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 800); }
   }
 
+  // ═══════════ 长按 / 复制 / 详情页 / 环境提示 ═══════════
+
+  /** 长按 480ms 触发（触屏）；鼠标右键、桌面浏览器也能用，方便测试 */
+  function onLongPress(node, fn, ms) {
+    let timer = 0, sx = 0, sy = 0, fired = false;
+    const stop = () => { if (timer) { clearTimeout(timer); timer = 0; } };
+    node.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      if (document.body.classList.contains('dragging')) return;
+      const t = e.touches[0];
+      sx = t.clientX; sy = t.clientY; fired = false;
+      stop();
+      timer = setTimeout(() => {
+        timer = 0;
+        if (document.body.classList.contains('dragging')) return;
+        fired = true;
+        buzz(10);
+        fn();
+      }, ms || 480);
+    }, { passive: true });
+    node.addEventListener('touchmove', (e) => {
+      const t = e.touches[0];
+      if (Math.abs(t.clientX - sx) > 9 || Math.abs(t.clientY - sy) > 9) stop();
+    }, { passive: true });
+    node.addEventListener('touchend', stop, { passive: true });
+    node.addEventListener('touchcancel', stop, { passive: true });
+    // 长按后紧跟的那次 click 直接吃掉，别又跳进详情
+    node.addEventListener('click', (e) => {
+      if (fired) { fired = false; e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    node.addEventListener('contextmenu', (e) => { e.preventDefault(); fired = true; fn(); });
+  }
+
+  /** 复制文字到剪贴板：WebView 里 execCommand 更稳，不行再退回 clipboard API */
+  function copyText(txt, okMsg) {
+    const t = String(txt == null ? '' : txt);
+    if (!t.trim()) { toast('这里是空的，没东西可复制'); return false; }
+    let ok = false;
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = t;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { ta.setSelectionRange(0, t.length); } catch (e) {}
+      ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      document.body.classList.remove('kb');
+    } catch (e) { ok = false; }
+    if (!ok && navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        navigator.clipboard.writeText(t).then(
+          () => toast(okMsg || '已复制到剪贴板'),
+          () => toast('这个环境不让自动复制，长按文字自己选一下')
+        );
+        return true;
+      } catch (e) {}
+    }
+    toast(ok ? (okMsg || '已复制到剪贴板') : '这个环境不让自动复制，长按文字自己选一下');
+    return ok;
+  }
+
+  const stamp = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  };
+
+  let detCtx = null, detDue = '';
+
+  function detMeta(detCtx_) {
+    const k = detCtx_.kind, o = detCtx_.obj;
+    if (k === 'plan') {
+      return '建于 ' + (stamp(o.createdAt) || cnDate(o.day))
+        + ' · ' + (o.done ? '已完成' : '未完成')
+        + (o.doneAt ? '（' + stamp(o.doneAt) + '）' : '');
+    }
+    if (k === 'count') {
+      return (o.due ? '截止 ' + cnDate(o.due) + ' · ' + (cdDays(o) === 0 ? '今天到期' : (cdDays(o) > 0 ? '还剩 ' + cdDays(o) + ' 天' : '已过 ' + (-cdDays(o)) + ' 天')) : '还没定日期')
+        + ' · ' + (o.done ? '已完成' : '待处理');
+    }
+    return '记于 ' + cnDate(o.day) + ' ' + hhmm(o.at)
+      + (o.upd && o.upd !== o.at ? ' · 最后补到 ' + hhmm(o.upd) : '');
+  }
+
+  function openDetail(kind, obj) {
+    if (!obj) return;
+    // 详情和「记下这一刻」输入条不同时出现，免得两层叠在一起
+    try { if (!$('recBar').hidden) closeRec(); } catch (e) {}
+    detCtx = { kind: kind, obj: obj };
+    const isCount = kind === 'count', isRec = kind === 'rec';
+    $('detKind').textContent = isCount ? '倒计时详情' : (isRec ? '这条记录' : '计划详情');
+    $('detTitleRow').hidden = isRec;
+    $('detDueRow').hidden = !isCount;
+    $('detDoneRow').hidden = !isCount;
+    if (!isRec) $('detTitle').value = String(isCount ? (obj.title || '') : (obj.content || ''));
+    detDue = isCount ? String(obj.due || '') : '';
+    $('detDueTxt').textContent = detDue ? cnDate(detDue) + ' · ' + WEEK[dateOf(detDue).getDay()] : '未设置';
+    $('detDone').setAttribute('aria-checked', (isCount && obj.done) ? 'true' : 'false');
+    $('detNote').value = String(isRec ? (obj.det || '') : (obj.note || ''));
+    $('detNoteLab').textContent = isRec ? '补充说明' : '详细内容';
+    $('detNote').placeholder = isRec
+      ? '这条记录还能补一句什么，比如当时的感受、后来怎么处理的'
+      : '补充具体内容：几点做、在哪、先做哪一步、要注意什么…';
+    $('detMeta').textContent = detMeta(detCtx);
+    $('detVeil').classList.add('show');
+    document.body.classList.remove('kb');
+  }
+
+  function closeDetail() {
+    $('detVeil').classList.remove('show');
+    document.body.classList.remove('kb');
+    detCtx = null;
+  }
+
+  /** 把详情页里的输入写回数据；close=false 时只写不关（复制前先用它同步一下） */
+  function saveDetail(closeIt) {
+    if (!detCtx) return false;
+    const kind = detCtx.kind, obj = detCtx.obj;
+    const title = $('detTitle').value.trim();
+    const note = $('detNote').value.trim();
+    if (kind === 'rec') {
+      obj.det = note.slice(0, 600);
+      save();
+      renderLine();
+      logEvent('action', '补写记录详情：' + String(obj.text).slice(0, 30));
+    } else if (kind === 'plan') {
+      if (!title) { toast('标题不能留空'); return false; }
+      obj.content = title.slice(0, 120);
+      obj.note = note.slice(0, 800);
+      save();
+      renderToday();
+      logEvent('action', '改计划详情：' + obj.content.slice(0, 30));
+    } else {
+      if (!title) { toast('事项不能留空'); return false; }
+      obj.title = title.slice(0, 120);
+      obj.due = detDue || '';
+      obj.note = note.slice(0, 800);
+      const doneNow = $('detDone').getAttribute('aria-checked') === 'true';
+      if (doneNow !== !!obj.done) {
+        obj.done = doneNow;
+        obj.doneAt = doneNow ? new Date().toISOString() : null;
+      }
+      save();
+      renderCount();
+      try { syncReminders(); } catch (e) {}
+      logEvent('action', '改倒计时详情：' + obj.title.slice(0, 30));
+    }
+    if (closeIt !== false) { closeDetail(); toast('已保存'); buzz(6); }
+    return true;
+  }
+
+  function copyDetail() {
+    if (!detCtx) return;
+    saveDetail(false);
+    const kind = detCtx.kind, obj = detCtx.obj;
+    if (kind === 'plan') {
+      const cp = Object.assign({}, obj, {
+        id: db.nextId++, content: obj.content, note: obj.note || '',
+        done: false, doneAt: null, createdAt: new Date().toISOString(), ord: nextOrd(obj.day)
+      });
+      db.items.push(cp);
+      save(); renderToday();
+      logEvent('action', '复制计划：' + obj.content.slice(0, 30));
+    } else if (kind === 'count') {
+      db.countdowns = db.countdowns || [];
+      const cp = Object.assign({}, obj, { id: db.cdNextId++, done: false, doneAt: null, createdAt: new Date().toISOString() });
+      db.countdowns.push(cp);
+      save(); renderCount();
+      logEvent('action', '复制倒计时：' + obj.title.slice(0, 30));
+    } else {
+      const cp = {
+        id: db.recNextId++, day: obj.day, at: obj.at,
+        upd: new Date().toISOString(), text: obj.text, det: obj.det || ''
+      };
+      db.recs.push(cp);
+      save(); renderLine();
+      logEvent('action', '复制记录：' + String(obj.text).slice(0, 30));
+    }
+    closeDetail(); toast('已复制一条'); buzz(8);
+  }
+
+  function delDetail() {
+    if (!detCtx) return;
+    const kind = detCtx.kind, obj = detCtx.obj;
+    closeDetail();
+    if (kind === 'plan') { removeItem(obj); return; }
+    if (kind === 'count') {
+      const idx = (db.countdowns || []).findIndex((x) => x.id === obj.id);
+      if (idx < 0) return;
+      const gone = db.countdowns[idx];
+      db.countdowns.splice(idx, 1);
+      save(); renderCount(); buzz(8);
+      logEvent('action', '删除倒计时：' + String(gone.title).slice(0, 30));
+      toast('已删除 · 点此撤销', () => {
+        db.countdowns.splice(Math.min(idx, db.countdowns.length), 0, gone);
+        save(); renderCount(); toast('已恢复');
+      });
+      return;
+    }
+    delRec(obj);
+  }
+
+  /** 时间线那条的「⋯」：复制 / 编辑 / 删除，一次点开就够 */
+  function recMenu(r) {
+    const items = [
+      { v: 'copy', t: '复制这条' },
+      { v: 'edit', t: '就地改文字' },
+      { v: 'detail', t: '打开详情 / 补写' },
+      { v: 'del', t: '删除这条' }
+    ];
+    openOpt('这条记录', hhmm(r.at) + ' · ' + (r.det ? '有详情' : '只有正文'), items, '', (v) => {
+      if (v === 'copy') {
+        const cp = { id: db.recNextId++, day: r.day, at: r.at, upd: new Date().toISOString(), text: r.text, det: r.det || '' };
+        db.recs.push(cp); save(); renderLine(); toast('已复制一条'); buzz(8);
+      } else if (v === 'edit') {
+        openRec(r);
+      } else if (v === 'detail') {
+        openDetail('rec', r);
+      } else if (v === 'del') {
+        delRec(r);
+      }
+    });
+  }
+
+  /** 小结立刻落盘（清空/插入时间这类非键入改动用它） */
+  function noteCommit() {
+    const box = $('noteBox');
+    if (!box) return;
+    db.notes = db.notes || {};
+    const v = box.value.trim();
+    if (v) db.notes[day] = box.value; else delete db.notes[day];
+    save();
+    try { draftDrop(); } catch (e) {}
+    $('noteCount').textContent = v ? v.length + ' 字' : '自动保存';
+  }
+
+  /** 小结右上角「⋯」 */
+  function noteMenu() {
+    const note = String($('noteBox').value || '');
+    const items = [
+      { v: 'copy', t: '复制这篇小结' },
+      { v: 'clear', t: '清空（可撤销）' },
+      { v: 'time', t: '插入当前时间' }
+    ];
+    openOpt('小结', note ? note.length + ' 字' : '还是空的', items, '', (v) => {
+      if (v === 'copy') { copyText(note, '小结已复制'); }
+      else if (v === 'clear') {
+        if (!note) { toast('小结本来就空着'); return; }
+        const old = note;
+        $('noteBox').value = '';
+        noteCommit();
+        toast('已清空 · 点此撤销', () => { $('noteBox').value = old; noteCommit(); });
+      } else if (v === 'time') {
+        const www = new Date();
+        const t = pad(www.getHours()) + ':' + pad(www.getMinutes()) + ' ';
+        if ($('noteBox').value && !/\s$/.test($('noteBox').value)) $('noteBox').value += ' ';
+        $('noteBox').value += t;
+        noteCommit();
+        $('noteBox').focus();
+      }
+    });
+  }
+
+  // ── 环境自检：内核太旧 / 系统太低 / 反复没起来，首页顶部给一条可点的提示
+  const ENV_TIP_KEY = 'planbook.envtip';
+  const WV_MIN = 90;     // 页面用到 flex gap 等特性，低于 Chromium 90 容易错位
+  const SDK_MIN = 26;    // Android 8.0 以下 WebView 常年不更新
+
+  function envWarnSig(d) { return String(d.wvVer || '') + '|' + String(d.sdk || ''); }
+
+  function checkEnvWarn() {
+    const bar = $('envWarn');
+    if (!bar) return;
+    let d = {};
+    try { d = envData() || {}; } catch (e) {}
+    if (d.ok === false) { bar.hidden = true; return; }   // 浏览器预览不提示
+    const sig = envWarnSig(d);
+    let skip = '';
+    try { skip = localStorage.getItem(ENV_TIP_KEY) || ''; } catch (e) {}
+    if (skip === sig) { bar.hidden = true; return; }
+
+    const wv = parseInt(String(d.wvVer || ''), 10) || 0;
+    const sdk = Number(d.sdk) || 0;
+    const crashes = Number(d.crashes) || 0;
+    let t = '', s = '', fix = '';
+    if (sdk && sdk < SDK_MIN) {
+      t = '系统版本偏低（Android ' + (d.release || sdk) + '）';
+      s = 'WebView 内核跟不上，页面可能闪退或显示不全';
+      fix = 'sys';
+    } else if (wv && wv < WV_MIN) {
+      t = '显示内核偏旧（WebView ' + wv + '）';
+      s = '建议更新内核，否则可能出现错位、卡顿、白屏';
+      fix = 'wv';
+    } else if (crashes >= 3) {
+      t = '最近有 ' + crashes + ' 次没正常起来';
+      s = '可以点「处理」重置页面，或到设置里开「平稳模式」';
+      fix = 'reset';
+    } else {
+      bar.hidden = true;
+      return;
+    }
+    $('envWarnT').textContent = t;
+    $('envWarnS').textContent = s;
+    $('envWarnFix').textContent = fix === 'reset' ? '处理' : (fix === 'sys' ? '去系统设置' : '更新内核');
+    $('envWarnFix').dataset.fix = fix;
+    bar.hidden = false;
+  }
+
+  function envWarnAct() {
+    const fix = $('envWarnFix').dataset.fix || 'wv';
+    if (fix === 'wv') {
+      let ok = false;
+      try { ok = !!(window.PlanApp && window.PlanApp.openWebViewUpdate && window.PlanApp.openWebViewUpdate()); } catch (e) { ok = false; }
+      toast(ok ? '已打开内核的更新页' : '这个环境没法自动跳转，去应用商店搜「WebView」更新');
+      return;
+    }
+    if (fix === 'sys') {
+      let ok = false;
+      try { ok = !!(window.PlanApp && window.PlanApp.openSystemUpdate && window.PlanApp.openSystemUpdate()); } catch (e) { ok = false; }
+      toast(ok ? '已打开系统更新页' : '去「设置 → 系统更新」里看看');
+      return;
+    }
+    try { if (window.PlanApp && window.PlanApp.clearCache) window.PlanApp.clearCache(); } catch (e) {}
+    try { if (window.PlanApp && window.PlanApp.reloadPage) window.PlanApp.reloadPage(); } catch (e) { location.reload(); }
+  }
+
+  $('envWarnFix').addEventListener('click', envWarnAct);
+  $('envWarnX').addEventListener('click', () => {
+    let d = {};
+    try { d = envData() || {}; } catch (e) {}
+    try { localStorage.setItem(ENV_TIP_KEY, envWarnSig(d)); } catch (e) {}
+    $('envWarn').hidden = true;
+  });
+
+  // ── 详情页的按钮
+  $('detClose').addEventListener('click', closeDetail);
+  $('detVeil').addEventListener('click', (e) => { if (e.target === $('detVeil')) closeDetail(); });
+  $('detSave').addEventListener('click', () => saveDetail(true));
+  $('detCopy').addEventListener('click', copyDetail);
+  $('detDel').addEventListener('click', delDetail);
+  $('detDone').addEventListener('click', () => {
+    const on = $('detDone').getAttribute('aria-checked') === 'true';
+    $('detDone').setAttribute('aria-checked', on ? 'false' : 'true');
+    buzz(6);
+  });
+  $('detDueBtn').addEventListener('click', () => {
+    openPick(detDue, {
+      allowClear: true,
+      onPick: (v) => {
+        detDue = v || '';
+        $('detDueTxt').textContent = detDue ? cnDate(detDue) + ' · ' + WEEK[dateOf(detDue).getDay()] : '未设置';
+      }
+    });
+  });
+  $('noteMore').addEventListener('click', noteMenu);
+  $('envKernel').addEventListener('click', () => {
+    let ok = false;
+    try { ok = !!(window.PlanApp && window.PlanApp.openWebViewUpdate && window.PlanApp.openWebViewUpdate()); } catch (e) { ok = false; }
+    if (!ok) { try { ok = !!(window.PlanApp && window.PlanApp.openSystemUpdate && window.PlanApp.openSystemUpdate()); } catch (e) { ok = false; } }
+    toast(ok ? '已打开更新页，跟着提示装一下' : '这个环境没法自动跳转，去应用商店搜「WebView」更新');
+  });
+  if (!window.PlanApp) $('envKernel').hidden = true;
+  // 只在纯浏览器（开发/自测）里留一个环境自检入口，App 壳里不挂
+  if (!window.PlanApp) window.__envCheck = checkEnvWarn;
+
   restoreDraft();
   applyLite();
   applyTabOrder();
   setView('today');
+  // 首屏画完再查环境，别拖慢启动
+  setTimeout(() => { try { checkEnvWarn(); } catch (e) {} }, 600);
   syncLanBoot();
   syncReminders();
   // 到点还在用：行吧，先嘴上劝一句（真管人靠断网那档）
