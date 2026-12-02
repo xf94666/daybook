@@ -1378,7 +1378,7 @@
       num.className = 'cnum' + (!c.done && c.due && n === 0 ? ' today' : '');
       const nb = document.createElement('b');
       const ns = document.createElement('span');
-      if (c.done) { nb.textContent = '✓'; ns.textContent = '已完成'; }
+      if (c.done) { nb.textContent = '已完成'; ns.textContent = ''; }
       else if (!c.due) { nb.textContent = '—'; ns.textContent = '待定日期'; }
       else if (n === 0) { nb.textContent = '今天'; ns.textContent = '到期'; }
       else if (n > 0) { nb.textContent = n; ns.textContent = '天'; }
