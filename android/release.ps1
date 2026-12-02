@@ -29,12 +29,15 @@ if (-not $Token) {
 }
 if (-not $Token) { throw '缺少 GitHub token：写到 dev\github.token，或用 -Token 传入' }
 
-$rev = [int](git -C $repoRoot rev-list --count HEAD)
-$versionName = "1.$rev"
-$tag = "v$rev"
+# 版本号只认 version.txt：原来是按提交数算 1.<count>，和 build.ps1 的 versionCode 对不上，
+# 发出去的 tag 永远比不上 App 里的版本，检查更新会一直说「已是最新」
+$versionName = (Get-Content -LiteralPath (Join-Path $root 'version.txt') -Raw).Trim()
+$tag = "v$versionName"
+# 默认分支是 main（服务器版），APK 来自 mobile，所以 tag 必须显式指到当前提交
+$sha = (git -C $repoRoot rev-parse HEAD).Trim()
 $apk = Join-Path $root 'dist\daily-plan.apk'
 
-Write-Host "> 构建 1.$rev"
+Write-Host "> 构建 $versionName（tag $tag）"
 & pwsh -NoProfile -File (Join-Path $root 'build.ps1') | Out-Host
 if (-not (Test-Path $apk)) { throw "没找到产物 $apk" }
 
@@ -46,9 +49,10 @@ $headers = @{
 
 Write-Host "> 创建 Release $tag"
 $body = @{
-  tag_name   = $tag
+  tag_name         = $tag
+  target_commitish = $sha
   name       = "每日计划 $versionName"
-  body       = "版本 $versionName（versionCode $rev）`n`n由 release.ps1 自动发布。"
+  body       = "版本 $versionName`n`n- 界面重做：蓝白 tokens、行式列表、一周条、已完成分组、常驻输入条`n- 倒计时改为右侧数字列，补「已完成」分组`n- 平板适配：内容列 640、统计卡 2×2`n- 修复本地预览 style.css 未被加载、热力图月份标签错位`n`n由 release.ps1 自动发布。"
   draft      = [bool]$Draft
   prerelease = $false
 } | ConvertTo-Json -Compress
@@ -69,4 +73,4 @@ if ($Push) {
 }
 
 Write-Host "完成：$($rel.html_url)"
-Write-Host "App 里点「检查更新」即可拿到 1.$rev"
+Write-Host "App 里点「检查更新」即可拿到 $versionName"
