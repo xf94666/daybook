@@ -14,11 +14,14 @@ html[data-skin="card"]{
 html[data-skin="card"] body{background:#EFF3F9}
 
 /* ── 今天页 ── */
-html[data-skin="card"] .week{
-  margin:8px auto 2px;padding:calc(env(safe-area-inset-top) + 14px) 10px 6px;
-  background:#FFFFFF;border:1px solid var(--card-edge);border-radius:16px;
-  box-shadow:var(--card-shadow);
-}
+/* 一周刻度是图形，不再用白卡包起来；卡片皮肤从上第一块卡就是进度卡 */
+html[data-skin="card"] .week{padding:2px 0 16px}
+/* 底色比扁平深一层，刻度得跟着提亮，否则三天以外的段几乎看不见 */
+html[data-skin="card"] .wseg i{background:#DCE4EE}
+html[data-skin="card"] .wseg.has i{background:#BCC9D8}
+/* 上面两条把 .wseg i 的选择器权重抬高了，今天/按下这两条要显式再写一遍 */
+html[data-skin="card"] .wseg.on i{background:var(--primary)}
+html[data-skin="card"] .wseg:active i{background:var(--primary2)}
 html[data-skin="card"] .pcard{
   margin:8px 0 12px;padding:14px 16px;
   background:#FFFFFF;border:1px solid var(--card-edge);border-radius:18px;
@@ -142,5 +145,4 @@ html[data-skin="card"] body.lite .bottom{box-shadow:none}
   html[data-skin="card"] .item,
   html[data-skin="card"] .tl-row,
   html[data-skin="card"] .citem{padding:15px 18px}
-  html[data-skin="card"] .week{padding-left:14px;padding-right:14px}
 }

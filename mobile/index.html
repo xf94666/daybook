@@ -31,17 +31,17 @@
 <!-- 今天 -->
 <section class="view on" id="v-today">
   <div class="wrap">
-    <!-- 一周条：翻页不知道翻到哪天，一周条一眼看见位置 -->
-    <div class="week" id="weekStrip"></div>
-
+    <!-- 大日期是这一页唯一的日期锚点，下面只留一排「这周在哪天」的刻度 -->
     <div class="hero">
-      <button class="nav" id="prev" aria-label="前一天">‹</button>
       <button class="datebtn" id="dateBtn" aria-label="打开日历">
         <span class="d1 serif" id="d1">—</span>
         <span class="tags" id="tags"></span>
       </button>
+      <button class="nav" id="prev" aria-label="前一天">‹</button>
       <button class="nav" id="next" aria-label="后一天">›</button>
     </div>
+
+    <div class="week" id="weekStrip"></div>
 
     <div class="envwarn" id="envWarn" hidden>
       <div class="ew-txt"><b id="envWarnT">—</b><span id="envWarnS">—</span></div>
@@ -94,11 +94,11 @@
 <section class="view" id="v-line">
   <div class="wrap">
     <div class="hero">
-      <button class="nav" id="linePrev" aria-label="前一天">‹</button>
       <button class="datebtn" id="lineDateBtn" aria-label="打开日历">
         <span class="d1 serif" id="lineD1">—</span>
         <span class="tags" id="lineTags"></span>
       </button>
+      <button class="nav" id="linePrev" aria-label="前一天">‹</button>
       <button class="nav" id="lineNext" aria-label="后一天">›</button>
     </div>
 

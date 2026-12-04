@@ -23,7 +23,6 @@
     .wrap{max-width:640px}
     .dockin{max-width:640px}
     .tabs{max-width:640px;margin:0 auto}
-    .week{max-width:480px;margin:0 auto}
     .fab{right:calc(50% - 320px + 16px)}
   }
 
@@ -157,36 +156,27 @@
   body.lite .add{box-shadow:none;}
   body.lite .veil{backdrop-filter:none}
 
-  /* ═══ 一周条 ═══ */
-  .week{display:flex;align-items:flex-end;gap:2px;padding:calc(env(safe-area-inset-top) + 14px) 0 6px}
-  .wkd{
-    flex:1;min-width:0;border:0;background:none;padding:0;font-family:inherit;position:relative;
-    display:flex;flex-direction:column;align-items:center;gap:5px;color:var(--muted);
+  /* ═══ 一周刻度 ═══ */
+  /* 日期只在上面的大标题出现一次，这里只留一排 7 段刻度：位置 + 哪几天有内容 */
+  .week{display:flex;align-items:center;gap:2px;padding:0 0 14px}
+  .wscale{flex:1;min-width:0;display:flex;align-items:center;gap:5px}
+  .wseg{
+    flex:1;min-width:0;height:30px;padding:0;border:0;background:none;
+    display:flex;align-items:center;font-family:inherit;
   }
-  /* 今天：数字下面一个小点。查看别的日期时，「今天」仍然有位置感，但不再抢高亮 */
-  .wkd.tod::after{
-    content:"";position:absolute;left:50%;bottom:-3px;width:3px;height:3px;
-    margin-left:-1.5px;border-radius:50%;background:var(--primary);
+  .wseg i{
+    display:block;width:100%;height:3px;border-radius:2px;background:var(--line);
+    transition:background .18s,height .18s;
   }
-  .wkd.on.tod::after{background:var(--primary)}
-  .wkd i{font-style:normal;font-size:11px;letter-spacing:.5px;line-height:1}
-  .wkd b{
-    width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;
-    font-size:15px;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:-.2px;
-  }
-  .wkd.has b{color:var(--ink)}
-  .wkd.on{color:var(--primary)}
-  .wkd.on b{background:var(--primary);color:#FFFFFF;font-weight:600}
-  .wkd:active b{background:var(--note)}
+  .wseg.has i{background:#C9D3DF}
+  .wseg.tod i{background:#8FA4BC}
+  .wseg.on i{height:4px;background:var(--primary)}
+  .wseg:active i{background:var(--primary2)}
   .wcal{
     flex:none;width:34px;height:34px;margin-left:4px;border:0;background:none;padding:0;
     display:flex;align-items:center;justify-content:center;color:var(--muted);border-radius:8px;
   }
   .wcal svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round}
-
-  /* 今天页：一周条已经负责翻页，箭头收起来 */
-  #v-today .hero{padding-top:0}
-  #v-today .hero .nav{display:none}
 
   /* 已完成分组标题 */
   .grp{
@@ -211,19 +201,19 @@
   #v-review .pagetop h2{font-size:20px;letter-spacing:-.2px}
   #v-review .pagetop .sub{font-size:13px;color:var(--muted);margin-top:2px}
 
-  /* ═══ 顶部 ═══ */
-  .hero{padding:calc(env(safe-area-inset-top) + 20px) 0 8px;display:flex;align-items:center;gap:4px}
+  /* ═══ 顶部：大日期是唯一锚点，和下面的内容同一条左边线；翻页按钮收到右侧 ═══ */
+  .hero{padding:calc(env(safe-area-inset-top) + 14px) 0 8px;display:flex;align-items:flex-start;gap:0}
   .nav{
-    width:40px;height:40px;flex:none;border:0;background:none;
-    border-radius:8px;color:var(--ink2);font-size:20px;line-height:1;box-shadow:none;
+    width:32px;height:38px;flex:none;border:0;background:none;margin-left:2px;
+    border-radius:8px;color:var(--ink2);font-size:21px;line-height:1;box-shadow:none;
   }
   .nav:active{background:var(--note);color:var(--primary)}
-  .datebtn{flex:1;min-width:0;border:0;background:none;padding:0;font-family:inherit;color:inherit;text-align:center}
-  .d1{display:block;font-size:24px;font-weight:600;letter-spacing:-.5px;line-height:1.2;color:var(--ink)}
+  .datebtn{flex:1;min-width:0;border:0;background:none;padding:0;font-family:inherit;color:inherit;text-align:left}
+  .d1{display:block;font-size:34px;font-weight:600;letter-spacing:-1.1px;line-height:1.12;color:var(--ink)}
   .datebtn.today .d1{color:var(--ink)}
-  .tags{display:flex;gap:8px;justify-content:center;margin-top:2px;flex-wrap:wrap}
+  .tags{display:flex;gap:9px;justify-content:flex-start;margin-top:6px;flex-wrap:wrap}
   .tag{
-    font-size:13px;padding:0;border-radius:0;letter-spacing:0;background:none;
+    font-size:12.5px;padding:0;border-radius:0;letter-spacing:.2px;background:none;
   }
   .tag.wk{background:none;color:var(--muted)}
   .tag.now{background:none;color:var(--primary);font-weight:500}

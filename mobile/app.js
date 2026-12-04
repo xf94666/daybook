@@ -235,7 +235,7 @@
   });
 
   // ── 今天 ──
-  /** 一周条：让「我在哪一天」一眼可见，替掉只会翻一页的 ‹ › */
+  /** 一周刻度：日期只在大标题出现一次，这里只交代「这一周在哪天、哪几天有内容」 */
   function renderWeek() {
     const box = $('weekStrip');
     if (!box) return;
@@ -245,22 +245,21 @@
     const names = ['一', '二', '三', '四', '五', '六', '日'];
     const t = todayStr();
     box.innerHTML = '';
+    const scale = document.createElement('div');
+    scale.className = 'wscale';
     for (let i = 0; i < 7; i++) {
       const ds = shift(start, i);
       const dd = new Date(ds + 'T00:00:00');
       const has = itemsOf(ds).length > 0 || !!(db.notes && db.notes[ds]);
       const b = document.createElement('button');
-      // 实心 = 正在看的那天；小圆点 = 今天。之前高亮写死成 todayStr()，
-      // 翻到别的日期时圈还钉在今天，看着像没切过去
-      b.className = 'wkd' + (ds === day ? ' on' : '') + (ds === t ? ' tod' : '') + (has ? ' has' : '');
-      const w = document.createElement('i');
-      w.textContent = names[i];
-      const n = document.createElement('b');
-      n.textContent = String(dd.getDate());
-      b.append(w, n);
+      // 实心长段 = 正在看的那天；浅蓝段 = 今天；深一点的灰 = 这天有内容
+      b.className = 'wseg' + (ds === day ? ' on' : '') + (ds === t ? ' tod' : '') + (has ? ' has' : '');
+      b.setAttribute('aria-label', dd.getMonth() + 1 + '月' + dd.getDate() + '日 周' + names[i]);
+      b.innerHTML = '<i></i>';
       b.addEventListener('click', () => { if (ds !== day) { day = ds; renderToday(); } });
-      box.appendChild(b);
+      scale.appendChild(b);
     }
+    box.appendChild(scale);
     const cal = document.createElement('button');
     cal.className = 'wcal';
     cal.setAttribute('aria-label', '打开日历');
