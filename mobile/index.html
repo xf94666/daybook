@@ -362,10 +362,10 @@
         <input class="detinput" id="detTitle" maxlength="120" placeholder="标题">
       </div>
       <div class="detrow" id="detDueRow" hidden>
-        <div class="detlab">截止日期</div>
-        <div class="detdate">
+        <div class="detlab" id="detDueLab">截止日期</div>
+        <div class="datewrap">
           <input class="detinput dateinput" id="detDueInput" maxlength="10" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD">
-          <button class="pickbtn" id="detDueBtn" type="button">日历</button>
+          <button class="datepick" id="detDueBtn" type="button" aria-label="选择日期"><svg class="ci" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M8 3v3.5M16 3v3.5M3.5 9.5h17"/></svg></button>
         </div>
       </div>
       <div class="detrow swline" id="detDoneRow" hidden>

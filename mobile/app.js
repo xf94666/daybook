@@ -3702,6 +3702,7 @@
     $('detTitleLab').textContent = isRec ? '内容' : '标题';
     $('detTitle').placeholder = isRec ? '这一条写什么' : (isCount ? '要倒数的什么事' : '要做的这件事');
     $('detDueRow').hidden = !isCount;
+    $('detDueLab').hidden = isNew;
     $('detDoneRow').hidden = !isCount || isNew;
     $('detTitle').value = String(isNew ? ''
       : (isRec ? (obj.text || '') : (isCount ? (obj.title || '') : (obj.content || ''))));
@@ -3711,6 +3712,8 @@
     $('detNoteLab').hidden = isNew;
     $('detNoteLab').textContent = isRec ? '补充说明' : '详细内容';
     $('detNote').placeholder = '详细内容';
+    // 倒计时新建时多一行日期，备注收两行，保证键盘弹起时一屏放得下
+    $('detNote').rows = (isNew && isCount) ? 2 : 5;
     $('detMeta').hidden = isNew;
     $('detMeta').textContent = isNew ? '' : detMeta(detCtx);
     $('detCopy').hidden = isNew;
