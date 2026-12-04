@@ -41,7 +41,9 @@
   const LIM_MIN = 50, LIM_MAX = 5000;
   const BOOT_LIMITS = [1000, 2000, 4000, 0];
   const BOOT_LABEL = { 1000: '1 秒', 2000: '2 秒', 4000: '4 秒', 0: '关闭' };
-  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000, reorder: false, discover: false, name: '', guard: { on: false, mode: 'block', start: 1410, end: 390, scope: 'all', apps: [] }, tabs: ['today', 'line', 'count', 'review', 'settings'] };
+  const SET_DEF = { statsWin: 'all', logLevel: 'info', logLimit: 1000, protectErr: true, bootLimit: 2000, reorder: false, discover: false, name: '', skin: 'flat', guard: { on: false, mode: 'block', start: 1410, end: 390, scope: 'all', apps: [] }, tabs: ['today', 'line', 'count', 'review', 'settings'] };
+  const SKIN_LABEL = { flat: '扁平', card: '卡片' };
+  const SKINS = ['flat', 'card'];
   const TAB_KEYS = ['today', 'line', 'count', 'review', 'settings'];
   const TAB_NAME = { today: '今天', line: '时间线', count: '倒计时', review: '回顾', settings: '设置' };
 
@@ -74,6 +76,8 @@
     TAB_KEYS.forEach((k) => { if (kept.indexOf(k) < 0) kept.push(k); });
     out.tabs = kept;
     out.lite = s.lite === true;
+    // 界面样式：flat = 现在的扁平行式，card = 白卡片；只影响视觉，不动数据
+    out.skin = SKINS.indexOf(String(s.skin)) >= 0 ? String(s.skin) : SET_DEF.skin;
     // 设备名：同步时对方看到的名字，最多 16 个字，留空就用机型
     out.name = String(s.name == null ? '' : s.name).replace(/["`\\]/g, '').trim().slice(0, 16);
     // 夜间守卫：时段与模式，壳层按它排闹钟、到点断网
@@ -1681,6 +1685,13 @@
   }
   function closeOpt() { $('optVeil').classList.remove('show'); }
 
+  // ── 界面样式：只改 html 上的 data-skin，两套样式表都在，切换零加载、不闪 ──
+  function applySkin(name) {
+    const v = SKINS.indexOf(String(name)) >= 0 ? String(name) : 'flat';
+    document.documentElement.dataset.skin = v;
+    return v;
+  }
+
   function renderSettings() {
     const st = set();
     $('setStatNote').textContent = STAT_LABEL[st.statsWin];
@@ -1688,6 +1699,7 @@
     $('setLogNote').textContent = LEVEL_LABEL[st.logLevel];
     $('setLimNote').textContent = st.logLimit + ' 条';
     $('setOrderNote').textContent = '5 个 · 第 ' + (st.tabs.indexOf('line') + 1) + ' 位是时间线';
+    $('setSkinNote').textContent = SKIN_LABEL[st.skin] || '扁平';
     try { $('guardVal').textContent = guardLabel(); } catch (e) {}
     try {
       $('nameVal').textContent = st.name ? st.name : (deviceName() || '自动');
@@ -2085,6 +2097,13 @@
   $('trashClose').addEventListener('click', () => $('trashVeil').classList.remove('show'));
   $('trashVeil').addEventListener('click', (e) => { if (e.target === $('trashVeil')) $('trashVeil').classList.remove('show'); });
   $('trashBtn').addEventListener('click', () => { renderTrash(); $('trashVeil').classList.add('show'); });
+  $('rowSkin').addEventListener('click', () => {
+    openOpt('界面样式', '',
+      SKINS.map((v) => ({ v: v, t: SKIN_LABEL[v] })), set().skin, (v) => {
+        set().skin = applySkin(v); save(); renderSettings();
+        logEvent('action', '界面样式改为「' + SKIN_LABEL[set().skin] + '」');
+      });
+  });
   $('rowStat').addEventListener('click', () => {
     openOpt('统计范围', '完成率与天数按此范围统计。',
       STAT_WINS.map((v) => ({ v: v, t: STAT_LABEL[v] })), set().statsWin, (v) => {
@@ -3948,6 +3967,7 @@
   if (!window.PlanApp) window.__envCheck = checkEnvWarn;
 
   restoreDraft();
+  applySkin(set().skin);
   applyLite();
   applyTabOrder();
   setView('today');

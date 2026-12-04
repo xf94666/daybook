@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-skin="flat">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,6 +11,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
+<!-- 卡片皮肤：常驻加载，只在 html[data-skin="card"] 下生效；切换只改这个属性，不用重新拉文件 -->
+<link rel="stylesheet" href="skin-card.css">
 </head>
 <body>
 
@@ -464,6 +466,10 @@
 
     <div class="sgroup">
       <div class="gtitle">偏好</div>
+      <button class="rrow" id="rowSkin">
+        <span class="rmain"><span class="rname">界面样式</span></span>
+        <span class="rval" id="setSkinNote">扁平</span><b class="rchev">›</b>
+      </button>
       <button class="rrow" id="rowOrder">
         <span class="rmain"><span class="rname">底栏顺序</span></span>
         <span class="rval" id="setOrderNote">—</span><b class="rchev">›</b>

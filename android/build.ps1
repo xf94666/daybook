@@ -45,6 +45,7 @@ New-Item -ItemType Directory -Force -Path $gen, (Join-Path $gen 'assets'), (Join
 
 Copy-Item (Join-Path $mobile 'index.html') $gen\assets -Force
 Copy-Item (Join-Path $mobile 'style.css') $gen\assets -Force
+Copy-Item (Join-Path $mobile 'skin-card.css') $gen\assets -Force
 Copy-Item (Join-Path $mobile 'app.js') $gen\assets -Force
 Copy-Item (Join-Path $mobile 'manifest.webmanifest') $gen\assets -Force
 Copy-Item (Join-Path $mobile 'icon-192.png'), (Join-Path $mobile 'icon-512.png') $gen\assets -Force
