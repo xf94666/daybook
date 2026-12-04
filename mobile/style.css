@@ -1037,9 +1037,15 @@ body.lite .bootwarn{background:var(--bg)}
   background:#FFFFFF;font:15px/1.4 inherit;color:var(--ink);outline:none}
 .detinput:focus{border-color:rgba(44,79,124,.45);box-shadow:none;}
 .detnote{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid var(--line2);border-radius:8px;
-  background:#FFFFFF;font:15px/1.6 inherit;color:var(--ink);outline:none;resize:none;min-height:104px}
+  background:#FFFFFF;font:15px/1.6 inherit;color:var(--ink);outline:none;resize:none;min-height:88px}
 .detnote:focus{border-color:rgba(44,79,124,.45);box-shadow:none;}
 .detrow .datefield{width:100%;box-sizing:border-box}
+.detdate{display:flex;gap:8px}
+.detdate .dateinput{flex:1;min-width:0}
+.pickbtn{flex:none;height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:8px;background:#FFFFFF;
+  font-family:inherit;font-size:13px;color:var(--ink2)}
+.pickbtn:active{background:var(--soft2);border-color:rgba(44,79,124,.3)}
+.detacts button:disabled{opacity:.42}
 .detrow.swline{display:flex;align-items:center;justify-content:space-between}
 .detrow[hidden]{display:none !important}
 .detrow.swline .detlab{margin:0}
@@ -1076,14 +1082,15 @@ body.lite .bootwarn{background:var(--bg)}
 
 /* 详情弹层：内容多了可滚，键盘弹起也不会把按钮顶出屏幕 */
 #detVeil .sheet{max-height:86vh;display:flex;flex-direction:column;padding-bottom:0}
-#detVeil .detbody{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+#detVeil .detbody{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;scroll-padding-top:8px}
 #detVeil .detacts{
     background:#FFFFFF;border-radius:0 0 24px 24px;
   }
 #detVeil .detacts{
     padding-bottom:calc(env(safe-area-inset-bottom) + 14px);
   }
-body.kb #detVeil .sheet{max-height:62vh}
+body.kbfix #detVeil{padding:8px}
+body.kbfix #detVeil .sheet{max-height:100%}
 
 /* 环境面板里的「更新显示内核 / 系统版本」入口 */
 .envupd{display:block;width:calc(100% - 32px);margin:8px 16px 0;height:42px;

@@ -803,20 +803,6 @@
     save(); applyTabOrder(); renderOrd(); buzz(8);
   }
 
-  /** 点＋：直接在列表里插一条空的，就地输入（回车或点别处保存） */
-  function addBlank() {
-    const it = { id: db.nextId++, day, content: '', done: false, createdAt: new Date().toISOString(), ord: nextOrd(day) };
-    db.items.push(it);
-    save();
-    renderToday();
-    const node = document.querySelector('#list li[data-id="' + it.id + '"] .txt');
-    if (node) {
-      node.scrollIntoView({ block: 'center' });
-      editItem(it, node, true);
-    }
-    buzz(8);
-  }
-
   function removeItem(it) {
     const idx = db.items.findIndex((x) => x.id === it.id);
     if (idx < 0) return;
@@ -997,6 +983,20 @@
   const dateOf = (s) => new Date(s + 'T00:00:00');
   const diffDays = (a, b) => Math.round((dateOf(b) - dateOf(a)) / 86400000);
   const cnDate = (s) => Number(s.slice(5, 7)) + '月' + Number(s.slice(8, 10)) + '日';
+  /** 手输的日期归一到 YYYY-MM-DD；认 2026-12-15 / 2026/12/15 / 2026.12.15 / 20261215，非法返回空 */
+  function parseDay(str) {
+    let s = String(str || '').trim()
+      .replace(/[年/.]/g, '-').replace(/月/g, '-').replace(/日/g, '-')
+      .replace(/-+$/, '').replace(/^-+/, '');
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (!m) m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (!m) return '';
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+    return y + '-' + pad(mo) + '-' + pad(d);
+  }
 
   function presetRange(k) {
     const p = HM_PRESETS.filter((x) => x.k === k)[0] || HM_PRESETS[1];
@@ -1462,7 +1462,7 @@
     if (!all.length) {
       box.innerHTML = '<li class="empty"><div class="bubble"><span>＋</span></div><p>暂无倒计时</p><small>点击 ＋ 添加</small></li>';
       const bub = box.querySelector('.bubble');
-      if (bub) bub.addEventListener('click', addCdBlank);
+      if (bub) bub.addEventListener('click', () => openDetail('count', null, { isNew: true }));
       return;
     }
 
@@ -1526,22 +1526,9 @@
       ghost.className = 'ghost';
       ghost.type = 'button';
       ghost.innerHTML = '<span style="font-size:15px">＋</span> 再加一件';
-      ghost.addEventListener('click', addCdBlank);
+      ghost.addEventListener('click', () => openDetail('count', null, { isNew: true }));
       box.appendChild(ghost);
     }
-  }
-
-  /** 点＋：直接插一条空倒计时，就地写标题（和「今天」页一样的方式） */
-  function addCdBlank() {
-    db.countdowns = db.countdowns || [];
-    const c = {
-      id: db.cdNextId++, title: '', due: null,
-      remind: true, done: false, createdAt: new Date().toISOString()
-    };
-    db.countdowns.push(c);
-    save(); renderCount(); buzz(8);
-    const tt = $('cList').querySelector('.citem[data-id="' + c.id + '"] .ctt');
-    if (tt) editCd(c, tt, true);
   }
 
   function editCd(c, node, isNew) {
@@ -1981,7 +1968,7 @@
   function buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
 
   // ── 事件 ──
-  $('addBtn').addEventListener('click', addBlank);
+  $('addBtn').addEventListener('click', () => openDetail('plan', null, { isNew: true }));
   $('prev').addEventListener('click', () => { day = shift(day, -1); renderToday(); });
   $('next').addEventListener('click', () => { day = shift(day, 1); renderToday(); });
   $('dateBtn').addEventListener('click', () => showCal(false));
@@ -3150,7 +3137,7 @@
     $('updateBtn').addEventListener(ev, () => clearTimeout(updHold)));
 
   // ── 时间线页与底栏顺序的交互 ──
-  $('recAdd').addEventListener('click', () => { openRec(null); buzz(8); });
+  $('recAdd').addEventListener('click', () => { openDetail('rec', null, { isNew: true }); buzz(8); });
   $('recSend').addEventListener('click', () => submitRec(false));
   $('recTxt').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); submitRec(false); }
@@ -3674,7 +3661,7 @@
     return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
   };
 
-  let detCtx = null, detDue = '';
+  let detCtx = null;
 
   function detMeta(detCtx_) {
     const k = detCtx_.kind, o = detCtx_.obj;
@@ -3691,26 +3678,48 @@
       + (o.upd && o.upd !== o.at ? ' · 最后补到 ' + hhmm(o.upd) : '');
   }
 
-  function openDetail(kind, obj) {
-    if (!obj) return;
+  /** 新建时：标题有字才能点保存 */
+  function syncDetSave() {
+    const btn = $('detSave');
+    if (!btn) return;
+    const need = !!(detCtx && detCtx.isNew);
+    btn.disabled = need && !$('detTitle').value.trim();
+  }
+
+  function openDetail(kind, obj, opts) {
+    const isNew = !!(opts && opts.isNew);
+    if (!isNew && !obj) return;
     // 详情和「记下这一刻」输入条不同时出现，免得两层叠在一起
     try { if (!$('recBar').hidden) closeRec(); } catch (e) {}
-    detCtx = { kind: kind, obj: obj };
+    detCtx = { kind: kind, obj: obj || null, isNew: isNew };
     const isCount = kind === 'count', isRec = kind === 'rec';
-    $('detKind').textContent = isCount ? '倒计时详情' : (isRec ? '这条记录' : '计划详情');
-    $('detTitleRow').hidden = isRec;
+    $('detKind').textContent = isNew
+      ? (isCount ? '新建倒计时' : (isRec ? '新建记录' : '新建计划'))
+      : (isCount ? '倒计时详情' : (isRec ? '这条记录' : '计划详情'));
+    $('detTitleRow').hidden = false;
+    // 新建时标题栏就是唯一必填项，标签省掉，靠占位符说明
+    $('detTitleLab').hidden = isNew;
+    $('detTitleLab').textContent = isRec ? '内容' : '标题';
+    $('detTitle').placeholder = isRec ? '这一条写什么' : (isCount ? '要倒数的什么事' : '要做的这件事');
     $('detDueRow').hidden = !isCount;
-    $('detDoneRow').hidden = !isCount;
-    if (!isRec) $('detTitle').value = String(isCount ? (obj.title || '') : (obj.content || ''));
-    detDue = isCount ? String(obj.due || '') : '';
-    $('detDueTxt').textContent = detDue ? cnDate(detDue) + ' · ' + WEEK[dateOf(detDue).getDay()] : '未设置';
-    $('detDone').setAttribute('aria-checked', (isCount && obj.done) ? 'true' : 'false');
-    $('detNote').value = String(isRec ? (obj.det || '') : (obj.note || ''));
+    $('detDoneRow').hidden = !isCount || isNew;
+    $('detTitle').value = String(isNew ? ''
+      : (isRec ? (obj.text || '') : (isCount ? (obj.title || '') : (obj.content || ''))));
+    $('detDueInput').value = (!isNew && isCount) ? String(obj.due || '') : '';
+    $('detDone').setAttribute('aria-checked', (!isNew && isCount && obj.done) ? 'true' : 'false');
+    $('detNote').value = String(isNew ? '' : (isRec ? (obj.det || '') : (obj.note || '')));
+    $('detNoteLab').hidden = isNew;
     $('detNoteLab').textContent = isRec ? '补充说明' : '详细内容';
-    $('detNote').placeholder = '补充内容';
-    $('detMeta').textContent = detMeta(detCtx);
+    $('detNote').placeholder = '详细内容';
+    $('detMeta').hidden = isNew;
+    $('detMeta').textContent = isNew ? '' : detMeta(detCtx);
+    $('detCopy').hidden = isNew;
+    $('detDel').hidden = isNew;
+    syncDetSave();
     $('detVeil').classList.add('show');
     document.body.classList.remove('kb');
+    // 新建：光标直接落在标题上，进来就能打字
+    if (isNew) setTimeout(() => { try { $('detTitle').focus({ preventScroll: true }); } catch (e) {} }, 140);
   }
 
   function closeDetail() {
@@ -3722,10 +3731,57 @@
   /** 把详情页里的输入写回数据；close=false 时只写不关（复制前先用它同步一下） */
   function saveDetail(closeIt) {
     if (!detCtx) return false;
-    const kind = detCtx.kind, obj = detCtx.obj;
+    const kind = detCtx.kind, isNew = detCtx.isNew;
     const title = $('detTitle').value.trim();
     const note = $('detNote').value.trim();
+    let obj = detCtx.obj;
+
+    // 新建：标题（记录是「内容」）必填，其余都可以空着
+    if (isNew) {
+      if (!title) {
+        toast(kind === 'count' ? '事项不能留空' : (kind === 'rec' ? '内容不能留空' : '标题不能留空'));
+        return false;
+      }
+      if (kind === 'plan') {
+        obj = {
+          id: db.nextId++, day: day, content: title.slice(0, 120), note: note.slice(0, 800),
+          done: false, createdAt: new Date().toISOString(), ord: nextOrd(day)
+        };
+        db.items.push(obj);
+        save(); renderToday();
+        logEvent('action', '添加计划：' + obj.content.slice(0, 30));
+      } else if (kind === 'count') {
+        const raw = $('detDueInput').value.trim();
+        const due = raw ? parseDay(raw) : '';
+        if (raw && !due) { toast('日期写成 2026-12-15'); return false; }
+        db.countdowns = db.countdowns || [];
+        obj = {
+          id: db.cdNextId++, title: title.slice(0, 120), due: due,
+          remind: true, done: false, note: note.slice(0, 800), createdAt: new Date().toISOString()
+        };
+        db.countdowns.push(obj);
+        save(); renderCount();
+        try { syncReminders(); } catch (e) {}
+        logEvent('action', '添加倒计时：' + obj.title.slice(0, 30));
+      } else {
+        obj = {
+          id: db.recNextId++, day: day, at: new Date().toISOString(), upd: new Date().toISOString(),
+          text: title.slice(0, 300), det: note.slice(0, 600)
+        };
+        db.recs.push(obj);
+        save(); renderLine();
+        logEvent('action', '记录一条：' + obj.text.slice(0, 30));
+      }
+      detCtx.obj = obj;
+      detCtx.isNew = false;
+      if (closeIt !== false) { closeDetail(); toast('已添加'); buzz(8); }
+      return true;
+    }
+
     if (kind === 'rec') {
+      if (!title) { toast('内容不能留空'); return false; }
+      const t = title.slice(0, 300);
+      if (t !== obj.text) { obj.text = t; obj.upd = new Date().toISOString(); }
       obj.det = note.slice(0, 600);
       save();
       renderLine();
@@ -3739,8 +3795,11 @@
       logEvent('action', '改计划详情：' + obj.content.slice(0, 30));
     } else {
       if (!title) { toast('事项不能留空'); return false; }
+      const raw = $('detDueInput').value.trim();
+      const due = raw ? parseDay(raw) : '';
+      if (raw && !due) { toast('日期写成 2026-12-15'); return false; }
       obj.title = title.slice(0, 120);
-      obj.due = detDue || '';
+      obj.due = due;
       obj.note = note.slice(0, 800);
       const doneNow = $('detDone').getAttribute('aria-checked') === 'true';
       if (doneNow !== !!obj.done) {
@@ -3946,14 +4005,19 @@
     $('detDone').setAttribute('aria-checked', on ? 'false' : 'true');
     buzz(6);
   });
+  $('detTitle').addEventListener('input', syncDetSave);
+  // 截止日期：手输和点日历都行，离开输入框时顺手归一成 YYYY-MM-DD
   $('detDueBtn').addEventListener('click', () => {
-    openPick(detDue, {
+    openPick(parseDay($('detDueInput').value) || '', {
       allowClear: true,
-      onPick: (v) => {
-        detDue = v || '';
-        $('detDueTxt').textContent = detDue ? cnDate(detDue) + ' · ' + WEEK[dateOf(detDue).getDay()] : '未设置';
-      }
+      onPick: (v) => { $('detDueInput').value = v || ''; }
     });
+  });
+  $('detDueInput').addEventListener('blur', () => {
+    const raw = $('detDueInput').value.trim();
+    if (!raw) return;
+    const d = parseDay(raw);
+    if (d) $('detDueInput').value = d;
   });
   $('noteMore').addEventListener('click', noteMenu);
   $('envKernel').addEventListener('click', () => {

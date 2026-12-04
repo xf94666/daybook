@@ -358,12 +358,15 @@
     </div>
     <div class="detbody">
       <div class="detrow" id="detTitleRow">
-        <div class="detlab">标题</div>
+        <div class="detlab" id="detTitleLab">标题</div>
         <input class="detinput" id="detTitle" maxlength="120" placeholder="标题">
       </div>
       <div class="detrow" id="detDueRow" hidden>
         <div class="detlab">截止日期</div>
-        <button class="datefield" id="detDueBtn" type="button"><span id="detDueTxt">未设置</span><i>›</i></button>
+        <div class="detdate">
+          <input class="detinput dateinput" id="detDueInput" maxlength="10" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD">
+          <button class="pickbtn" id="detDueBtn" type="button">日历</button>
+        </div>
       </div>
       <div class="detrow swline" id="detDoneRow" hidden>
         <div class="detlab">已全部完成</div>
