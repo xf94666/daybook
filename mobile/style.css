@@ -12,9 +12,6 @@
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%}
-  body{
-    color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior-y:contain;background-attachment:scroll;
-  }
   .wrap{
     max-width:560px;margin:0 auto;
   }
@@ -23,10 +20,6 @@
     .wrap{max-width:640px}
     .tabs{max-width:640px;margin:0 auto}
     .fab{right:calc(50% - 320px + 16px)}
-  }
-
-  .view{
-    display:none;
   }
   .view.on{display:block}
 
@@ -68,7 +61,7 @@
   /* 时间线进度卡：复用 .pcard，内容换成「几点了 · 记了几条」 */
   .tlpcard{margin-top:0}
   .tlpcard .ring-fg{stroke:var(--primary)}
-  #v-line .fab{position:fixed;right:22px;bottom:78px;bottom:calc(env(safe-area-inset-bottom) + 78px);z-index:9}
+  #v-line .fab{position:fixed;right:22px;bottom:calc(env(safe-area-inset-bottom) + 78px);z-index:9}
   /* 时间线页没有底栏（body.nodock 会把 .fab 关掉），这颗要单独放出来 */
   body.nodock #v-line .fab{display:flex}
   body.rec #recAdd{opacity:0;pointer-events:none}
@@ -210,9 +203,6 @@
   .d1{display:block;font-size:34px;font-weight:600;letter-spacing:-1.1px;line-height:1.12;color:var(--ink)}
   .datebtn.today .d1{color:var(--ink)}
   .tags{display:flex;gap:9px;justify-content:flex-start;margin-top:6px;flex-wrap:wrap}
-  .tag{
-    font-size:12.5px;padding:0;border-radius:0;letter-spacing:.2px;background:none;
-  }
   .tag.wk{background:none;color:var(--muted)}
   .tag.now{background:none;color:var(--primary);font-weight:500}
   .tag.go{background:none;color:var(--primary);border:0}
@@ -309,11 +299,7 @@
     margin-top:24px;padding:14px 16px 12px;background:var(--note);border:0;
     border-radius:14px;box-shadow:none;
   }
-  .nhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
   .nhead b{font-size:13px;font-weight:600;color:var(--ink2);letter-spacing:.2px}
-  .nhead span{
-    font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;
-  }
   .ncard textarea{
     width:100%;min-height:64px;border:0;background:none;resize:none;outline:none;
     font-family:inherit;font-size:15px;line-height:1.7;color:var(--ink2);padding:0;
@@ -392,27 +378,12 @@
   .dlog.err .kk{background:var(--paper);color:var(--danger)}
   .dlog .mm{flex:1;min-width:0;color:var(--primary);word-break:break-word}
   .dempty{padding:22px 8px;text-align:center;color:var(--muted);font-size:12px}
-
-  /* ═══ 设置 ═══ */
-  /* 设置按“组”组织：同类放一张浅色卡片里，组间靠留白分开，不再一行一道横线 */
-  .sgroup{
-    background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(247,250,255,.94));
-    border:1px solid rgba(255,255,255,.85);border-radius:14px;
-    padding:15px 15px 16px;margin-bottom:15px;
-    box-shadow:none;
-  }
-  .sgroup .crow{
-    padding:0;
-  }
   .quietrow{
     display:block;width:100%;border:0;background:transparent;font-family:inherit;
     font-size:12px;color:var(--muted);padding:6px 0 18px;text-align:center;
   }
   .quietrow:active{color:var(--primary)}
   .segs{display:flex;gap:6px;flex-wrap:wrap}
-  .seg{
-    border:1px solid rgba(44,79,124,.16);background:var(--card);color:var(--primary);font-family:inherit;line-height:1;transition:background .16s,color .16s,border-color .16s;
-  }
   .seg.on{background:var(--paper);border-color:var(--note);color:var(--primary);font-weight:600}
 
   .tempty{padding:12px 6px 14px;font-size:12px;color:var(--muted);line-height:1.6}
@@ -425,28 +396,12 @@
 
   /* ═══ 历史 / 倒计时 / 回顾：同一套页面抬头 ═══ */
   .pagetop{padding:calc(env(safe-area-inset-top) + 20px) 0 12px}
-  .pagetop h2{
-    margin:0;font-weight:600;
-  }
-  .pagetop .sub{
-    color:var(--muted);
-  }
-  .search{
-    position:relative;
-  }
-  .search input{
-    width:100%;border:1px solid var(--line2);background:rgba(255,255,255,.9);font-family:inherit;color:var(--ink);outline:none;box-shadow:none;
-  }
   .search input::placeholder{color:var(--line2)}
   .search input:focus{border-color:rgba(44,79,124,.35);background:var(--card)}
   .search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:16px;height:16px;stroke:var(--line2);fill:none;stroke-width:1.8}
 
   .mhead{display:flex;align-items:center;gap:8px;padding:16px 2px 8px;color:var(--muted);font-size:12px;letter-spacing:1.6px}
   .mhead::after{content:"";flex:1;height:1px;background:var(--line2)}
-
-  .hcard{
-    background:rgba(255,255,255,.86);border:1px solid var(--line2);overflow:hidden;box-shadow:none;
-  }
   .hrow{padding:13px 14px;display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;font-family:inherit;text-align:left;color:inherit}
   .hdate{font-size:16px;font-weight:600;min-width:62px;font-variant-numeric:tabular-nums}
   .hwk{font-size:11px;color:var(--muted);min-width:26px}
@@ -547,13 +502,6 @@
   }
   #qSend svg{width:16px;height:16px;stroke:var(--card);stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
   body.kb .composer{bottom:0}
-
-  /* ═══ 底栏 ═══ */
-  .bottom{
-    position:fixed;left:0;right:0;bottom:0;z-index:8;
-    padding-bottom:env(safe-area-inset-bottom);
-    background:var(--paper);border-top:1px solid var(--line);
-  }
   .dock{padding:0 16px}
   .fab{
     position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 66px);z-index:9;
@@ -568,9 +516,6 @@
   body.kb .fab,body.kbfix .fab{opacity:0;pointer-events:none}
   .pagetop{
     display:flex;align-items:flex-start;gap:10px;
-  }
-  .pagetop .sub{
-    flex:1;
   }
   .add{
     flex:none;width:48px;height:48px;border:0;border-radius:14px;color:var(--card);font-size:22px;line-height:1;
@@ -638,29 +583,28 @@
   }
   .toast.show{opacity:1;transform:translate(-50%,0)}
   .toast.act{pointer-events:auto;text-decoration:underline}
-
-  /* ── 输入时收起底栏：键盘弹起后悬浮＋会盖住小结输入框 ── */
-  .bottom{transition:transform .18s ease,opacity .18s ease}
   body.kb .bottom,body.kbfix .bottom{transform:translateY(120%);opacity:0;pointer-events:none}
   body.kb .pad,body.kbfix .pad{height:22px}
   body.kb .toast,body.kbfix .toast{bottom:calc(env(safe-area-inset-bottom) + 18px)}
-
-  /* ── 设置页：独立页面而不是浮层 ── */
-  .settop{display:flex;align-items:center;gap:8px}
   .settop .back{width:34px;height:34px;padding:0;line-height:1}
-  .settop h2{
-    margin:0;
-  }
   .settop .sub{margin-left:auto;font-size:11px;color:var(--muted)}
   .limrow{display:flex;gap:8px;align-items:center;margin-top:8px}
   .limrow[hidden]{display:none}
-  .limrow input{
-    flex:1;min-width:0;border:1px solid var(--line2);border-radius:8px;background:var(--card);padding:10px 12px;font-size:15px;font-family:inherit;color:var(--ink);outline:none;
-  }
   .limrow input:focus{border-color:var(--primary)}
   .limrow input::-webkit-outer-spin-button,.limrow input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
   .limrow input{
-    appearance:textfield;-moz-appearance:textfield;
+    flex:1;
+    min-width:0;
+    border:1px solid var(--line2);
+    border-radius:8px;
+    background:var(--card);
+    padding:10px 12px;
+    font-size:15px;
+    font-family:inherit;
+    color:var(--ink);
+    outline:none;
+    appearance:textfield;
+    -moz-appearance:textfield;
   }
   .cdInput{margin:-2px 0 2px}
 
@@ -717,21 +661,14 @@
   #cfmVeil .sheetfoot{justify-content:center;padding-top:12px;margin-top:12px}
   #cfmVeil .sheetfoot button{width:100%;padding:11px 0;border-radius:8px;background:var(--primary);color:var(--card);font-size:15px;font-weight:500}
   .sheetfoot button:disabled{opacity:.5}
-
-  /* ═══════════ 兼容层：不要在里加卡片/描边，会盖掉上面的行式设计 ═══════════ */
-  body{background:var(--paper);font-size:16px}
-  .view{
-    position:relative;z-index:1;
-  }
+  /* 这里只补 padding：max-width 的 560/640 由上面基础规则与平板媒体查询分级，别合并到一处 */
   .wrap{
     padding:0 16px;
   }
 
   /* 设置：更干净的分组 */
   .sgroup{
-    background:none;border:0;border-radius:0;
-    padding:0;margin:0 0 8px;
-    box-shadow:none;
+    background:none;border:0;border-radius:0;padding:0;margin-bottom:15px;box-shadow:none;margin:0 0 8px;
   }
   .gtitle{
     font-size:11px;letter-spacing:.12em;color:var(--muted);margin:24px 0 2px;
@@ -743,35 +680,60 @@
     font-size:11px;
   }
   .seg{
-    padding:8px 12px;border-radius:8px;font-size:11px;
+    border:1px solid rgba(44,79,124,.16);
+    background:var(--card);
+    color:var(--primary);
+    font-family:inherit;
+    line-height:1;
+    transition:background .16s,color .16s,border-color .16s;
+    padding:8px 12px;
+    border-radius:8px;
+    font-size:11px;
   }
   .sgroup .crow{
-    margin-top:12px;padding-top:12px;border-top:1px solid rgba(44,79,124,.07);
+    padding:0;margin-top:12px;padding-top:12px;border-top:1px solid rgba(44,79,124,.07);
   }
   .sgroup .crow span{font-size:12px}
-  .settop{padding:calc(env(safe-area-inset-top) + 14px) 0 8px;align-items:center;gap:4px}
+  .settop{
+    display:flex;align-items:center;gap:4px;padding:calc(env(safe-area-inset-top) + 14px) 0 8px;
+  }
   .settop h2{
-    font-size:18px;
+    margin:0;font-size:18px;
   }
   .settop .nav.back{width:32px;height:32px;margin:0;border-radius:8px}
   .pagetop h2{
-    font-size:20px;letter-spacing:.2px;
+    margin:0;font-weight:600;font-size:20px;letter-spacing:.2px;
   }
+  /* 设置页同时挂 .pagetop .settop：gap/align-items 要留给 .settop 在后面覆盖，这三条不要合并 */
   .pagetop{
     padding:calc(env(safe-area-inset-top) + 16px) 0 10px;
   }
   .pagetop .sub{
-    font-size:12px;margin-top:2px;
+    color:var(--muted);flex:1;font-size:12px;margin-top:2px;
   }
 
   .search{
-    margin:12px 0 10px;
+    position:relative;margin:12px 0 10px;
   }
   .search input{
-    border-radius:8px;padding:10px 12px 10px 36px;font-size:15px;
+    width:100%;
+    border:1px solid var(--line2);
+    background:rgba(255,255,255,.9);
+    font-family:inherit;
+    color:var(--ink);
+    outline:none;
+    box-shadow:none;
+    border-radius:8px;
+    padding:10px 12px 10px 36px;
+    font-size:15px;
   }
   .hcard{
-    border-radius:8px;margin-bottom:7px;
+    background:rgba(255,255,255,.86);
+    border:1px solid var(--line2);
+    overflow:hidden;
+    box-shadow:none;
+    border-radius:8px;
+    margin-bottom:7px;
   }
 
   /* 底栏样式只在上面「底栏」一节定义，这里不再重复覆盖 */
@@ -787,17 +749,40 @@
     .hm-cell{border-radius:6px}
   }
   .view{
-    /* 66（FAB 底距）+ 52（FAB 高）+ 一点余量：滚到底时最后一行不会被按钮压住 */
-    padding-bottom:132px;
+    display:none;position:relative;z-index:1;padding-bottom:132px;
   }
   .tag{
-    display:inline-flex;align-items:center;line-height:1.6;white-space:nowrap;
+    font-size:12.5px;
+    padding:0;
+    border-radius:0;
+    letter-spacing:.2px;
+    background:none;
+    display:inline-flex;
+    align-items:center;
+    line-height:1.6;
+    white-space:nowrap;
   }
   body{
+    color:var(--ink);
+    font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overscroll-behavior-y:contain;
+    background-attachment:scroll;
     background:var(--paper);
+    font-size:16px;
   }
   /* 这一层只做收尾，不要再往元素上补卡片 / 描边 / 阴影，否则会盖掉上面的行式设计 */
-  .bottom{background:var(--paper)}
+  .bottom{
+    position:fixed;
+    left:0;
+    right:0;
+    bottom:0;
+    z-index:8;
+    padding-bottom:env(safe-area-inset-bottom);
+    background:var(--paper);
+    border-top:1px solid var(--line);
+    transition:transform .18s ease,opacity .18s ease;
+  }
 
   /* ═══ 设置行：左「名称+说明」右「当前值 + ›」 ═══ */
   .rrow{
@@ -915,10 +900,6 @@
 @media (min-width:820px){
   .hm-main{display:grid;grid-template-columns:minmax(0,1fr) 236px;column-gap:26px;align-items:start}
   .hm-side{display:block;padding-left:24px;border-left:1px solid var(--paper)}
-  .hm-scroll{justify-self:start}
-}
-
-@media (min-width:820px){
   .hm-scroll{justify-self:stretch;padding:6px 0 2px}
   .hm-inner{margin:0}
   .hm-foot{margin-top:14px}
@@ -977,9 +958,11 @@ body.lite .bootwarn{background:var(--bg)}
 .detacts button[hidden]{display:none}
 
 /* ── 小结右上角「⋯」 ── */
-.nhead{position:relative}
+.nhead{
+    display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px;position:relative;
+  }
 .nhead span{
-    margin-left:auto;
+    font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;margin-left:auto;
   }
 .nmore{margin-left:8px;border:0;background:none;color:var(--line2);font-size:18px;line-height:1;
   padding:0 2px;font-family:inherit}
