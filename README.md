@@ -104,3 +104,5 @@ node test/smoke.js                    # 交互冒烟，需要 8099 上的静态�
 推送到 `main` 或 `feat/**`、创建或更新 Pull Request 时，GitHub Actions 会跑两组检查：`领域层单测`（Ubuntu + Node 22）和 `界面冒烟`（Windows + Edge）。
 
 仓库设置里已允许 auto-merge，`main` 的保护规则把这两项设为必需检查。PR 上点 `Enable auto-merge` 后，GitHub 会等必需检查通过再自动合并；若以后开启“必须有人 approve”，则还会等待审批。自动合并只负责执行合并，不等于代码已经被证明正确。
+
+普通 PR 和自动合并 PR 的创建方式完全相同，区别只在创建后是否点 `Enable auto-merge`：不点就停在等待人工合并；点了会进入等待队列，条件满足后由 GitHub 执行合并。每个 PR 都要单独开启，仓库开关不会替所有 PR 自动开启。
