@@ -33,7 +33,7 @@ if (-not $Token) { throw '缺少 GitHub token：写到 dev\github.token，或用
 # 发出去的 tag 永远比不上 App 里的版本，检查更新会一直说「已是最新」
 $versionName = (Get-Content -LiteralPath (Join-Path $root 'version.txt') -Raw).Trim()
 $tag = "v$versionName"
-# 默认分支是 main（服务器版），APK 来自 mobile，所以 tag 必须显式指到当前提交
+# tag 必须显式指到当前提交，避免打到默认分支的最新提交上
 $sha = (git -C $repoRoot rev-parse HEAD).Trim()
 $apk = Join-Path $root 'dist\daily-plan.apk'
 

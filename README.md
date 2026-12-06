@@ -2,11 +2,10 @@
 
 手机端每日计划本：一份无依赖的前端（`index.html` + `style.css` + `app.js`）+ 一个 70 KB 级的 Android WebView 壳，数据全存在本机，不依赖服务器。
 
-| 分支 | 内容 |
+| 分支 / 标签 | 内容 |
 |---|---|
-| `main` | 服务器程序（单进程 Node 服务） |
-| `server` | 服务器部署版（程序 + 一键推送脚本） |
-| `mobile` | 本分支：手机版前端 `mobile/` + Android 壳 `android/` |
+| `main` | 唯一主线：手机版前端 `mobile/` + Android 壳 `android/` |
+| `archive/*`（tag） | 服务器版历史存档，只读，不再维护 |
 
 ## 目录
 
