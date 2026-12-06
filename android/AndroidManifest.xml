@@ -26,6 +26,7 @@
     <application
         android:label="每日计划"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/AppTheme"
         android:allowBackup="true"
         android:usesCleartextTraffic="true"
