@@ -17,6 +17,11 @@ dev/*.key
 *.local.json
 *.bak.*
 
+# 本地设计文档与线框图，只在本地保留
+*.docx
+ui-mock/
+*.bak
+
 # 打包产物
 build/
 *.zip
