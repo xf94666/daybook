@@ -90,6 +90,7 @@ function getJSON(url) {
   check('今天页渲染', await js("!!document.querySelector('.hero-date')"));
   const n0 = await js("JSON.parse(localStorage.getItem('planbook.v2.plans')).length");
   check('种子计划 8 条', n0 === 8, String(n0));
+  check('数据按分片存储', await js("!!localStorage.getItem('planbook.v2.meta') && localStorage.getItem('planbook.v2')===null"));
 
   console.log('\n[2] 新建计划');
   await js("document.querySelector('[data-act=\"new\"]').click(); true");
@@ -100,14 +101,16 @@ function getJSON(url) {
   await sleep(600);
   const n1 = await js("JSON.parse(localStorage.getItem('planbook.v2.plans')).length");
   check('保存后多一条', n1 === n0 + 1, String(n1));
+  const np = await js("(function(){var a=JSON.parse(localStorage.getItem('planbook.v2.plans'));var p=a.find(function(x){return x.title==='CDP 新建测试'});if(!p)return null;var n=new Date();var t=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');return {kind:p.kind,startDay:p.startDay,today:t,remind:p.remind,deletedAt:p.deletedAt}})()");
+  check('新计划按今天形态落库', !!np && np.kind === 'day' && np.startDay === np.today && np.remind === true && !np.deletedAt, np ? np.kind + '/' + np.startDay : 'null');
   check('列表出现新标题', await js("document.body.innerText.indexOf('CDP 新建测试')>=0"));
   check('浮层已关闭', await js("document.getElementById('veil').hidden===true"));
 
   console.log('\n[3] 勾选完成');
   await js("document.querySelector('.check[data-id=\"smok-000004\"]').click(); true");
   await sleep(300);
-  const done = await js("JSON.parse(localStorage.getItem('planbook.v2.plans')).find(function(p){return p.id==='smok-000004'}).done");
-  check('完成状态写入', done === true);
+  const done = await js("JSON.parse(localStorage.getItem('planbook.v2.plans')).find(function(p){return p.id==='smok-000004'})");
+  check('完成状态与完成时间写入', !!done && done.done === true && !!done.doneAt);
   await js("document.querySelector('.check[data-id=\"smok-000004\"]').click(); true");
   await sleep(300);
 
@@ -120,6 +123,9 @@ function getJSON(url) {
   const logs = await js("(function(){var n=new Date();var m=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');return JSON.parse(localStorage.getItem('planbook.v2.log.'+m)||'[]')})()");
   const total = Array.isArray(logs) ? logs.length : 0;
   check('计时落日志', total >= 3, String(total));
+  const rec = Array.isArray(logs) ? logs.find((r) => r.planId === 'smok-000004' && r.durationMs >= 1000) : null;
+  check('计时日志关联到当前计划', !!rec, rec ? String(rec.durationMs) : 'none');
+  check('停止后计时指针清空', await js("JSON.parse(localStorage.getItem('planbook.v2.settings')).activeTimerPlanId===null"));
   check('计时条收起', await js("document.getElementById('timerbar').hidden===true"));
 
   console.log('\n[5] 草稿：崩溃后恢复');
@@ -148,7 +154,39 @@ function getJSON(url) {
   check('皮肤属性为 card', await js("document.documentElement.dataset.skin") === 'card');
   await shot('_p_card.png');
 
-  console.log('\n[7] 控制台错误');
+  console.log('\n[7] 五页导航与设置落库');
+  const pages = [['today', '今天'], ['tasks', '任务'], ['record', '记录'], ['stats', '统计'], ['settings', '设置']];
+  for (const [view, label] of pages) {
+    await js("document.querySelector('.tab[data-view=\"" + view + "\"]').click(); true");
+    await sleep(300);
+    check('切到' + label, (await js("document.querySelector('.tab.on').dataset.view")) === view);
+  }
+  check('设置页标题', (await js("document.querySelector('.page h1').textContent")) === '设置');
+  check('设置页显示版本 2.0.1', await js("document.body.innerText.indexOf('2.0.1')>=0"));
+
+  await js("document.querySelector('.tab[data-view=\"stats\"]').click(); true");
+  await sleep(300);
+  check('统计页四张卡', (await js("document.querySelectorAll('.stat-grid .stat').length")) === 4);
+
+  await js("document.querySelector('.tab[data-view=\"settings\"]').click(); true");
+  await sleep(300);
+  await js("document.querySelector('[data-act=\"skin\"]').click(); true");
+  await sleep(400);
+  const sk1 = await js("JSON.parse(localStorage.getItem('planbook.v2.settings')).skin");
+  const attr1 = await js("document.documentElement.dataset.skin");
+  check('切皮肤同时写库与写属性', sk1 === 'flat' && attr1 === 'flat', sk1 + '/' + attr1);
+  await js("document.querySelector('[data-act=\"skin\"]').click(); true");
+  await sleep(400);
+  const sk2 = await js("JSON.parse(localStorage.getItem('planbook.v2.settings')).skin");
+  check('再切回 card', sk2 === 'card' && (await js("document.documentElement.dataset.skin")) === 'card');
+
+  await js("location.hash='#tasks'; true");
+  await sleep(400);
+  check('hash 深链切到任务', (await js("document.querySelector('.tab.on').dataset.view")) === 'tasks');
+  await js("location.hash='#today'; true");
+  await sleep(300);
+
+  console.log('\n[8] 控制台错误');
   check('没有未捕获异常', errors.length === 0, errors.slice(0, 3).join(' | '));
 
   const failed = results.filter((r) => !r.ok);
