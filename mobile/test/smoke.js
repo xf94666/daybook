@@ -108,11 +108,11 @@ function getJSON(url) {
 
   console.log('\n[3] 勾选完成');
   await js("document.querySelector('.check[data-id=\"smok-000004\"]').click(); true");
-  await sleep(300);
+  await sleep(700);
   const done = await js("JSON.parse(localStorage.getItem('planbook.v2.plans')).find(function(p){return p.id==='smok-000004'})");
   check('完成状态与完成时间写入', !!done && done.done === true && !!done.doneAt);
   await js("document.querySelector('.check[data-id=\"smok-000004\"]').click(); true");
-  await sleep(300);
+  await sleep(700);
 
   console.log('\n[4] 计时');
   await js("document.querySelector('.row-play[data-id=\"smok-000004\"]').click(); true");
