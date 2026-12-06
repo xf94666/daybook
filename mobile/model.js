@@ -51,7 +51,8 @@
   }
   function firstOfWeek(day, weekStart) {
     const d = new Date(day + 'T00:00:00');
-    const w = (d.getDay() - (weekStart || 1) + 7) % 7;
+    const start = weekStart == null ? 1 : weekStart;
+    const w = (d.getDay() - start + 7) % 7;
     return addDays(day, -w);
   }
   function addMonths(day, n) {
@@ -268,7 +269,7 @@
         updatedAt: it.createdAt || stamp(),
         deletedAt: it.deletedAt || null,
       }, db);
-      if (p) db.plans.push(p);
+      if (p && p.title.trim()) db.plans.push(p);
     });
 
     (Array.isArray(old.countdowns) ? old.countdowns : []).forEach((c) => {
