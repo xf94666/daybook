@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>seed</title>
+<script>
+(function () {
+  const p = (n) => String(n).padStart(2, '0');
+  const d = new Date();
+  const ymd = (x) => x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate());
+  const add = (n) => { const x = new Date(d); x.setDate(x.getDate() + n); return ymd(x); };
+  const today = ymd(d);
+  const iso = (day, hh, mm) => new Date(day + 'T' + p(hh) + ':' + p(mm) + ':00').toISOString();
+  const now = new Date().toISOString();
+  const base = { note: '', parentId: null, groupId: null, due: null, startAt: null, endAt: null, startDay: null, endDay: null, todayAt: null, ord: 0, done: false, doneAt: null, remind: true, timer: null, createdAt: now, updatedAt: now, deletedAt: null };
+  const mk = (o) => Object.assign({}, base, o);
+
+  const plans = [
+    mk({ id: 'smok-000001', kind: 'project', title: '季度复盘', ord: 10 }),
+    mk({ id: 'smok-000002', kind: 'inbox', title: '收集数据', parentId: 'smok-000001', groupId: 'smok-g001', ord: 20 }),
+    mk({ id: 'smok-000003', kind: 'inbox', title: '写结论', parentId: 'smok-000001', ord: 30 }),
+    mk({ id: 'smok-000004', kind: 'day', title: '写周报', startDay: today, endDay: today, todayAt: today, groupId: 'smok-g001', ord: 40 }),
+    mk({ id: 'smok-000005', kind: 'day', title: '跑步 30 分钟', startDay: today, endDay: today, todayAt: today, groupId: 'smok-g002', ord: 50, done: true, doneAt: now }),
+    mk({ id: 'smok-000006', kind: 'long', title: '读完《设计心理学》', startDay: add(-10), endDay: add(20), ord: 60 }),
+    mk({ id: 'smok-000007', kind: 'due', title: '交房租', due: add(3) + 'T18:00', ord: 70 }),
+    mk({ id: 'smok-000008', kind: 'inbox', title: '预约体检', ord: 80 }),
+  ];
+
+  localStorage.setItem('planbook.v2.meta', JSON.stringify({ deviceCode: 'smok', seq: 30, pairCode: '123456', peers: [] }));
+  const q = new URLSearchParams(location.search);
+  const skin = q.get('skin') === 'card' ? 'card' : 'flat';
+  localStorage.setItem('planbook.v2.settings', JSON.stringify({ skin, name: '', capacity: 0, weekStart: 1, remind: true, remindAhead: 30, activeTimerPlanId: null, lastBackupAt: null, tools: { migrate: true, csv: false } }));
+  localStorage.setItem('planbook.v2.plans', JSON.stringify(plans));
+  localStorage.setItem('planbook.v2.groups', JSON.stringify([
+    { id: 'smok-g001', name: '工作', projectId: null, ord: 10, createdAt: now, updatedAt: now, deletedAt: null },
+    { id: 'smok-g002', name: '生活', projectId: null, ord: 20, createdAt: now, updatedAt: now, deletedAt: null },
+  ]));
+  localStorage.setItem('planbook.v2.progress', JSON.stringify([
+    { id: 'smok-r001', planId: 'smok-000002', content: '拿到导出数据', createdAt: now, deletedAt: null },
+  ]));
+  localStorage.setItem('planbook.v2.notes', JSON.stringify([
+    { id: 'smok-n001', at: iso(today, 9, 20), text: '早会上定了复盘范围', detail: '', createdAt: now, updatedAt: now, deletedAt: null },
+  ]));
+  localStorage.setItem('planbook.v2.daily', JSON.stringify([{ day: today, text: '今天状态不错，下午效率高。', updatedAt: now }]));
+  localStorage.setItem('planbook.v2.log.' + today.slice(0, 7), JSON.stringify([
+    { id: 'smok-l001', planId: 'smok-000004', startAt: iso(today, 9, 0), endAt: iso(today, 9, 40), durationMs: 40 * 60000, feeling: '', createdAt: now, deletedAt: null },
+    { id: 'smok-l002', planId: 'smok-000005', startAt: iso(today, 18, 30), endAt: iso(today, 19, 0), durationMs: 30 * 60000, feeling: '', createdAt: now, deletedAt: null },
+  ]));
+  location.replace('../index.html#' + (new URLSearchParams(location.search).get('to') || 'today'));
+})();
+</script>
