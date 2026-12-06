@@ -1,6 +1,8 @@
 # 每日计划 · 手机版
 
-手机端每日计划本：一份无依赖的前端（`index.html` + `style.css` + `app.js`）+ 一个 70 KB 级的 Android WebView 壳，数据全存在本机，不依赖服务器。
+手机端每日计划本：一份无依赖的前端（`index.html` + `style.css` + `app.js`，外加 `model.js` / `store.js` / `platform.js` 三层）+ 一个 Android WebView 壳，数据全存在本机，不依赖服务器。当前版本 **2.0.1**。
+
+界面分五页：今天 / 任务 / 记录 / 统计 / 设置；皮肤两套：flat（默认）与 card。
 
 | 分支 / 标签 | 内容 |
 |---|---|
@@ -11,11 +13,17 @@
 
 ```
 mobile/                 # PWA 前端（原生 JS，无框架、无构建）
-  index.html            # 结构：今天 / 倒计时 / 历史 / 统计 / 设置 五个页面 + 各弹层
-  style.css             # 全部样式
-  app.js                # 全部逻辑（本地存储、渲染、提醒同步、日志）
+  index.html            # 外壳：五个页面容器 + 详情浮层 + 计时条 + toast
+  model.js              # 领域模型：Plan 五形态、分组、进度、计时、随笔、每日回顾、设置；迁移与校验
+  store.js              # 存储：localStorage 分片读写 + 写队列
+  platform.js           # 原生桥：PlanApp 接口与壳层回调
+  app.js                # 界面与交互：今天 / 任务 / 记录 / 统计 / 设置
+  style.css             # flat 皮肤
+  skin-card.css         # card 皮肤
+  sw.js                 # 离线缓存
   serve.js              # 本地起个静态服务，方便调试
   manifest.webmanifest  # 添加到主屏幕用
+  test/                 # 领域层单测、种子数据页、交互冒烟脚本
 android/                # Android WebView 壳
   build.ps1             # 用 SDK 工具链手工打包（不需要 Gradle）
   release.ps1           # 打包 + 建 GitHub Release + 上传 APK
@@ -26,7 +34,7 @@ android/                # Android WebView 壳
   src/com/planbook/local/Reminders.java      # 倒计时闹钟与通知
 ```
 
-> 三个前端文件是一套，打包时都会进 APK 的 assets；只 `index.html` 单独拷走会缺样式和脚本。
+> 五个页面共用一套 DOM 和状态，切页只重渲染内容区。打包时 `mobile/` 下的 HTML、CSS 和全部 JS 都要进 APK 的 assets，只拷 `index.html` 会缺样式和脚本。
 
 ## 两种用法
 
@@ -49,7 +57,7 @@ cd android
 
 ## 自动更新
 
-App 内自带更新检查：启动后静默查一次，也可以在「统计」页手动点「检查更新」。
+App 内自带更新检查：启动后静默查一次，也可以在「设置」页手动点「检查更新」。
 
 - 检查地址：`https://api.github.com/repos/<owner>/<repo>/releases/latest`
 - 版本比对：Release 的 `tag_name` 必须是 `v<数字>`（如 `v27`），与 App 内置的 `versionCode` 比较
@@ -70,25 +78,23 @@ cd android
 
 - App 数据在 `/data/data/com.planbook.local/app_webview/Local Storage/leveldb`（origin `https://app.local`）
 - 清浏览器缓存、手机管家清理都不会动它；只有「清除应用数据 / 卸载 / 恢复出厂」才会丢
-- 「统计」页有「导出备份 / 导入备份」，导出的是 zip（内含 `planbook.json`），也认 zip 导入，建议定期导一份到网盘或电脑
+- 「设置 → 数据」有「导出备份 / 导入备份」，导出的是 zip（内含 `planbook.json`），也认 zip 导入，建议定期导一份到网盘或电脑
+- 从 1.x 首次启动会自动迁移旧数据，迁移前把原库备份到 `planbook.v1.bak`
 
-## 局域网同步（两台设备互相补条目）
+## 局域网同步（实验）
 
-两台设备连同一个 Wi-Fi，就能把计划互相补齐，不需要账号、不需要云。
+两台设备连同一个 Wi-Fi，在「设置 → 局域网」里：一台点「开始广播」，另一台点「搜索」，然后在设备列表里点「同步」。数据按 id 合并，同一条以修改时间较新的为准；同步前建议先导出一份备份。
 
-1. 两边都在「设置 → 局域网」打开「允许被发现」（第一次打开时会显示本机 IP + 端口，如 `192.168.31.129 : 8731`）
-2. 在任一台点「附近设备 → 搜索」，会列出同一 Wi-Fi 里开着被发现的设备
-3. 点对方的设备 → 输入对方屏幕上那 6 位配对码 → 同步
-4. 更省事的办法：让对方「本机二维码 → 显示」，自己点「局域网 → 扫码连接」用相机扫一下，地址、端口、配对码一次带过来
-5. 扫到之后不会立刻写入，先弹出「确认同步」，写明对方地址、配对码和这次会新增几条、有几条会被标记为已完成；点「同步」才真正合并
-6. 扫完会把对方记进「已配对」，下次从列表里直接选，不用再输码
+旧版的二维码扫码与 6 位配对码流程在这一版没有搬过来，只保留了启动、搜索、停止和同步四个入口。
 
-二维码是手写的编码器（`app.js` 的 `qrMatrix`，只做版本 4 / 纠错 L / 掩码 0，装 40 字节左右），不引第三方库。扫码用的是 WebView 自带的 `BarcodeDetector` 加 `getUserMedia`，相机权限走 `onPermissionRequest`（只放行视频采集），第一次会弹系统的「是否允许拍摄」。
+## 开发与测试
 
-同步做的事是「合并」，不是覆盖：按「日期 + 内容」去重补齐条目，对方完成的条目本机会变完成，缺失的每日小结会补上，倒计时按「标题 + 截止日」去重。所以两边各写各的，合完是并集，重复同步也不会重复添加。
+```bash
+node mobile/test/model.test.js        # 领域层单测
 
-协议很简单，方便以后换通道：
+cd mobile
+python -m http.server 8099 --bind 127.0.0.1
+node test/smoke.js                    # 交互冒烟，需要 8099 上的静态服务
+```
 
-- UDP `8732` 应答广播 `PLANBOOK_DISCOVER`，让对方搜到自己
-- HTTP `8731`（被占就顺序往后试到 8740）三个接口：`/info`、`/export?code=六位码`、`/import?code=六位码`，配对码不对一律 403
-- 因为走的是明文 HTTP，`AndroidManifest.xml` 里开了 `usesCleartextTraffic`
+冒烟脚本用 CDP 驱动无头 Edge，覆盖新建、勾选、计时、草稿恢复、皮肤切换；截图落在 `mobile/test/out/`。种子数据页是 `mobile/test/seed.html`，支持 `?to=<hash>&skin=card`。
