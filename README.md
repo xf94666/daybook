@@ -98,3 +98,9 @@ node test/smoke.js                    # 交互冒烟，需要 8099 上的静态�
 ```
 
 冒烟脚本用 CDP 驱动无头 Edge，覆盖新建、勾选、计时、草稿恢复、皮肤切换；截图落在 `mobile/test/out/`。种子数据页是 `mobile/test/seed.html`，支持 `?to=<hash>&skin=card`。
+
+## 持续集成与自动合并
+
+推送到 `main` 或 `feat/**`、创建或更新 Pull Request 时，GitHub Actions 会跑两组检查：`领域层单测`（Ubuntu + Node 22）和 `界面冒烟`（Windows + Edge）。
+
+仓库设置里已允许 auto-merge，`main` 的保护规则把这两项设为必需检查。PR 上点 `Enable auto-merge` 后，GitHub 会等必需检查通过再自动合并；若以后开启“必须有人 approve”，则还会等待审批。自动合并只负责执行合并，不等于代码已经被证明正确。
