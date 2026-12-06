@@ -4,9 +4,10 @@
 // 之前样式和脚本是「缓存优先」，结果改版后浏览器端永远拿旧 CSS/JS——
 // 页面是新的、样式是几个月前的，比不缓存还糟。这个应用体积很小（百来 KB），
 // 本地局域网基本都是毫秒级，网络优先没有性能代价。
-const CACHE = 'planbook-v9';
+const CACHE = 'planbook-v10';
 const ASSETS = [
-  './', './index.html', './style.css', './skin-card.css', './app.js',
+  './', './index.html', './style.css', './skin-card.css',
+  './model.js', './store.js', './platform.js', './app.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png'
 ];
 

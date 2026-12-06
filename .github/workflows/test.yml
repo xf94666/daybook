@@ -1,0 +1,63 @@
+name: test
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: 领域层单测
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 模型与迁移
+        working-directory: mobile
+        run: node test/model.test.js
+      - name: 规则边界
+        working-directory: mobile
+        run: node test/rules.test.js
+
+  smoke:
+    name: 界面冒烟
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 起服务并跑冒烟
+        working-directory: mobile
+        shell: pwsh
+        run: |
+          $srv = Start-Process python -ArgumentList '-m','http.server','8099','--bind','127.0.0.1' -PassThru -WindowStyle Hidden
+          try {
+            Start-Sleep -Seconds 2
+            node test/smoke.js
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue
+          }
+      - name: 留存截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-shots
+          path: mobile/test/out/
+          if-no-files-found: ignore

@@ -25,7 +25,8 @@
     if (!v) return null;
     const s = String(v);
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-    if (/^\d{4}-\d{2}-\d{2}[T ]/.test(s)) return s.slice(0, 10);
+    // 本地字符串（无时区）直接取日期；带 Z / 偏移的按本地时区换算
+    if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(s)) return s.slice(0, 10);
     const d = new Date(s);
     return isNaN(d.getTime()) ? null : ymd(d);
   }
@@ -33,7 +34,7 @@
   function hhmm(v) {
     if (!v) return '';
     const s = String(v);
-    if (s.length >= 16 && s[10] === 'T') return s.slice(11, 16);
+    if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(s)) return s.slice(11, 16);
     const d = new Date(s);
     if (isNaN(d.getTime())) return '';
     return pad(d.getHours()) + ':' + pad(d.getMinutes());
@@ -50,7 +51,8 @@
   }
   function firstOfWeek(day, weekStart) {
     const d = new Date(day + 'T00:00:00');
-    const w = (d.getDay() - (weekStart || 1) + 7) % 7;
+    const start = weekStart == null ? 1 : weekStart;
+    const w = (d.getDay() - start + 7) % 7;
     return addDays(day, -w);
   }
   function addMonths(day, n) {
@@ -221,6 +223,13 @@
       if (p.parentId && !ids.has(p.parentId)) p.parentId = null;
       if (p.kind === 'project') p.parentId = null;
     });
+    // 父被软删而子还活着：子跟着标删，避免孤儿
+    const byId = new Map(db.plans.map((p) => [p.id, p]));
+    db.plans.forEach((p) => {
+      if (!p.parentId) return;
+      const parent = byId.get(p.parentId);
+      if (parent && parent.deletedAt && !p.deletedAt) p.deletedAt = parent.deletedAt;
+    });
     db.plans.forEach((p) => {
       let depth = 0, cur = p, guard = 0;
       while (cur && cur.parentId && guard++ < 10) { cur = db.plans.find((x) => x.id === cur.parentId); depth++; }
@@ -260,7 +269,7 @@
         updatedAt: it.createdAt || stamp(),
         deletedAt: it.deletedAt || null,
       }, db);
-      if (p) db.plans.push(p);
+      if (p && p.title.trim()) db.plans.push(p);
     });
 
     (Array.isArray(old.countdowns) ? old.countdowns : []).forEach((c) => {

@@ -33,3 +33,7 @@ android/dist/
 *.keystore
 *.jks
 mobile/_*.png
+
+# 测试产物
+mobile/test/out/
+mobile/test/_cdp_profile/
