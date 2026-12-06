@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>每日计划 · 手机版界面草案 v3</title>
+<style>
+:root{
+  --bg:#F5F6F8;--card:#fff;--note:#EBEDF0;--ink:#191B1F;--ink2:#4C5158;--muted:#767C85;
+  --line:#E4E6EA;--line2:#D2D5DB;--primary:#2C4F7C;--soft:#EDF0F4;--soft2:#F3F6F9;
+  --danger:#B4472F;--ok:#3F6B52;--amber:#8A6A2A;--amber-bg:#FBF4E6;
+  --t1:18px;--t2:15px;--t3:13px;--t4:12px;--r1:10px;--r2:14px;--r3:999px;--tab-h:62px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:#E9EBEF;color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit;border:0;background:none;outline:none;padding:0}
+button{cursor:pointer;text-align:left}
+.wrap{min-height:100%;display:flex;justify-content:center;align-items:flex-start;gap:32px;padding:24px}
+.notes{width:380px;flex:none;background:#fff;border-radius:16px;padding:20px 22px;font-size:13px;color:var(--ink2);line-height:1.65;align-self:stretch}
+.notes h1{font-size:17px;margin:0 0 4px;color:var(--ink)}
+.notes h2{font-size:14px;margin:18px 0 6px;color:var(--ink)}
+.notes li{margin:4px 0}
+.notes .bad{color:var(--danger)}
+.notes .good{color:var(--ok);font-weight:600}
+.notes .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--soft);color:var(--primary);margin-right:6px}
+
+/* 手机外框 */
+.phone{position:relative;width:390px;height:844px;flex:none;background:var(--bg);border-radius:34px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.18);border:1px solid #d8dbe0}
+.phone .screen{position:absolute;inset:0;display:flex;flex-direction:column}
+.main{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 16px calc(var(--tab-h) + 76px)}
+.page{animation:in .18s ease}
+@keyframes in{from{opacity:.5;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+/* 今天头部 */
+.hero{padding:18px 2px 6px}
+.hero-top{display:flex;align-items:center;justify-content:space-between}
+.hero-week{font-size:var(--t3);color:var(--muted)}
+.hero-nav{display:flex;align-items:center;gap:2px}
+.hero-pill{font-size:var(--t4);color:var(--primary);background:var(--soft);border-radius:var(--r3);padding:4px 10px;margin:0 2px;white-space:nowrap}
+.icon-btn{width:34px;height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--ink2);font-size:20px;line-height:1}
+.hero-date{margin:6px 0 2px;font-size:38px;line-height:1.18;font-weight:650}
+.hero-sub{font-size:var(--t3);color:var(--muted)}
+
+/* 分节与行 */
+.page-head{padding:26px 2px 10px}
+.page-head h1{margin:0;font-size:26px;line-height:1.2;font-weight:650}
+.page-head p{margin:4px 0 0;font-size:var(--t3);color:var(--muted)}
+.sec{margin-top:18px}
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px;padding:0 2px 6px}
+.sec-head h2{margin:0;font-size:var(--t3);font-weight:600;color:var(--ink2);white-space:nowrap}
+.sec-head span.cnt{font-size:var(--t4);color:var(--muted);margin-left:5px;font-weight:400}
+.sec-body{background:var(--card);border-radius:var(--r2);overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:13px 14px;border-bottom:1px solid var(--line);width:100%}
+.row:last-child{border-bottom:0}
+.row:active{background:var(--soft2)}
+.row-body{flex:1;min-width:0}
+.row-title{display:block;font-size:var(--t2);line-height:1.4}
+.row-meta{display:flex;flex-wrap:wrap;gap:2px 6px;margin-top:2px;font-size:var(--t4);color:var(--muted)}
+.row-meta .dot{color:var(--line2)}
+.row-meta .warn{color:var(--danger)}
+.row-meta .time{color:var(--primary)}
+.chev{flex:none;color:var(--line2);font-size:18px}
+.check{flex:none;width:22px;height:22px;border:1.5px solid var(--line2);border-radius:50%;position:relative}
+.check.on{background:var(--primary);border-color:var(--primary)}
+.check.on::after{content:"";position:absolute;left:7px;top:3px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.row.is-done .row-title{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--line2)}
+.empty{padding:30px 16px;text-align:center;color:var(--muted);font-size:var(--t3)}
+.empty b{display:block;font-weight:500;color:var(--ink2);font-size:var(--t2);margin-bottom:3px}
+.empty .link{display:inline-block;margin-top:10px;color:var(--primary);font-size:var(--t3);padding:6px 12px;background:var(--soft);border-radius:var(--r3)}
+.link{color:var(--primary);font-size:var(--t3);padding:4px 2px;white-space:nowrap}
+
+/* 分段 */
+.seg{display:flex;background:var(--note);border-radius:var(--r1);padding:3px;gap:3px}
+.seg button{flex:1;padding:8px 0;border-radius:8px;font-size:var(--t3);color:var(--ink2);text-align:center}
+.seg button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+
+/* 快速添加 */
+.quick{display:flex;align-items:center;gap:8px;margin-top:14px}
+.quick input{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:var(--r1);padding:10px 12px;font-size:var(--t2)}
+.quick input::placeholder{color:var(--muted)}
+.quick button{flex:none;background:var(--primary);color:#fff;border-radius:var(--r1);padding:0 14px;height:40px;font-size:var(--t3)}
+
+/* FAB */
+.fab{position:absolute;right:18px;bottom:calc(var(--tab-h) + 18px);width:56px;height:56px;border-radius:50%;background:var(--primary);color:#fff;font-size:28px;font-weight:300;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(44,79,124,.3);z-index:5}
+.fab:active{transform:scale(.96)}
+
+/* 底部导航 */
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:calc(var(--tab-h));background:rgba(255,255,255,.96);border-top:1px solid var(--line);display:flex;z-index:6}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);font-size:10px}
+.tab svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tab.on{color:var(--primary)}
+.tab.on svg{stroke-width:2.1}
+
+/* 浮层 */
+.veil{position:absolute;inset:0;background:rgba(25,27,31,.42);z-index:10;animation:v .16s ease}
+@keyframes v{from{opacity:0}to{opacity:1}}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:92%;background:var(--card);border-radius:20px 20px 0 0;z-index:11;display:flex;flex-direction:column;animation:up .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;padding:14px 12px 10px;border-bottom:1px solid var(--line);flex:none}
+.sheet-head .t{font-size:var(--t3);color:var(--muted)}
+.btn-text{color:var(--primary);font-size:var(--t2);padding:6px 8px}
+.btn-text.off{color:var(--line2)}
+.btn-text.danger{color:var(--danger)}
+.sheet-body{overflow-y:auto;padding:0 16px 24px}
+.title-input{display:block;width:100%;font-size:20px;font-weight:550;padding:12px 2px;border-bottom:1px solid var(--line)}
+.title-input::placeholder{color:var(--line2);font-weight:400}
+.title-input:focus{border-bottom-color:var(--primary)}
+.fld{padding:14px 0 2px}
+.fld-label{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px}
+.fld-label b{font-size:var(--t3);font-weight:600;color:var(--ink2)}
+.fld-label span{font-size:var(--t4);color:var(--muted)}
+.chips{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;margin:0 -16px;padding-left:16px;padding-right:16px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:7px 13px;border-radius:12px;background:var(--soft);font-size:var(--t3);color:var(--ink2);text-align:center;line-height:1.25}
+.chip small{display:block;font-size:10px;color:var(--muted);margin-top:-1px;line-height:1.1}
+.chip.on{background:var(--primary);color:#fff}
+.chip.on small{color:rgba(255,255,255,.75)}
+.chip.cal{background:var(--card);border:1px dashed var(--line2)}
+.chips.wrap{flex-wrap:wrap;overflow:visible;margin:0;padding:0}
+.under{margin-top:10px;font-size:var(--t4);color:var(--muted);line-height:1.6}
+.under b{color:var(--ink);font-weight:500}
+.recog{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:4px 6px 4px 11px;border-radius:var(--r3);background:var(--amber-bg);color:var(--amber);font-size:var(--t4)}
+.recog button{width:18px;height:18px;border-radius:50%;background:rgba(0,0,0,.06);color:var(--amber);font-size:13px;line-height:18px;text-align:center}
+.hint-err{margin-top:6px;font-size:var(--t4);color:var(--danger)}
+.hint-soft{margin-top:6px;font-size:var(--t4);color:var(--muted)}
+.mode{display:flex;background:var(--note);border-radius:var(--r1);padding:3px;margin-top:10px}
+.mode button{flex:1;padding:8px 6px;border-radius:8px;font-size:var(--t3);color:var(--ink2);text-align:center}
+.mode button small{display:block;font-size:10px;color:var(--muted)}
+.mode button.on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.timein{margin-top:8px;display:flex;align-items:center;gap:8px;font-size:var(--t3);color:var(--ink2)}
+.timein input{background:var(--soft);border-radius:8px;padding:6px 10px}
+.cal{margin-top:10px;background:var(--soft2);border-radius:var(--r1);padding:10px}
+.cal-head{display:flex;align-items:center;justify-content:space-between;font-size:var(--t3);color:var(--ink2);padding:0 4px}
+.cal-w,.cal-g{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}
+.cal-w span{font-size:11px;color:var(--muted);padding:6px 0}
+.cal-g button{height:38px;border-radius:50%;font-size:var(--t3);margin:1px auto;width:38px;display:flex;align-items:center;justify-content:center}
+.cal-g button:active{background:var(--note)}
+.cal-g button.today{color:var(--primary);font-weight:700}
+.cal-g button.on{background:var(--primary);color:#fff}
+.cal-g button.dim{color:var(--line2)}
+.more{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.more-toggle{font-size:var(--t3);color:var(--muted);padding:2px 0}
+.more-box{margin-top:8px}
+.mrow{display:flex;align-items:center;gap:10px;padding:9px 0;font-size:var(--t3)}
+.mrow .l{flex:none;width:48px;color:var(--muted)}
+.mrow textarea{flex:1;background:var(--soft2);border-radius:8px;padding:8px 10px;min-height:64px;resize:none}
+.exec{margin-top:14px;padding:12px 14px;background:var(--soft2);border-radius:var(--r2)}
+.exec .eh{display:flex;justify-content:space-between;font-size:var(--t3);color:var(--ink2);margin-bottom:10px}
+.exec .eh b{font-weight:500;color:var(--muted);font-size:var(--t4)}
+.btn{display:block;width:100%;text-align:center;padding:13px 0;border-radius:var(--r1);background:var(--primary);color:#fff;font-size:var(--t2);font-weight:500}
+.btn:active{opacity:.88}
+.btn.stop{background:var(--danger)}
+.btn.ghost{background:var(--card);color:var(--primary);border:1px solid var(--line)}
+.btn.rd{background:none;color:var(--danger);margin-top:10px;font-weight:400}
+.toast{position:absolute;left:50%;bottom:calc(var(--tab-h) + 26px);transform:translateX(-50%);background:var(--ink);color:#fff;font-size:var(--t3);padding:10px 16px;border-radius:var(--r3);z-index:20;white-space:nowrap;animation:in .18s ease}
+
+/* 记录 */
+.tl-head{display:flex;align-items:center;justify-content:space-between;font-size:var(--t3);color:var(--ink2);padding:0 2px 8px}
+.tl-head b{font-weight:500}
+.tl{background:var(--card);border-radius:var(--r2);padding:4px 14px}
+.tl-row{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.tl-row:last-child{border-bottom:0}
+.tl-time{flex:none;width:40px;font-size:var(--t4);color:var(--muted);padding-top:2px}
+.tl-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--primary);margin-top:7px}
+.tl-dot.note{background:var(--ok)}
+.tl-row .tx{flex:1;min-width:0;font-size:var(--t2)}
+.tl-row .sub{font-size:var(--t4);color:var(--muted);margin-top:1px}
+.tl-row .dur{font-size:var(--t3);color:var(--ink2);white-space:nowrap;padding-top:1px}
+
+/* 统计 */
+.stat-nav{display:flex;align-items:center;justify-content:center;gap:14px;margin:10px 0 2px;font-size:var(--t3);color:var(--ink2)}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.stat{background:var(--card);border-radius:var(--r2);padding:14px}
+.stat b{display:block;font-size:22px;font-weight:650;line-height:1.2}
+.stat span{font-size:var(--t4);color:var(--muted)}
+.bars{display:flex;align-items:flex-end;gap:2px;height:84px;background:var(--card);border-radius:var(--r2);padding:12px;margin-top:8px}
+.bars i{flex:1;background:var(--soft);border-radius:3px 3px 0 0;align-self:flex-end;height:100%}
+.bars i.v{background:var(--primary)}
+.bars-x{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);padding:4px 4px 0}
+.grp{background:var(--card);border-radius:var(--r2);padding:4px 14px}
+.grp-row{padding:10px 0}
+.grp-row .n{display:flex;justify-content:space-between;font-size:var(--t3);margin-bottom:5px}
+.grp-row .n span:last-child{color:var(--muted);font-size:var(--t4)}
+.track{height:6px;background:var(--soft);border-radius:3px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--primary);border-radius:3px}
+
+/* 设置 */
+.srow{display:flex;align-items:center;justify-content:space-between;width:100%;padding:13px 14px;border-bottom:1px solid var(--line);font-size:var(--t2);background:var(--card)}
+.srow:last-child{border-bottom:0}
+.srow span.v{color:var(--muted);font-size:var(--t3)}
+.srow.danger span:first-child{color:var(--danger)}
+.sw{width:44px;height:26px;border-radius:13px;background:var(--line2);position:relative;flex:none}
+.sw.on{background:var(--primary)}
+.sw i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff}
+.sw.on i{left:21px}
+.foot{text-align:center;font-size:var(--t4);color:var(--muted);padding:22px 0 6px}
+
+/* 窄屏：只剩手机，说明变成覆盖层 */
+@media (max-width:900px){
+  .wrap{padding:0;gap:0}
+  .phone{width:100%;height:100vh;height:100dvh;border-radius:0;border:0}
+  .notes{display:none}
+  .notes.open{display:block;position:fixed;inset:0;z-index:50;border-radius:0;overflow-y:auto;padding:18px 20px 40px}
+  .notes-toggle{display:flex!important}
+}
+.notes-toggle{display:none;position:fixed;bottom:74px;left:12px;z-index:40;background:var(--ink);color:#fff;font-size:12px;padding:7px 12px;border-radius:99px;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+.notes .close{float:right;color:var(--muted);font-size:18px;line-height:1;margin-top:-4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ===== 设计说明 ===== -->
+  <aside class="notes" id="notes">
+    <button class="close" onclick="toggleNotes(false)">×</button>
+    <h1>手机版界面草案 v3 · 设计说明</h1>
+    <div>纯界面原型，不动现有代码。点右下角 ＋ 体验新的「添加」流程。</div>
+
+    <h2>一、现在的「添加」哪里别扭</h2>
+    <ol>
+      <li><span class="tag">先分类</span>一上来要先选「今天 / 截止 / 长期 / 暂不安排」，这是程序里的数据分类，不是用户脑子里的想法。用户只想说「做什么、什么时候」。</li>
+      <li><span class="tag">只有四个</span>快捷日期固定是「今天 / 明天 / 后天 / 下周一」，想约下周三、周末、月底就得点那行小字找日历。</li>
+      <li><span class="tag">一上来就报错</span>选「截止」后先看到红字「必填，选一个日期」，还没操作就先被提醒错了。</li>
+      <li><span class="tag">两个入口</span>日期既能点文字开日历，又能点下面的快捷块，两套做法；日历藏在文字后面，不显眼。</li>
+      <li><span class="tag">要手打时间</span>截止时间是一个「HH:mm」输入框，手机上要切数字键盘手打 18:00。</li>
+      <li><span class="tag">名字对不上</span>选「今天」却能把日期改成下周三，那它和「截止」到底差在哪，说不清。</li>
+      <li><span class="tag">提醒被藏起来</span>提醒、备注都收在「更多选项」里，想加一句备注要找一层。</li>
+    </ol>
+
+    <h2>二、这版怎么改</h2>
+    <ol>
+      <li><span class="good">不选类型，直接选时候。</span>「什么时候」一排滑动的选项：今天、明天、后天、本周末、下周一、下周五、月底，每个都带着具体日期。</li>
+      <li><span class="good">日历就在手边。</span>最后一个「选日期」点开就地展开月历，不再是藏在文字后面的小入口。</li>
+      <li><span class="good">日期一选，再问一句人话。</span>「那天做」还是「那天前做完」——这就是原来「今天 / 截止」的区别，用一句话说清楚。</li>
+      <li><span class="good">打字就能识别时间。</span>标题里写了「明天」「下周三」「月底」「12月10日」，会自动认出来并选好日期，认错了点 × 撤销。</li>
+      <li><span class="good">时间用点的不用打。</span>不设 / 上午 / 下午 / 晚上，特殊时间再点「自定义」。</li>
+      <li><span class="good">提醒放在明面上。</span>不提醒 / 当天提醒 / 提前 1 天，一行点完。</li>
+      <li><span class="good">没有红字开场。</span>从今天页点 ＋ 默认就是今天，直接写标题就能保存。</li>
+      <li><span class="good">随手记保留。</span>任务页待办集顶部照旧可以写一句回车就加。</li>
+    </ol>
+
+    <h2>三、可以继续商量</h2>
+    <ul>
+      <li>「本周末」现在指最近的周六，如果你更习惯指周五晚到周日，可以改。</li>
+      <li>「那天做 / 那天前做完」这两个说法是否够直白。</li>
+      <li>长期和「先不安排」放在同一排的最后两个，会不会太靠后。</li>
+    </ul>
+  </aside>
+  
+
+  <!-- ===== 手机 ===== -->
+  <div class="phone"><div class="screen">
+    <div class="main" id="main"></div>
+    <div class="tabbar" id="tabbar"></div>
+    <div id="overlay"></div>
+  </div></div>
+</div>
+
+<script>
+/* ===== 工具 ===== */
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+const md = (day) => { const a = day.split('-'); return Number(a[1]) + '月' + Number(a[2]) + '日'; };
+const mdw = (day) => md(day) + ' ' + WEEK[new Date(day + 'T00:00:00').getDay()];
+const addD = (day, n) => { const d = new Date(day + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+const TODAY = '2026-12-07'; // 原型固定在今天，方便看效果
+function toggleNotes(on) { $('#notes').classList.toggle('open', on); }
+
+/* 相对日期怎么算 */
+function relDay(key) {
+  const wd = new Date(TODAY + 'T00:00:00').getDay(); // 0=周日
+  const mon = wd === 0 ? 7 : wd;
+  const next = (x) => { const d = (x - mon + 7) % 7; return addD(TODAY, d === 0 ? 7 : d); };
+  const last = new Date(TODAY.slice(0, 4), Number(TODAY.slice(5, 7)), 0).getDate();
+  return {
+    today: TODAY, tomorrow: addD(TODAY, 1), after: addD(TODAY, 2),
+    weekend: mon >= 6 ? TODAY : addD(TODAY, 6 - mon),
+    nextMon: next(1), nextFri: next(5),
+    monthEnd: TODAY.slice(0, 8) + pad(last),
+  }[key];
+}
+/* 标题里认时间：明天、3天后、下周三、周五、月底、12月10日 */
+function parseWhen(text) {
+  const t = String(text || '');
+  let m = t.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/);
+  if (m) { const d = TODAY.slice(0, 4) + '-' + pad(m[1]) + '-' + pad(m[2]); if (!isNaN(new Date(d).getTime())) return { word: m[0], day: d }; }
+  m = t.match(/(\d+)\s*天后/); if (m) return { word: m[0], day: addD(TODAY, Number(m[1])) };
+  m = t.match(/大后天/); if (m) return { word: m[0], day: addD(TODAY, 3) };
+  m = t.match(/后天/); if (m) return { word: m[0], day: addD(TODAY, 2) };
+  m = t.match(/明[天早晚]/); if (m) return { word: m[0], day: addD(TODAY, 1) };
+  m = t.match(/今天|今晚/); if (m) return { word: m[0], day: TODAY };
+  m = t.match(/下(?:周|星期)([一二三四五六日天])/); if (m) { const x = '日一二三四五六'.indexOf(m[1]) || 7; const mon = new Date(TODAY + 'T00:00:00').getDay() || 7; return { word: m[0], day: addD(TODAY, ((x - mon + 7) % 7) || 7) }; }
+  m = t.match(/(?:周|星期)([一二三四五六日天])/); if (m) { const x = '日一二三四五六'.indexOf(m[1]) || 7; const mon = new Date(TODAY + 'T00:00:00').getDay() || 7; return { word: m[0], day: addD(TODAY, (x - mon + 7) % 7) }; }
+  m = t.match(/月底/); if (m) return { word: m[0], day: relDay('monthEnd') };
+  m = t.match(/周末/); if (m) return { word: m[0], day: relDay('weekend') };
+  return null;
+}
+
+/* ===== 示例数据 ===== */
+let plans = [
+  { id: 1, title: '写周报', day: TODAY, mode: 'day', time: '上午', remind: '当天', done: false },
+  { id: 2, title: '跑步 30 分钟', day: TODAY, mode: 'day', time: '', remind: '当天', done: true },
+  { id: 3, title: '读完《设计心理学》', mode: 'long', start: '2026-11-27', end: '', done: false },
+  { id: 4, title: '交房租', day: '2026-12-10', mode: 'due', time: '', remind: '提前 1 天', done: false },
+  { id: 5, title: '补上周的周报', day: '2026-12-04', mode: 'due', time: '', remind: '', done: false },
+  { id: 6, title: '预约体检', mode: 'inbox', done: false },
+];
+const state = { view: 'today', seg: 'inbox', sheet: null, timer: false };
+
+/* ===== 行 ===== */
+function whenLine(p) {
+  if (p.mode === 'inbox') return '<span>先不安排</span>';
+  if (p.mode === 'long') return '<span>' + (p.end ? esc(md(p.start)) + ' – ' + esc(md(p.end)) : esc(md(p.start)) + ' 起 · 不设结束') + '</span>';
+  const pre = p.mode === 'due' ? '截止 ' : '';
+  if (p.day < TODAY) return '<span class="warn">' + pre + '原定 ' + esc(md(p.day)) + ' · 已过 ' + Math.round((new Date(TODAY) - new Date(p.day)) / 864e5) + ' 天</span>';
+  return '<span>' + pre + esc(mdw(p.day)) + '</span>' + (p.time ? '<span class="dot">·</span><span class="time">' + esc(p.time) + '</span>' : '');
+}
+function rowHTML(p) {
+  return '<button class="row' + (p.done ? ' is-done' : '') + '" data-act="open" data-id="' + p.id + '">'
+    + '<span class="check' + (p.done ? ' on' : '') + '" data-act="toggle" data-id="' + p.id + '"></span>'
+    + '<span class="row-body"><span class="row-title">' + esc(p.title) + '</span>'
+    + '<span class="row-meta">' + whenLine(p) + '</span></span>'
+    + '<span class="chev">›</span></button>';
+}
+function section(title, n, body, right) {
+  return '<section class="sec"><div class="sec-head"><h2>' + title + '<span class="cnt">' + n + '</span></h2>' + (right || '') + '</div><div class="sec-body">' + body + '</div></section>';
+}
+function emptyHTML(t, s) { return '<div class="empty"><b>' + t + '</b>' + s + '<br><span class="link" data-act="new">＋ 新建一条</span></div>'; }
+
+/* ===== 页面 ===== */
+function pageToday() {
+  const mine = plans.filter((p) => p.mode === 'day' && p.day === TODAY);
+  const overdue = plans.filter((p) => p.mode === 'due' && p.day < TODAY && !p.done);
+  const longs = plans.filter((p) => p.mode === 'long' && !p.done);
+  const dues = plans.filter((p) => p.mode === 'due' && p.day >= TODAY && !p.done).sort((a, b) => a.day.localeCompare(b.day));
+  const done = mine.filter((p) => p.done).length;
+  let b = section('今日计划', mine.length, mine.map(rowHTML).join('') || emptyHTML('今天还没有计划', '写一句话，选个时间，就加好了'));
+  if (longs.length) b += section('长期', longs.length, longs.map(rowHTML).join(''));
+  if (dues.length) b += section('最近截止', dues.length, dues.map(rowHTML).join(''), '<button class="link" data-act="go-due">全部截止</button>');
+  if (overdue.length) b += '<section class="sec"><div class="sec-body"><button class="row" data-act="go-due"><span class="row-body"><span class="row-title">有 ' + overdue.length + ' 条逾期没处理</span><span class="row-meta"><span>处理完就会消失</span></span></span><span class="chev">›</span></button></div></section>';
+  return '<div class="page"><header class="hero"><div class="hero-top"><span class="hero-week">周一</span><span class="hero-nav">'
+    + '<button class="icon-btn">‹</button><span class="hero-pill">今天</span><button class="icon-btn">›</button></span></div>'
+    + '<h1 class="hero-date">12 月 7 日</h1><div class="hero-sub">' + (mine.length ? '完成 ' + done + '/' + mine.length + ' · ' : '') + '专注 1 时 10 分</div></header>' + b + '</div>';
+}
+function pageTasks() {
+  let b = '';
+  if (state.seg === 'inbox') {
+    const open = plans.filter((p) => p.mode === 'inbox' && !p.done);
+    b += '<div class="quick"><input id="quick" placeholder="想到什么先记下来，回车添加"><button data-act="quick">添加</button></div>';
+    b += section('还没定时间', open.length, open.map(rowHTML).join('') || '<div class="empty"><b>这里是空的</b>想到什么先记下来，想好了再给日子</div>');
+  } else {
+    const od = plans.filter((p) => p.mode === 'due' && p.day < TODAY && !p.done).sort((a, b) => a.day.localeCompare(b.day));
+    const open = plans.filter((p) => p.mode === 'due' && p.day >= TODAY && !p.done).sort((a, b) => a.day.localeCompare(b.day));
+    if (od.length) b += section('逾期', od.length, od.map(rowHTML).join(''), '<span style="font-size:12px;color:var(--muted)">按原定日子排</span>');
+    b += section('未结束', open.length, open.map(rowHTML).join('') || '<div class="empty"><b>没有截止中的事</b>给一件事设个截止日，它会出现在这里</div>');
+  }
+  return '<div class="page"><div class="page-head"><h1>任务</h1><p>还没定时间的放左边，有截止日的放右边</p></div>'
+    + '<div class="seg"><button class="' + (state.seg === 'inbox' ? 'on' : '') + '" data-act="seg" data-s="inbox"><span>待办集</span></button><button class="' + (state.seg === 'due' ? 'on' : '') + '" data-act="seg" data-s="due"><span>截止</span></button></div>' + b + '</div>';
+}
+function pageRecord() {
+  const rows = [
+    ['18:30', '跑步 30 分钟', '18:30–19:00', '30 分', ''],
+    ['09:20', '早会上定了复盘范围', '随手记', '', 'note'],
+    ['09:00', '写周报', '09:00–09:40', '40 分', ''],
+  ];
+  return '<div class="page"><div class="page-head"><h1>记录</h1><p>今天做过的事，按时间排</p></div>'
+    + '<div class="tl-head"><b>12月7日 周一</b><span class="link" data-act="review">看其他日子 ›</span></div>'
+    + '<div class="tl">' + rows.map((r) => '<div class="tl-row"><span class="tl-time">' + r[0] + '</span><span class="tl-dot ' + r[4] + '"></span><span class="tx">' + esc(r[1]) + '<span class="sub">' + esc(r[2]) + '</span></span><span class="dur">' + r[3] + '</span></div>').join('') + '</div></div>';
+}
+function pageStats() {
+  const bars = [0, 0, 0, 0, 0, 0, 0, 0, 40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 30, 0, 0, 0, 0, 0];
+  return '<div class="page"><div class="page-head"><h1>统计</h1><p>时间、完成率和连续天数</p></div>'
+    + '<div class="seg"><button class="on"><span>日</span></button><button><span>周</span></button><button><span>月</span></button><button><span>年</span></button></div>'
+    + '<div class="stat-nav"><span>‹</span><span>2026年12月7日 周一</span><span>›</span></div>'
+    + '<div class="stat-grid"><div class="stat"><b>1 时 10 分</b><span>总时长</span></div><div class="stat"><b>50%</b><span>完成率</span></div><div class="stat"><b>1</b><span>活跃天数</span></div><div class="stat"><b>1</b><span>连续天数</span></div></div>'
+    + '<div class="sec"><div class="sec-head"><h2>分布</h2></div><div class="bars">' + bars.map((v) => '<i class="' + (v ? 'v' : '') + '" style="height:' + (v || 100) + '%"></i>').join('') + '</div><div class="bars-x"><span>0时</span><span>6时</span><span>12时</span><span>18时</span><span>24时</span></div></div>'
+    + '<div class="sec"><div class="sec-head"><h2>分类</h2></div><div class="grp"><div class="grp-row"><div class="n"><span>工作</span><span>40 分</span></div><div class="track"><i style="width:57%"></i></div></div><div class="grp-row"><div class="n"><span>生活</span><span>30 分</span></div><div class="track"><i style="width:43%"></i></div></div></div></div></div>';
+}
+function pageSettings() {
+  const r = (l, v, act) => '<button class="srow" data-act="' + (act || 'noop') + '"><span>' + l + '</span><span class="v">' + v + ' ›</span></button>';
+  return '<div class="page"><div class="page-head"><h1>设置</h1></div>'
+    + section('外观', '', r('皮肤', '简洁'))
+    + section('计划', '', r('每日容量', '不设') + r('一周开始', '周一') + '<div class="srow"><span>提醒</span><span class="sw on"><i></i></span></div>' + r('默认提前', '当天'))
+    + section('数据', '', r('导出备份', '') + r('导入备份', ''))
+    + section('危险操作', '', '<button class="srow danger" data-act="noop"><span>清空全部数据</span><span class="v">›</span></button>')
+    + section('关于', '', '<button class="srow" data-act="notes"><span>这是界面草案</span><span class="v">看设计说明 ›</span></button>')
+    + '<div class="foot">每日计划 v3 草案 · 数据只存在本机</div></div>';
+}
+const PAGES = { today: pageToday, tasks: pageTasks, record: pageRecord, stats: pageStats, settings: pageSettings };
+const TABS = [['today', '今天', '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.5"/>'], ['tasks', '任务', '<path d="M4 7h16M4 12h16M4 17h10"/>'], ['record', '记录', '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5l3 2"/>'], ['stats', '统计', '<path d="M5 19V11M12 19V5M19 19v-6"/>'], ['settings', '设置', '<path d="M4 8h10M18 8h2M4 16h2M10 16h10"/><circle cx="16" cy="8" r="2"/><circle cx="8" cy="16" r="2"/>']];
+
+function render() {
+  $('#main').innerHTML = PAGES[state.view]();
+  $('#tabbar').innerHTML = TABS.map((t) => '<button class="tab' + (state.view === t[0] ? ' on' : '') + '" data-act="go" data-v="' + t[0] + '"><svg viewBox="0 0 24 24">' + t[2] + '</svg><span>' + t[1] + '</span></button>').join('');
+  if (state.view !== 'record') $('#main').insertAdjacentHTML('beforeend', '<button class="fab" data-act="new">＋</button>');
+  $('#main').scrollTop = 0;
+}
+
+/* ===== 添加 / 详情 浮层 ===== */
+let f = null; // 表单
+function blankForm() {
+  return { title: '', when: 'today', day: TODAY, mode: 'day', time: '', customTime: '', remind: '当天', note: '', more: false, cal: false, calMonth: TODAY.slice(0, 7), recog: '', err: '', id: null };
+}
+const WHEN = [['today', '今天'], ['tomorrow', '明天'], ['after', '后天'], ['nextFri', '周五'], ['weekend', '本周末'], ['nextMon', '下周一'], ['monthEnd', '月底']];
+const TIMES = ['', '上午', '下午', '晚上'];
+const REMINDS = ['不提醒', '当天', '提前 1 天'];
+
+function calHTML(fm) {
+  const [y, m] = fm.calMonth.split('-').map(Number);
+  const first = fm.calMonth + '-01';
+  const off = (new Date(first + 'T00:00:00').getDay() + 6) % 7; // 周一开始
+  const n = new Date(y, m, 0).getDate();
+  let cells = '<span></span>'.repeat(off);
+  for (let d = 1; d <= n; d++) {
+    const day = fm.calMonth + '-' + pad(d);
+    cells += '<button class="' + (day === fm.day && fm.when === 'pick' ? 'on' : '') + (day === TODAY ? ' today' : '') + '" data-act="cal-pick" data-d="' + day + '"><span>' + d + '</span></button>';
+  }
+  const mv = (n) => { const d = new Date(first); d.setMonth(d.getMonth() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
+  return '<div class="cal"><div class="cal-head"><button class="icon-btn" data-act="cal-mv" data-m="' + mv(-1) + '">‹</button><span>' + y + ' 年 ' + m + ' 月</span><button class="icon-btn" data-act="cal-mv" data-m="' + mv(1) + '">›</button></div>'
+    + '<div class="cal-w">' + ['一', '二', '三', '四', '五', '六', '日'].map((w) => '<span>' + w + '</span>').join('') + '</div><div class="cal-g">' + cells + '</div></div>';
+}
+function summary(fm) {
+  if (fm.when === 'inbox') return '先记下来，以后再安排时间';
+  if (fm.when === 'long') return '长期的事，从今天开始，不设结束';
+  const v = fm.mode === 'due' ? '前做完' : '做';
+  return mdw(fm.day) + (fm.time ? ' ' + fm.time : '') + ' ' + v;
+}
+function sheetHTML() {
+  const fm = f;
+  const hasDate = !['inbox', 'long'].includes(fm.when);
+  const chips = WHEN.map((w) => '<button class="chip' + (fm.when === w[0] ? ' on' : '') + '" data-act="when" data-w="' + w[0] + '"><span>' + w[1] + '<small>' + Number(relDay(w[0]).slice(8)) + '日</small></span></button>').join('')
+    + '<button class="chip cal' + (fm.when === 'pick' ? ' on' : '') + '" data-act="cal-toggle"><span>' + (fm.when === 'pick' ? md(fm.day) : '选日期') + '</span></button>'
+    + '<button class="chip' + (fm.when === 'long' ? ' on' : '') + '" data-act="when" data-w="long"><span>长期</span></button>'
+    + '<button class="chip' + (fm.when === 'inbox' ? ' on' : '') + '" data-act="when" data-w="inbox"><span>先不安排</span></button>';
+  let body = '<div class="chips">' + chips + '</div>';
+  body += '<div class="under">→ <b>' + esc(summary(fm)) + '</b>' + (fm.recog ? '<span class="recog">已从标题认出「' + esc(fm.recog) + '」<button data-act="recog-x">×</button></span>' : '') + '</div>';
+  if (fm.cal) body += calHTML(fm);
+  if (hasDate) {
+    body += '<div class="mode"><button class="' + (fm.mode === 'day' ? 'on' : '') + '" data-act="mode" data-m="day"><span>那天做<small>安排在这一天</small></span></button><button class="' + (fm.mode === 'due' ? 'on' : '') + '" data-act="mode" data-m="due"><span>那天前做完<small>有个截止日</small></span></button></div>';
+    body += '<div class="fld"><div class="fld-label"><b>时间</b><span>可以不填</span></div><div class="chips wrap">' + TIMES.map((t) => '<button class="chip' + (fm.time === t && !fm.customTime ? ' on' : '') + '" data-act="time" data-t="' + t + '"><span>' + (t || '不设') + '</span></button>').join('') + '<button class="chip' + (fm.customTime ? ' on' : '') + '" data-act="time-custom"><span>自定义</span></button></div>'
+      + (fm.customTime ? '<div class="timein"><span>具体时间</span><input type="time" value="' + esc(fm.customTime) + '" oninput="f.customTime=this.value"></div>' : '') + '</div>';
+  }
+  body += '<div class="fld"><div class="fld-label"><b>提醒</b><span>到点提醒一次</span></div><div class="chips wrap">' + REMINDS.map((t) => '<button class="chip' + (fm.remind === t ? ' on' : '') + '" data-act="remind" data-t="' + t + '"><span>' + t + '</span></button>').join('') + '</div></div>';
+  body += '<div class="more"><button class="more-toggle" data-act="more">' + (fm.more ? '收起备注' : '＋ 添加备注') + '</button>'
+    + (fm.more ? '<div class="more-box"><div class="mrow"><span class="l">备注</span><textarea id="note" placeholder="写点补充说明">' + esc(fm.note) + '</textarea></div></div>' : '') + '</div>';
+  return '<div class="veil" data-act="cancel"></div><div class="sheet"><div class="sheet-head"><button class="btn-text" data-act="cancel">取消</button><span class="t">' + (fm.id ? '详情' : '添加') + '</span><button class="btn-text' + (fm.title.trim() ? '' : ' off') + '" data-act="save">保存</button></div>'
+    + '<div class="sheet-body"><input class="title-input" id="title" placeholder="要做什么？" value="' + esc(fm.title) + '" oninput="onTitle(this.value)">'
+    + (fm.err ? '<div class="hint-err">' + esc(fm.err) + '</div>' : '<div class="hint-soft">标题里写「明天」「下周三」「月底」，会自动选好时间</div>')
+    + '<div class="fld"><div class="fld-label"><b>什么时候</b></div>' + body + '</div>'
+    + (fm.id ? '<div class="exec"><div class="eh"><span>执行</span><b>' + (state.timer ? '计时中 12:05' : '还没计时') + '</b></div><button class="btn' + (state.timer ? ' stop' : '') + '" data-act="timer">' + (state.timer ? '停止计时' : '开始计时') + '</button></div>' : '')
+    + '</div></div>';
+}
+function openNew() { f = blankForm(); drawSheet(); }
+function openDetail(id) {
+  const p = plans.find((x) => x.id === Number(id)); if (!p) return;
+  f = blankForm(); f.id = p.id; f.title = p.title; f.note = p.note || '';
+  if (p.mode === 'inbox') f.when = 'inbox';
+  else if (p.mode === 'long') f.when = 'long';
+  else { f.when = (p.day === TODAY ? 'today' : 'pick'); f.day = p.day; f.mode = p.mode; f.time = p.time || ''; }
+  f.remind = p.remind || '不提醒';
+  drawSheet();
+}
+function drawSheet() { $('#overlay').innerHTML = sheetHTML(); const t = $('#title'); if (t && !f.id) setTimeout(() => t.focus(), 50); }
+function closeSheet() { $('#overlay').innerHTML = ''; f = null; state.timer = false; }
+
+function onTitle(v) {
+  f.title = v; f.err = '';
+  const r = parseWhen(v);
+  if (r && r.day !== f.day && !f.recog) { f.recog = r.word; f.when = 'pick'; f.day = r.day; drawSheet(); const t = $('#title'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return; }
+  if (!r && f.recog) f.recog = '';
+  const s = $('[data-act="save"]'); if (s) s.classList.toggle('off', !v.trim());
+}
+function save() {
+  if (!f.title.trim()) { f.err = '先写一句要做什么'; drawSheet(); $('#title').focus(); return; }
+  const fm = f;
+  const item = { id: Date.now(), title: fm.title.trim(), mode: fm.when === 'inbox' ? 'inbox' : fm.when === 'long' ? 'long' : fm.mode, day: fm.day, start: TODAY, end: '', time: fm.customTime || fm.time, remind: fm.remind, note: fm.note, done: false };
+  if (fm.id) { const i = plans.findIndex((p) => p.id === fm.id); item.done = plans[i].done; plans[i] = item; } else plans.push(item);
+  closeSheet(); render(); toast(fm.id ? '已保存' : '已添加：' + item.title);
+}
+let toastT = null;
+function toast(msg) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg; $('.screen').appendChild(el); clearTimeout(toastT); toastT = setTimeout(() => el.remove(), 1800); }
+
+/* ===== 事件 ===== */
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act;
+  const needF = ['when', 'cal-toggle', 'cal-mv', 'cal-pick', 'mode', 'time', 'time-custom', 'remind', 'more', 'recog-x', 'save'];
+  if (needF.includes(act) && !f) return;
+  switch (act) {
+    case 'go': state.view = el.dataset.v; render(); break;
+    case 'seg': state.seg = el.dataset.s; render(); break;
+    case 'go-due': state.view = 'tasks'; state.seg = 'due'; render(); break;
+    case 'review': toast('原型里先只放今天'); break;
+    case 'notes': toggleNotes(true); break;
+    case 'new': openNew(); break;
+    case 'open': openDetail(el.dataset.id); break;
+    case 'toggle': { const p = plans.find((x) => x.id === Number(el.dataset.id)); p.done = !p.done; render(); break; }
+    case 'quick': { const i = $('#quick'); const v = i.value.trim(); if (!v) { i.focus(); break; } plans.push({ id: Date.now(), title: v, mode: 'inbox', done: false }); render(); $('#quick').focus(); toast('已加到待办集'); break; }
+    case 'cancel': if (f && f.title.trim() && !f.id) { toast('还没保存，点「保存」才会加上'); } closeSheet(); break;
+    case 'when': f.when = el.dataset.w; if (el.dataset.w !== 'inbox' && el.dataset.w !== 'long') f.day = relDay(el.dataset.w); f.cal = false; f.recog = ''; drawSheet(); break;
+    case 'cal-toggle': f.cal = !f.cal; if (!f.cal) return drawSheet(); if (f.when !== 'pick') { f.when = 'pick'; f.calMonth = f.day.slice(0, 7); } drawSheet(); break;
+    case 'cal-mv': f.calMonth = el.dataset.m; drawSheet(); break;
+    case 'cal-pick': f.day = el.dataset.d; f.when = 'pick'; f.cal = false; drawSheet(); break;
+    case 'mode': f.mode = el.dataset.m; drawSheet(); break;
+    case 'time': f.time = el.dataset.t; f.customTime = ''; drawSheet(); break;
+    case 'time-custom': f.customTime = f.customTime || '18:00'; drawSheet(); break;
+    case 'remind': f.remind = el.dataset.t; drawSheet(); break;
+    case 'more': f.note = ($('#note') || {}).value || f.note; f.more = !f.more; drawSheet(); break;
+    case 'recog-x': f.recog = ''; f.when = 'today'; f.day = TODAY; drawSheet(); break;
+    case 'save': save(); break;
+    case 'timer': state.timer = !state.timer; drawSheet(); break;
+  }
+});
+document.addEventListener('input', (e) => { if (e.target.id === 'quick') return; });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  if (e.target.id === 'quick') { e.preventDefault(); $('[data-act="quick"]').click(); }
+  if (e.target.id === 'title') { e.preventDefault(); save(); }
+});
+render();
+</script>
+</body>
+</html>

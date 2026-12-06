@@ -1,4 +1,4 @@
-/*! 每日计划 · 界面 v2.0.1
+/*! 每日计划 · 界面 v2.0.3
  *  五页：今天 / 任务 / 记录 / 统计 / 设置
  *  依赖：model.js（领域）· store.js（分片存储）· platform.js（原生桥）
  */
@@ -8,6 +8,9 @@
   const M = window.PlanModel;
   const S = window.PlanStore;
   const P = window.PlanPlatform;
+
+  // 壳子拿不到版本时（浏览器预览）用这个兜底，两处必须一致
+  const APP_VERSION = '2.0.3';
 
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.prototype.slice.call((r || document).querySelectorAll(s));
@@ -20,9 +23,9 @@
     db: null,
     view: 'today',
     day: M.todayStr(),
-    tasksSeg: 'all',
+    tasksSeg: 'inbox',
     recordSeg: 'timeline',
-    reviewDay: M.todayStr(),
+    reviewDay: null,
     statsSpan: 'day',
     statsAnchor: M.todayStr(),
     detail: null,
@@ -35,11 +38,26 @@
     return '周' + M.WEEK_CN[d.getDay()];
   }
   function monthDay(day) {
-    const a = day.split('-');
+    const a = String(day).split('-');
+    if (a.length < 3) return String(day || '');
+    return Number(a[1]) + '月' + Number(a[2]) + '日';
+  }
+  /** 今天页大标题：12 月 6 日（数字与「月/日」之间留空，手机上更好读） */
+  function heroDay(day) {
+    const a = String(day).split('-');
+    if (a.length < 3) return String(day || '');
     return Number(a[1]) + ' 月 ' + Number(a[2]) + ' 日';
   }
+  /** 全站统一的日期写法：12月6日 周日（带年份时 2026年12月6日 周日） */
+  function fmtDay(day, withYear) {
+    if (!day) return '';
+    return (withYear ? String(day).slice(0, 4) + '年' : '') + monthDay(day) + ' ' + weekCN(day);
+  }
+  function fmtMonth(day) {
+    return String(day).slice(0, 4) + '年' + Number(String(day).slice(5, 7)) + '月';
+  }
   function fullDay(day) {
-    return day.slice(0, 4) + ' 年 ' + monthDay(day);
+    return fmtDay(day, true);
   }
   function relDay(day) {
     const n = M.diffDays(day, M.todayStr());
@@ -61,17 +79,41 @@
     const d = new Date(iso);
     return isNaN(d.getTime()) ? '' : d.getFullYear() + '-' + pad2(d.getMonth() + 1);
   }
+  /** 截止：12月8日 周二 18:00；过期写「逾期 3 天」 */
   function dueText(p) {
-    if (!p.due) return '无截止';
+    if (!p.due) return '没有截止日';
     const d = M.dayOf(p.due);
-    if (!d) return p.due;
+    if (!d) return monthDay(p.due);
     const n = M.diffDays(d, M.todayStr());
-    const time = p.due.slice(11, 16);
-    if (n === 0) return '今天' + (time ? ' ' + time : '');
-    if (n === 1) return '明天' + (time ? ' ' + time : '');
+    const time = p.due.length >= 16 ? p.due.slice(11, 16) : '';
     if (n < 0) return '逾期 ' + (-n) + ' 天';
-    return monthDay(d) + (time ? ' ' + time : '');
+    return fmtDay(d) + (time && time !== '00:00' ? ' ' + time : '');
   }
+  /** 行副标题里的「什么时候」，不同形态给不同的说法 */
+  function whenText(p, base) {
+    const today = base || M.todayStr();
+    if (p.kind === 'inbox') return '还没定时间';
+    if (p.kind === 'project') return '';
+    if (p.kind === 'due') return dueText(p);
+    if (p.kind === 'day') {
+      const d = p.startDay || p.endDay;
+      if (!d) return '没定日子';
+      const n = M.diffDays(d, today);
+      if (n === 0) return '今天';
+      if (n === 1) return '明天';
+      if (n < 0) return '原定 ' + monthDay(d) + ' · 已过 ' + (-n) + ' 天';
+      return fmtDay(d);
+    }
+    if (p.kind === 'long') {
+      const s = p.startDay, e = p.endDay;
+      if (!s) return '没定开始';
+      if (!e) return monthDay(s) + ' 起 · 不设结束';
+      if (s === e) return fmtDay(s);
+      return monthDay(s) + ' – ' + monthDay(e);
+    }
+    return '';
+  }
+
   function toast(msg, action) {
     const box = $('#toast');
     box.innerHTML = `<span>${esc(msg)}</span>${action ? '<b>点此</b>' : ''}`;
@@ -131,7 +173,7 @@
       lanSnapshot();
       P.ready();
       applyHash();
-      log('boot', 'v2.0.1 启动完成，计划 ' + M.plansOf(db).length + ' 条');
+      log('boot', 'v' + APP_VERSION + ' 启动完成，计划 ' + M.plansOf(db).length + ' 条');
     } catch (e) {
       log('error', '启动失败：' + e);
       const w = $('#bootWarn');
@@ -175,17 +217,21 @@
 
   function renderTabbar() {
     const nav = $('#tabbar');
-    nav.innerHTML = TABS.map((t) => (
+    nav.innerHTML = `<div class="rail-head"><span class="rail-name">每日计划</span><span class="rail-ver">v${esc(appVersion())}</span></div>` +
+      TABS.map((t) => (
       `<button class="tab${state.view === t[0] ? ' on' : ''}" data-act="go" data-view="${t[0]}">
         <span class="tab-ico">${t[2]}</span><span class="tab-t">${t[1]}</span>
       </button>`
     )).join('');
   }
 
+  function appVersion() {
+    return P.version() || APP_VERSION;
+  }
+
   function go(view) {
     if (!PAGES[view]) return;
     state.view = view;
-    if (view === 'record') state.reviewDay = state.reviewDay || M.todayStr();
     if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
     render();
   }
@@ -230,21 +276,24 @@
     const pr = M.progressOf(db, p);
     const running = !!(p.timer && p.timer.startedAt);
     const meta = [];
-    if (p.kind !== 'day' && !opts.compact) meta.push(M.KIND_LABEL[p.kind]);
+    const when = whenText(p, opts.base);
+    if (when) meta.push(when);
     const g = M.effectiveGroup(db, p);
     if (g) meta.push(g.name);
-    if (hasKids) meta.push(pr.done + '/' + pr.total);
+    const parent = p.parentId ? M.getPlan(db, p.parentId) : null;
+    if (parent && !opts.compact) meta.push(parent.title);
+    if (hasKids) meta.push(pr.done + '/' + pr.total + ' 子任务');
     const ms = totalMs(p.id);
     if (ms > 0) meta.push(M.fmtMinutes(ms));
-    if (p.kind === 'due' && p.due) meta.push(dueText(p));
+    if (running) meta.push('<span class="live">计时中</span>');
     return `<div class="row${p.done ? ' is-done' : ''}${opts.indent ? ' indent' : ''}" data-act="open" data-id="${p.id}">
       <button class="check${p.done ? ' on' : ''}" data-act="toggle" data-id="${p.id}" aria-label="${p.done ? '标记未完成' : '完成'}"></button>
       <div class="row-body">
         <div class="row-title">${esc(p.title)}</div>
-        ${meta.length ? `<div class="row-meta">${meta.map(esc).join('<span class="dot">·</span>')}</div>` : ''}
+        ${meta.length ? `<div class="row-meta">${meta.map((m) => (m.indexOf('<') === 0 ? m : esc(m))).join('<span class="dot">·</span>')}</div>` : ''}
         ${hasKids ? bar(pr.rate) : ''}
       </div>
-      ${hasKids ? '' : `<button class="row-play${running ? ' on' : ''}" data-act="timer" data-id="${p.id}" aria-label="${running ? '停止计时' : '开始计时'}"><span class="${running ? 'sq' : 'tri'}"></span></button>`}
+      <span class="chev" aria-hidden="true">›</span>
     </div>`;
   }
 
@@ -256,18 +305,15 @@
     const isToday = day === today;
     const plans = M.dayPlans(db, day);
     const st = M.dailyStats(db, day);
-    const overdue = M.plansOf(db).filter((p) => !p.parentId && p.kind === 'day' && !p.done && p.startDay && p.startDay < today);
+    const overdue = M.overduePlans(db, today);
     const longs = M.longPlans(db).filter((p) => !p.done).slice(0, 4);
     const dues = M.nearestDue(db, 3, day);
 
     let body = '';
-    if (overdue.length) {
-      body += section('逾期 ' + overdue.length + ' 条', overdue.slice(0, 6).map((p) => rowHTML(p)).join(''));
-    }
     body += section('今日计划',
       plans.length ? plans.map((p) => {
         const parentInList = p.parentId && plans.some((x) => x.id === p.parentId);
-        return rowHTML(p, { indent: !!parentInList });
+        return rowHTML(p, { indent: !!parentInList, base: day });
       }).join('') : emptyHTML('今天还没有计划', '点右下角 ＋ 新建一条'),
       isToday ? '' : '<button class="link" data-act="day-today">回到今天</button>'
     );
@@ -275,7 +321,19 @@
       body += section('长期', longs.map((p) => rowHTML(p)).join(''));
     }
     if (dues.length) {
-      body += section('最近截止', dues.map((x) => rowHTML(x.plan)).join(''));
+      body += section('最近截止', dues.map((x) => rowHTML(x.plan)).join(''),
+        '<button class="link" data-act="go-due">全部截止</button>');
+    }
+    // 逾期不塞进今天页，只留一条和列表同形的入口，避免每天一打开就被旧账追着
+    if (overdue.length) {
+      body += `<section class="sec"><div class="sec-body">
+        <div class="row tail-row" data-act="go-due">
+          <div class="row-body">
+            <div class="row-title">有 ${overdue.length} 条逾期没处理</div>
+            <div class="row-meta">处理完这条入口就会消失</div>
+          </div>
+          <span class="chev" aria-hidden="true">›</span>
+        </div></div></section>`;
     }
 
     return `<div class="page">
@@ -288,7 +346,7 @@
             <button class="icon-btn" data-act="day-move" data-d="1" aria-label="后一天">›</button>
           </span>
         </div>
-        <h1 class="hero-date">${monthDay(day)}</h1>
+        <h1 class="hero-date">${heroDay(day)}</h1>
         <div class="hero-sub">${st.total ? '完成 ' + st.done + '/' + st.total + ' · ' : ''}专注 ${M.fmtMinutes(st.ms)}</div>
       </header>
       ${body}
@@ -299,39 +357,55 @@
   // ── 任务 ──
   function pageTasks() {
     const db = state.db;
-    const seg = state.tasksSeg;
-    const segHTML = `<div class="seg">${[['all', '待办'], ['project', '待办集'], ['due', '截止']].map((x) => (
+    const seg = state.tasksSeg === 'due' ? 'due' : 'inbox';
+    const segHTML = `<div class="seg">${[['inbox', '待办集'], ['due', '截止']].map((x) => (
       `<button class="${seg === x[0] ? 'on' : ''}" data-act="tasks-seg" data-seg="${x[0]}">${x[1]}</button>`
     )).join('')}</div>`;
 
+    const top = M.plansOf(db).filter((p) => !p.parentId);
+    const countDay = top.filter((p) => p.kind === 'day' && !p.done).length;
+    const countLong = top.filter((p) => p.kind === 'long' && !p.done).length;
+    const countInbox = top.filter((p) => p.kind === 'inbox' && !p.done).length;
+    const overdue = M.overduePlans(db);
+    const countDue = top.filter((p) => p.kind === 'due' && !p.done).length + overdue.filter((x) => x.plan.kind === 'day').length;
+    const sub = `今天 ${countDay} · 长期 ${countLong} · 待办集 ${countInbox} · 截止 ${countDue}`;
+
     let body = '';
-    if (seg === 'all') {
+    if (seg === 'inbox') {
       const inbox = M.plansOf(db).filter((p) => p.kind === 'inbox' && !p.parentId);
+      const open = inbox.filter((p) => !p.done);
       const done = inbox.filter((p) => p.done);
-      body = section('未整理 ' + (inbox.length - done.length),
-        inbox.filter((p) => !p.done).map((p) => rowHTML(p)).join('') || emptyHTML('没有待整理的计划', '想到什么先记下来，之后再排期'),
-        '<button class="link" data-act="new" data-kind="inbox">新建</button>');
-      if (done.length) body += section('已完成', done.map((p) => rowHTML(p)).join(''));
-    } else if (seg === 'project') {
       const cols = M.collections(db);
-      body = section('待办集 ' + cols.length,
-        cols.map(projectCard).join('') || emptyHTML('还没有待办集', '把一件大事拆成一组任务'),
+      body = `<div class="quick-add">
+        <input class="input" data-role="quick-add" placeholder="随手记一条，回车就加进来" autocomplete="off">
+        <button class="btn small" data-act="quick-add">添加</button>
+      </div>`;
+      body += section('还没定时间 ' + open.length,
+        open.map((p) => rowHTML(p)).join('') || emptyHTML('这里空着', '想到什么先记下来，想好了再给日子'));
+      body += section('已拆成组 ' + cols.length,
+        cols.map(projectCard).join('') || emptyHTML('还没有拆成组的事', '把一件大事拆成一组任务，逐条推进'),
         '<button class="link" data-act="new" data-kind="project">新建</button>');
+      if (done.length) body += section('已完成 ' + done.length, done.map((p) => rowHTML(p)).join(''));
     } else {
       const dues = M.duePlans(db);
-      const open = dues.filter((p) => !p.done);
+      const overdueIds = new Set(overdue.map((x) => x.plan.id));
+      const open = dues.filter((p) => !p.done && !overdueIds.has(p.id));
       const done = dues.filter((p) => p.done);
-      body = section('未结束 ' + open.length,
-        open.map((p) => rowHTML(p)).join('') || emptyHTML('没有截止中的计划', '给一件事设个截止日'),
-        '<button class="link" data-act="new" data-kind="due">新建</button>');
-      if (done.length) body += section('已结束', done.map((p) => rowHTML(p)).join(''));
+      if (overdue.length) {
+        body += section('逾期 ' + overdue.length,
+          overdue.map((x) => rowHTML(x.plan, { base: M.todayStr() })).join(''),
+          '<span class="sec-sub">按原定日子排</span>');
+      }
+      body += section('未结束 ' + open.length,
+        open.map((p) => rowHTML(p)).join('') || emptyHTML('没有截止中的事', '给一件事设个截止日，它会出现在这里'));
+      if (done.length) body += section('已结束 ' + done.length, done.map((p) => rowHTML(p)).join(''));
     }
 
     return `<div class="page">
-      ${pageHead('任务', M.plansOf(db).length + ' 条计划')}
+      ${pageHead('任务', sub)}
       ${segHTML}
       ${body}
-      <button class="fab" data-act="new" aria-label="新建">＋</button>
+      <button class="fab" data-act="new" data-kind="${seg === 'due' ? 'due' : 'inbox'}" aria-label="新建">＋</button>
     </div>`;
   }
 
@@ -339,10 +413,11 @@
     const db = state.db;
     const pr = M.progressOf(db, p);
     const kids = M.childrenOf(db, p.id);
+    const open = kids.filter((k) => !k.done).length;
     return `<button class="pcard" data-act="open" data-id="${p.id}">
       <div class="pcard-top"><span class="pcard-name">${esc(p.title)}</span><span class="pcard-rate">${pr.done}/${pr.total}</span></div>
       ${bar(pr.rate)}
-      <div class="pcard-meta">${kids.length} 个子任务${p.done ? ' · 已完成' : ''}</div>
+      <div class="pcard-meta">${kids.length ? '还剩 ' + open + ' 个子任务' : '还没有子任务'}${p.done ? ' · 已完成' : ''}</div>
     </button>`;
   }
 
@@ -353,33 +428,64 @@
       `<button class="${seg === x[0] ? 'on' : ''}" data-act="record-seg" data-seg="${x[0]}">${x[1]}</button>`
     )).join('')}</div>`;
     return `<div class="page">
-      ${pageHead('记录', '时间与随手记')}
+      ${pageHead('记录', seg === 'timeline' ? '只显示今天' : '翻看其他日子')}
       ${segHTML}
       ${seg === 'timeline' ? timelineHTML() : reviewHTML()}
       ${seg === 'timeline' ? '<button class="fab" data-act="note-new" aria-label="记一条">＋</button>' : ''}
     </div>`;
   }
 
-  function timelineHTML() {
+  /** 某一天的全部记录，按时间倒序 */
+  function rowsOfDay(day) {
     const db = state.db;
     const rows = [];
     M.alive(db.timelogs).forEach((r) => {
+      if (M.dayOf(r.startAt) !== day) return;
       const p = M.getPlan(db, r.planId);
       rows.push({ at: r.startAt, end: r.endAt, type: 'log', id: r.id, plan: p, ms: r.durationMs });
     });
-    M.alive(db.notes).forEach((n) => rows.push({ at: n.at, type: 'note', id: n.id, text: n.text }));
-    rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
-    if (!rows.length) return emptyHTML('还没有记录', '计时结束后会自动留一条，也可以点 ＋ 随手记');
-    const groups = {};
-    rows.forEach((r) => {
-      const d = M.dayOf(r.at) || M.todayStr();
-      (groups[d] = groups[d] || []).push(r);
+    M.alive(db.notes).forEach((n) => {
+      if (M.dayOf(n.at) !== day) return;
+      rows.push({ at: n.at, type: 'note', id: n.id, text: n.text });
     });
-    const days = Object.keys(groups).sort().reverse().slice(0, 30);
-    return days.map((d) => `<section class="sec">
-      <div class="sec-head"><h2>${relDay(d)}</h2><span class="sec-sub">${d}</span></div>
-      <div class="tl">${groups[d].map(tlItem).join('')}</div>
-    </section>`).join('');
+    rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    // 同一天里内容完全一样的随手记并排出现，看起来像 bug：合并成一条并标次数
+    const out = [];
+    const seen = new Map();
+    rows.forEach((r) => {
+      if (r.type !== 'note') { out.push(r); return; }
+      const key = r.text;
+      if (seen.has(key)) { seen.get(key).times += 1; return; }
+      const item = Object.assign({}, r, { times: 1 });
+      seen.set(key, item);
+      out.push(item);
+    });
+    return out;
+  }
+
+  /** 有记录的日子（不含今天），倒序 */
+  function recordDays() {
+    const db = state.db;
+    const today = M.todayStr();
+    const set = new Set();
+    M.alive(db.timelogs).forEach((r) => { const d = M.dayOf(r.startAt); if (d && d !== today) set.add(d); });
+    M.alive(db.notes).forEach((n) => { const d = M.dayOf(n.at); if (d && d !== today) set.add(d); });
+    (db.daily || []).forEach((n) => { if (n.day && n.text && n.text.trim() && n.day !== today) set.add(n.day); });
+    return Array.from(set).sort().reverse();
+  }
+
+  function timelineHTML() {
+    const day = M.todayStr();
+    const rows = rowsOfDay(day);
+    if (!rows.length) {
+      const others = recordDays();
+      return `<section class="sec"><div class="sec-body">${emptyHTML('今天还没有记录', '计时结束后会自动留一条，也可以点 ＋ 随手记')}</div></section>` +
+        (others.length ? `<div class="tail-link"><button class="link" data-act="record-seg" data-seg="review">有 ${others.length} 天有记录，去回顾看看 ›</button></div>` : '');
+    }
+    return `<section class="sec">
+      <div class="sec-head"><h2>${fmtDay(day)}</h2><span class="sec-sub">${rows.length} 条</span></div>
+      <div class="tl">${rows.map(tlItem).join('')}</div>
+    </section>`;
   }
 
   function tlItem(r) {
@@ -400,27 +506,36 @@
       <span class="tl-time">${t}</span><span class="tl-dot note"></span>
       <div class="tl-body" data-act="note-edit" data-id="${r.id}">
         <div class="tl-title">${esc(r.text)}</div>
-        <div class="tl-meta">随手记</div>
+        <div class="tl-meta">随手记${r.times > 1 ? ' · 同样内容 ' + r.times + ' 次' : ''}</div>
       </div>
     </div>`;
   }
 
   function reviewHTML() {
     const db = state.db;
-    const day = state.reviewDay;
+    const days = recordDays();
+    const today = M.todayStr();
+    let day = state.reviewDay;
+    if (!day || day === today) day = days.length ? days[0] : M.addDays(today, -1);
+    state.reviewDay = day;
     const text = M.getDaily(db, day);
     const ps = M.dayPlans(db, day);
     const done = ps.filter((p) => p.done);
+    const rows = rowsOfDay(day);
     return `<section class="sec">
       <div class="sec-head">
-        <button class="icon-btn" data-act="review-move" data-d="-1">‹</button>
-        <h2>${fullDay(day)}</h2>
-        <button class="icon-btn" data-act="review-move" data-d="1">›</button>
+        <button class="icon-btn" data-act="review-move" data-d="-1" aria-label="前一天">‹</button>
+        <h2>${fmtDay(day, true)}</h2>
+        <button class="icon-btn" data-act="review-move" data-d="1" aria-label="后一天">›</button>
       </div>
-      <textarea class="input area" data-role="daily" placeholder="今天怎么样？">${esc(text)}</textarea>
+      ${days.length ? `<div class="daychips">${days.slice(0, 12).map((d) => (
+        `<button class="chip${d === day ? ' on' : ''}" data-act="review-pick" data-day="${d}">${monthDay(d)}</button>`
+      )).join('')}</div>` : ''}
+      <textarea class="input area" data-role="daily" placeholder="这天怎么样？">${esc(text)}</textarea>
       <div class="hint">输入后自动保存</div>
     </section>
-    ${section('当天完成 ' + done.length, done.map((p) => rowHTML(p)).join('') || emptyHTML('这天还没有完成的计划'))}`;
+    ${section('当天记录 ' + rows.length, rows.length ? `<div class="tl">${rows.map(tlItem).join('')}</div>` : emptyHTML('这天没有记录'))}
+    ${section('当天完成 ' + done.length, done.map((p) => rowHTML(p, { base: day })).join('') || emptyHTML('这天还没有完成的计划'))}`;
   }
 
   // ── 统计 ──
@@ -484,16 +599,23 @@
     const showEvery = span === 'month' ? 5 : span === 'year' ? 2 : span === 'week' ? 1 : 4;
 
     const bars = buckets.map((b, i) => `<div class="bar" title="${label(b.key)} ${M.fmtMinutes(b.ms)}">
-      <i style="height:${b.ms ? Math.max(2, Math.round((b.ms / max) * 100)) : 0}%;${b.ms ? '' : 'opacity:0'}"></i>
+      <i class="track"></i>
+      <i class="val" style="height:${b.ms ? Math.max(2, Math.round((b.ms / max) * 100)) : 0}%"></i>
       <span>${i % showEvery === 0 ? label(b.key) : ''}</span>
     </div>`).join('');
+    const emptyBars = total === 0;
+
+    const periodText = span === 'day' ? fmtDay(anchor, true)
+      : span === 'year' ? anchor.slice(0, 4) + '年'
+        : span === 'month' ? fmtMonth(anchor)
+          : fmtDay(M.rangeDays(span, anchor, state.db.settings.weekStart)[0]) + ' 起';
 
     return `<div class="page">
-      ${pageHead('统计', span === 'day' ? fullDay(anchor) : (span === 'year' ? anchor.slice(0, 4) + ' 年' : '这一' + (span === 'week' ? '周' : '月')))}
+      ${pageHead('统计', '时长、完成率与连续天数')}
       ${segHTML}
       <div class="stat-nav">
         <button class="icon-btn" data-act="stats-move" data-d="-1">‹</button>
-        <span>${span === 'day' ? monthDay(anchor) : span === 'year' ? anchor.slice(0, 4) : M.rangeDays(span, anchor, state.db.settings.weekStart)[0] + ' 起'}</span>
+        <span>${periodText}</span>
         <button class="icon-btn" data-act="stats-move" data-d="1">›</button>
       </div>
       <div class="stat-grid">
@@ -502,7 +624,8 @@
         <div class="stat"><b>${active}</b><span>活跃天数</span></div>
         <div class="stat"><b>${st.cur}</b><span>连续天数</span></div>
       </div>
-      ${section('分布', `<div class="bars">${bars}</div>`)}
+      ${section('分布', `<div class="bars${emptyBars ? ' is-empty' : ''}">${bars}</div>
+        ${emptyBars ? '<div class="bars-note">这段时间还没有计时，灰条是每个时间格的位置</div>' : ''}`)}
       ${section('分类', cats.length ? `<div class="cats">${cats.map((c) => `<div class="cat">
         <div class="cat-top"><span>${esc(c.name)}</span><b>${M.fmtMinutes(c.ms)}</b></div>
         <div class="cat-bar"><i style="width:${catMax ? Math.round(c.ms / catMax * 100) : 0}%"></i></div>
@@ -530,7 +653,7 @@
     const s = state.db.settings;
     const skinName = s.skin === 'card' ? '卡片' : '扁平';
     const weekName = ['周日', '周一', '周六'][[0, 1, 6].indexOf(s.weekStart)];
-    const ver = P.version() || '2.0.1';
+    const ver = appVersion();
     return `<div class="page">
       ${pageHead('设置', P.isApp() ? 'Android 客户端' : '浏览器预览')}
       ${sgroup('外观',
@@ -546,8 +669,10 @@
       ${sgroup('数据',
         srow('导出备份', '', 'backup') +
         srow('导入备份', '', 'import') +
-        srow('迁移向导', '从 1.x 迁移', 'migrate') +
-        srow('清空数据', '', 'wipe')
+        srow('迁移向导', '从 1.x 迁移', 'migrate')
+      )}
+      ${sgroup('危险操作',
+        `<button class="srow danger" data-act="wipe"><span class="srow-l">清空全部数据</span><span class="chev">›</span></button>`
       )}
       ${sgroup('应用',
         srow('版本', ver, 'version') +
@@ -556,7 +681,7 @@
         srow('运行日志', '', 'logs') +
         srow('局域网同步', P.isApp() ? '' : '仅 App 内可用', 'lan')
       )}
-      <div class="foot">每日计划 2.0.1 · 数据只存在本机</div>
+      <div class="foot">每日计划 ${esc(ver)} · 数据只存在本机</div>
     </div>`;
   }
 
@@ -581,8 +706,12 @@
     sheet.scrollTop = 0;
     showVeil();
   }
+  function closeSheet() { hideVeil(); }
 
   // ── 详情 ──
+  /** 新建时只问「什么时候」，容器（拆成组）不在类型里出现 */
+  const TIME_KINDS = [['day', '今天'], ['due', '截止'], ['long', '长期'], ['inbox', '暂不安排']];
+
   function openDetail(id, preset) {
     const db = state.db;
     if (!id) {
@@ -591,16 +720,16 @@
         id: 'tmp-' + Date.now(), kind,
         title: '', note: '',
         startDay: kind === 'day' ? state.day : (kind === 'long' ? M.todayStr() : null),
-        endDay: kind === 'day' ? state.day : (kind === 'long' ? M.todayStr() : null),
+        endDay: kind === 'day' ? state.day : null,
         todayAt: kind === 'day' ? state.day : null,
         createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       }, db);
-      state.detail = { isNew: true, data: base, original: null, dirty: false, restored: false, cal: null };
+      state.detail = { isNew: true, data: base, original: null, dirty: false, restored: false, cal: null, more: false, err: '' };
     } else {
       const p = M.getPlan(db, id);
       if (!p) return;
       const copy = JSON.parse(JSON.stringify(p));
-      state.detail = { isNew: false, data: copy, original: JSON.parse(JSON.stringify(p)), dirty: false, restored: false, cal: null };
+      state.detail = { isNew: false, data: copy, original: JSON.parse(JSON.stringify(p)), dirty: false, restored: false, cal: null, more: false, err: '' };
       const d = readDraft(id);
       if (d) {
         state.detail.data = Object.assign(state.detail.data, d.data);
@@ -611,15 +740,38 @@
     showVeil();
   }
 
-  function kindChips(p) {
-    return `<div class="chips">${M.KINDS.map((k) => (
-      `<button class="chip${p.kind === k ? ' on' : ''}" data-act="kind" data-kind="${k}">${M.KIND_LABEL[k]}</button>`
+  function timeChips(p) {
+    return `<div class="chips">${TIME_KINDS.map((k) => (
+      `<button class="chip${p.kind === k[0] ? ' on' : ''}" data-act="kind" data-kind="${k[0]}">${k[1]}</button>`
     )).join('')}</div>`;
   }
 
-  function dateRow(label, value, which) {
-    return `<div class="frow"><span class="flabel">${label}</span>
-      <button class="fvalue" data-act="cal-open" data-which="${which}">${value || '选择日期'}</button></div>`;
+  /** 常用的几天，点一下就填好，省得开日历翻 */
+  function quickDays(which) {
+    const today = M.todayStr();
+    const wd = new Date(today + 'T00:00:00').getDay();
+    const toMon = ((8 - wd) % 7) || 7;
+    const list = [
+      ['今天', today],
+      ['明天', M.addDays(today, 1)],
+      ['后天', M.addDays(today, 2)],
+      ['下周一', M.addDays(today, toMon)],
+    ];
+    return `<div class="qdays">${list.map((x) => (
+      `<button class="qday" data-act="cal-quick" data-which="${which}" data-day="${x[1]}">${x[0]}</button>`
+    )).join('')}</div>`;
+  }
+
+  function dateRow(label, value, which, opts) {
+    opts = opts || {};
+    return `<div class="frow frow-date"><span class="flabel">${label}</span>
+      <div class="fmain">
+        <div class="fline">
+          <button class="fvalue${value ? '' : (opts.required ? ' is-empty' : ' is-blank')}" data-act="cal-open" data-which="${which}">${value || opts.empty || '选择日期'}</button>
+          ${opts.extra || ''}
+        </div>
+        ${opts.quick ? quickDays(which) : ''}
+      </div></div>`;
   }
 
   function calendarHTML(detail) {
@@ -663,54 +815,61 @@
     const progress = d.isNew ? [] : M.alive(db.progress).filter((r) => r.planId === p.id);
     const ms = d.isNew ? 0 : totalMs(p.id);
     const running = !!(p.timer && p.timer.startedAt);
+    const isProject = p.kind === 'project';
 
     let dates = '';
     if (p.kind === 'day') {
-      dates = dateRow('日期', p.startDay, 'startDay');
+      dates = dateRow('日期', p.startDay ? fmtDay(p.startDay) : '', 'startDay', { quick: true });
     } else if (p.kind === 'long') {
-      dates = dateRow('开始', p.startDay, 'startDay') + dateRow('结束', p.endDay, 'endDay');
+      dates = dateRow('开始', p.startDay ? fmtDay(p.startDay) : '', 'startDay', { quick: true }) +
+        dateRow('结束', p.endDay ? fmtDay(p.endDay) : '', 'endDay', {
+          empty: '不设结束',
+          extra: p.endDay ? '<button class="link" data-act="end-clear">不设结束</button>' : '',
+        });
     } else if (p.kind === 'due') {
       const dd = p.due ? p.due.slice(0, 10) : '';
       const tt = p.due && p.due.length >= 16 ? p.due.slice(11, 16) : '';
-      dates = dateRow('截止日', dd, 'dueDay') +
+      dates = dateRow('截止日', dd ? fmtDay(dd) : '', 'dueDay', { required: true, empty: '必填，选一个日期', quick: true }) +
         `<div class="frow"><span class="flabel">时间</span>
-          <input class="finput" data-field="dueTime" value="${esc(tt)}" placeholder="HH:mm" inputmode="numeric"></div>`;
+          <input class="finput" data-field="dueTime" value="${esc(tt === '00:00' ? '' : tt)}" placeholder="可选，HH:mm" inputmode="numeric"></div>`;
     }
 
+    const titleOk = !!String(p.title || '').trim();
     const html = `<div class="sheet-head">
       <button class="btn-text" data-act="detail-cancel">取消</button>
       <span class="sheet-title">${d.isNew ? '新建' : '详情'}</span>
-      <button class="btn-text" data-act="detail-save">完成</button>
+      <button class="btn-text${titleOk ? '' : ' is-off'}" data-act="detail-save"${titleOk ? '' : ' aria-disabled="true"'}>保存</button>
     </div>
     <div class="sheet-body">
       ${d.restored ? `<div class="banner">已恢复未保存的草稿<button class="link" data-act="draft-drop">放弃草稿</button></div>` : ''}
       <input class="input title-input" data-field="title" value="${esc(p.title)}" placeholder="要做什么？" autocomplete="off">
-      ${kindChips(p)}
-      ${p.kind === 'project' ? '<div class="hint">待办集用来装一组任务，本身不计时。</div>' : ''}
-      ${dates}
-      ${p.kind !== 'project' ? `<div class="frow"><span class="flabel">分组</span>
-        <select class="finput" data-field="groupId">
-          <option value="">不分组</option>
-          ${groupList.map((g) => `<option value="${g.id}"${p.groupId === g.id ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}
-        </select>
-        <button class="mini" data-act="group-add" aria-label="新建分组">＋</button></div>` : ''}
-      ${p.kind !== 'project' ? `<div class="frow"><span class="flabel">归属</span>
-        <select class="finput" data-field="parentId">
-          <option value="">独立</option>
-          ${projects.map((x) => `<option value="${x.id}"${p.parentId === x.id ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}
-        </select></div>` : ''}
+      ${isProject ? '<div class="hint">这是「拆成组」的事：它自己不计时、不算完成，用来装一组子任务。</div>' : timeChips(p)}
+      <div class="cond">${dates || '<div class="hint">不设时间，先记下来；想好了再回来给日子。</div>'}</div>
+      ${d.err ? `<div class="ferr">${esc(d.err)}</div>` : ''}
       ${d.cal ? calendarHTML(d) : ''}
-      <div class="frow"><span class="flabel">提醒</span>
-        <button class="switch${p.remind ? ' on' : ''}" data-act="detail-remind"><i></i></button></div>
-      <textarea class="input area" data-field="note" placeholder="备注">${esc(p.note)}</textarea>
-      ${!d.isNew && isLeaf ? `<div class="subsec">
-        <div class="subhead"><span>计时</span><b>${ms ? M.fmtMinutes(ms) : ''}</b></div>
+      ${!d.isNew && isLeaf ? `<div class="subsec exec">
+        <div class="subhead"><span>执行</span><b>${ms ? M.fmtMinutes(ms) : '还没计时'}</b></div>
         <button class="btn${running ? ' danger' : ''}" data-act="detail-timer" data-id="${p.id}">${running ? '停止计时 ' + M.fmtClock(M.elapsedMs(p)) : '开始计时'}</button>
-      </div>` : ''}
-      ${!d.isNew && isLeaf ? `<div class="subsec">
-        <div class="subhead"><span>进度</span><b>${progress.length} 条</b></div>
+        <div class="subhead" style="margin-top:14px"><span>进度</span><b>${progress.length} 条</b></div>
         ${progress.map((r) => `<div class="prow"><span>${esc(r.content)}</span><button class="del" data-act="progress-del" data-id="${r.id}">×</button></div>`).join('')}
         <div class="inline-add"><input class="input" data-role="progress-input" placeholder="记一条进度"><button class="btn small" data-act="progress-add">添加</button></div>
+      </div>` : ''}
+      <button class="more-toggle" data-act="detail-more">${d.more ? '收起更多选项' : '更多选项（分类 / 所属 / 提醒 / 备注）'}</button>
+      ${d.more ? `<div class="more-box">
+        ${!isProject ? `<div class="frow"><span class="flabel">分类</span>
+          <select class="finput" data-field="groupId">
+            <option value="">不分类</option>
+            ${groupList.map((g) => `<option value="${g.id}"${p.groupId === g.id ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}
+          </select>
+          <button class="mini" data-act="group-add" aria-label="新建分类">＋</button></div>` : ''}
+        ${!isProject ? `<div class="frow"><span class="flabel">所属</span>
+          <select class="finput" data-field="parentId">
+            <option value="">独立</option>
+            ${projects.map((x) => `<option value="${x.id}"${p.parentId === x.id ? ' selected' : ''}>${esc(x.title)}</option>`).join('')}
+          </select></div>` : ''}
+        <div class="frow"><span class="flabel">提醒</span>
+          <button class="switch${p.remind ? ' on' : ''}" data-act="detail-remind"><i></i></button></div>
+        <textarea class="input area" data-field="note" placeholder="备注">${esc(p.note)}</textarea>
       </div>` : ''}
       ${!d.isNew && kids.length ? `<div class="subsec">
         <div class="subhead"><span>子任务</span><b>${kids.length}</b></div>
@@ -719,7 +878,10 @@
       ${!d.isNew && M.canAddChild(db, p) ? `<button class="btn ghost" data-act="child-add" data-id="${p.id}">添加子任务</button>` : ''}
       ${!d.isNew ? `<button class="btn text-danger" data-act="detail-delete" data-id="${p.id}">删除</button>` : ''}
     </div>`;
-    $('#sheet').innerHTML = html;
+    const sheet = $('#sheet');
+    const keepScroll = sheet.scrollTop;
+    sheet.innerHTML = html;
+    sheet.scrollTop = keepScroll;
   }
 
   function syncDetail() {
@@ -745,6 +907,15 @@
     else hideVeil();
   }
 
+  /** 取消＝放弃这次改动：新建的直接关掉，已有的丢掉草稿回到原样 */
+  function cancelDetail() {
+    const d = state.detail;
+    if (!d) { hideVeil(); return; }
+    if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; }
+    if (!d.isNew) dropDraft(d.data.id);
+    hideVeil();
+  }
+
   function commitDetail() {
     const d = state.detail;
     if (!d) { hideVeil(); return; }
@@ -753,15 +924,27 @@
     const p = d.data;
     let title = String(p.title || '').trim();
     if (!title) {
-      if (d.isNew) { hideVeil(); return; }
-      // 已有计划把标题删空：保留原值，避免关不掉
+      // 标题空：新建直接挡回去并提示，不再静默关掉；已有计划保留原标题
+      if (d.isNew) { d.err = '先写一句要做什么'; renderDetail(); return; }
       title = d.original.title;
       p.title = title;
     }
+    if (p.kind === 'due' && !p.due) {
+      d.err = '截止类型要先选一个截止日';
+      renderDetail();
+      return;
+    }
+    if (p.kind === 'long' && p.startDay && p.endDay && p.endDay < p.startDay) {
+      d.err = '结束日不能早于开始日';
+      renderDetail();
+      return;
+    }
+    d.err = '';
     const db = state.db;
     const patch = {
       kind: p.kind, title, note: p.note, groupId: p.groupId || null, parentId: p.parentId || null,
-      due: p.due, startDay: p.startDay, endDay: p.endDay,
+      due: p.kind === 'due' ? p.due : null,
+      startDay: p.startDay, endDay: p.endDay,
       todayAt: p.kind === 'day' ? (p.startDay || null) : null,
       remind: p.remind !== false,
     };
@@ -798,16 +981,32 @@
   function addChild(parentId) {
     const parent = M.getPlan(state.db, parentId);
     if (!parent) return;
-    const name = window.prompt('子任务标题');
-    if (!name || !name.trim()) return;
-    const child = M.createPlan(state.db, {
-      kind: 'inbox', title: name.trim(), parentId,
-      groupId: parent.groupId || null,
+    askText('添加子任务', '子任务标题', '').then((name) => {
+      if (!name || !name.trim()) return;
+      const child = M.createPlan(state.db, {
+        kind: 'inbox', title: name.trim(), parentId,
+        groupId: parent.groupId || null,
+      });
+      if (!child) { toast('添加失败'); return; }
+      save(['plans']);
+      renderDetail();
+      toast('已添加子任务');
     });
-    if (!child) { toast('添加失败'); return; }
+  }
+
+  /** 待办集顶部的随手记：写完回车直接进「还没定时间」，不用开浮层 */
+  function quickAdd() {
+    const input = $('[data-role="quick-add"]');
+    if (!input) return;
+    const title = String(input.value || '').trim();
+    if (!title) { input.focus(); return; }
+    const p = M.createPlan(state.db, { kind: 'inbox', title });
+    if (!p) { toast('添加失败'); return; }
     save(['plans']);
-    renderDetail();
-    toast('已添加子任务');
+    render();
+    const again = $('[data-role="quick-add"]');
+    if (again) again.focus();
+    toast('已加到待办集');
   }
 
   // ── 草稿 ──
@@ -955,6 +1154,63 @@
     });
   }
 
+  /** 应用内输入：替代 window.prompt，避免出现「https://app.local 的网页显示」 */
+  function askText(title, hint, value, opts) {
+    opts = opts || {};
+    return new Promise((resolve) => {
+      const box = document.createElement('div');
+      box.className = 'modal';
+      box.innerHTML = `<div class="modal-card">
+        <div class="modal-t">${esc(title)}</div>
+        ${opts.note ? `<div class="modal-x">${esc(opts.note)}</div>` : ''}
+        <input class="input" data-role="ask-input" value="${esc(value || '')}" placeholder="${esc(hint || '')}"
+          ${opts.numeric ? 'inputmode="numeric"' : ''} autocomplete="off">
+        <div class="modal-b"><button class="btn ghost" data-r="0">取消</button><button class="btn" data-r="1">保存</button></div>
+      </div>`;
+      document.body.appendChild(box);
+      const input = box.querySelector('[data-role="ask-input"]');
+      const done = (ok) => {
+        const v = ok ? String(input.value || '') : null;
+        box.remove();
+        resolve(v);
+      };
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-r]');
+        if (b) done(b.dataset.r === '1');
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); done(true); }
+        if (e.key === 'Escape') { e.preventDefault(); done(false); }
+      });
+      setTimeout(() => { try { input.focus(); input.select(); } catch (e) { } }, 60);
+    });
+  }
+
+  /** 应用内单选：替代「点一下就循环切换」 */
+  function askOption(title, options, current, note) {
+    return new Promise((resolve) => {
+      const box = document.createElement('div');
+      box.className = 'modal';
+      box.innerHTML = `<div class="modal-card">
+        <div class="modal-t">${esc(title)}</div>
+        ${note ? `<div class="modal-x">${esc(note)}</div>` : ''}
+        <div class="opt-list">${options.map((o) => `
+          <button class="opt${String(o[0]) === String(current) ? ' on' : ''}" data-r="${esc(String(o[0]))}">
+            <span class="opt-l">${esc(o[1])}</span>${o[2] ? `<span class="opt-x">${esc(o[2])}</span>` : ''}
+          </button>`).join('')}</div>
+        <div class="modal-b"><button class="btn ghost" data-r="">取消</button></div>
+      </div>`;
+      document.body.appendChild(box);
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-r]');
+        if (!b) return;
+        const v = b.dataset.r;
+        box.remove();
+        resolve(v === '' ? null : v);
+      });
+    });
+  }
+
   // ── 动作 ──
   function toggleDone(id) {
     const p = M.getPlan(state.db, id);
@@ -989,30 +1245,45 @@
 
   // ── 事件 ──
   function bind() {
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      const el = e.target && e.target.closest ? e.target.closest('[data-role="quick-add"]') : null;
+      if (!el) return;
+      e.preventDefault();
+      quickAdd();
+    });
     document.addEventListener('click', (e) => {
       const el = e.target.closest('[data-act]');
       if (!el) {
-        if (e.target.id === 'veil') hideVeil();
+        // 点浮层外面：详情有改动时不能直接关，避免误触丢内容
+        if (e.target.id === 'veil') {
+          if (state.detail && (state.detail.dirty || state.detail.isNew)) {
+            toast('还有没保存的内容，点「取消」放弃');
+          } else {
+            hideVeil();
+          }
+        }
         return;
       }
       const act = el.dataset.act;
       const id = el.dataset.id;
       switch (act) {
         case 'go': go(el.dataset.view); break;
+        case 'go-due': state.tasksSeg = 'due'; go('tasks'); break;
         case 'new': openDetail(null, { kind: el.dataset.kind || (state.view === 'tasks' ? 'inbox' : 'day') }); break;
         case 'open': openDetail(id); break;
         case 'toggle': e.stopPropagation(); toggleDone(id); break;
-        case 'timer': e.stopPropagation(); toggleTimer(id); break;
         case 'timer-stop': toggleTimer(id); break;
         case 'day-move': state.day = M.addDays(state.day, Number(el.dataset.d)); render(); break;
         case 'day-today': state.day = M.todayStr(); render(); break;
         case 'tasks-seg': state.tasksSeg = el.dataset.seg; render(); break;
         case 'record-seg': state.recordSeg = el.dataset.seg; render(); break;
-        case 'review-move': state.reviewDay = M.addDays(state.reviewDay, Number(el.dataset.d)); render(); break;
+        case 'review-move': state.reviewDay = M.addDays(state.reviewDay || M.todayStr(), Number(el.dataset.d)); render(); break;
+        case 'review-pick': state.reviewDay = el.dataset.day; render(); break;
         case 'stats-span': state.statsSpan = el.dataset.span; state.statsAnchor = M.todayStr(); render(); break;
         case 'stats-move': moveStats(Number(el.dataset.d)); break;
         case 'sheet-close': closeSheet(); break;
-        case 'detail-cancel': closeDetail(); break;
+        case 'detail-cancel': cancelDetail(); break;
         case 'detail-save': commitDetail(); break;
         case 'detail-delete': deleteDetail(); break;
         case 'detail-remind': {
@@ -1022,12 +1293,30 @@
           break;
         }
         case 'detail-timer': toggleTimer(id); break;
+        case 'detail-more': {
+          syncDetail();
+          state.detail.more = !state.detail.more;
+          renderDetail();
+          break;
+        }
+        case 'end-clear': {
+          syncDetail();
+          state.detail.data.endDay = null;
+          state.detail.dirty = true;
+          saveDraftSoon();
+          renderDetail();
+          break;
+        }
         case 'kind': {
           syncDetail();
-          state.detail.data.kind = el.dataset.kind;
           const p = state.detail.data;
-          if (p.kind === 'day') { p.startDay = state.day; p.endDay = state.day; }
-          if (p.kind === 'long') { p.startDay = p.startDay || M.todayStr(); p.endDay = p.endDay || p.startDay; }
+          p.kind = el.dataset.kind;
+          state.detail.err = '';
+          if (p.kind === 'day') { p.startDay = state.day; p.endDay = state.day; p.due = null; }
+          else if (p.kind === 'long') { p.startDay = p.startDay || M.todayStr(); p.endDay = null; p.due = null; }
+          else if (p.kind === 'due') { p.startDay = null; p.endDay = null; p.due = p.due || null; }
+          else if (p.kind === 'inbox') { p.startDay = null; p.endDay = null; p.due = null; p.todayAt = null; }
+          state.detail.cal = null;
           renderDetail();
           break;
         }
@@ -1071,22 +1360,41 @@
           break;
         }
         case 'cal-close': state.detail.cal = null; renderDetail(); break;
+        case 'cal-quick': {
+          syncDetail();
+          const which = el.dataset.which;
+          const day = el.dataset.day;
+          if (which === 'dueDay') {
+            state.detail.data.due = day + 'T' + ((state.detail.data.due || '').slice(11, 16) || '00:00');
+          } else {
+            state.detail.data[which] = day;
+            if (state.detail.data.kind === 'day') state.detail.data.endDay = day;
+          }
+          state.detail.cal = null;
+          state.detail.err = '';
+          state.detail.dirty = true;
+          saveDraftSoon();
+          renderDetail();
+          break;
+        }
+        case 'quick-add': quickAdd(); break;
         case 'group-add': {
           syncDetail();
           const d = state.detail;
           const parent = d.data.parentId ? M.getPlan(state.db, d.data.parentId) : null;
           const projectId = parent && parent.kind === 'project' ? parent.id : null;
-          const name = window.prompt(projectId ? '新建分类' : '新建分组');
-          if (!name || !name.trim()) return;
-          const now = new Date().toISOString();
-          const g = {
-            id: M.nextId(state.db), name: name.trim().slice(0, 40), projectId,
-            ord: (state.db.groups.length + 1) * 10, createdAt: now, updatedAt: now, deletedAt: null,
-          };
-          state.db.groups.push(g);
-          d.data.groupId = g.id;
-          save(['groups', 'meta']);
-          renderDetail();
+          askText(projectId ? '新建分类' : '新建分类', '分类名', '', { note: '分类只是给计划贴个标签，方便统计' }).then((name) => {
+            if (!name || !name.trim()) return;
+            const now = new Date().toISOString();
+            const g = {
+              id: M.nextId(state.db), name: name.trim().slice(0, 40), projectId,
+              ord: (state.db.groups.length + 1) * 10, createdAt: now, updatedAt: now, deletedAt: null,
+            };
+            state.db.groups.push(g);
+            d.data.groupId = g.id;
+            save(['groups', 'meta']);
+            renderDetail();
+          });
           break;
         }
         case 'draft-drop': {
@@ -1115,7 +1423,7 @@
         case 'skin': setSkin(); break;
         case 'name': editName(); break;
         case 'capacity': editCapacity(); break;
-        case 'weekstart': cycleWeekStart(); break;
+        case 'weekstart': pickWeekStart(); break;
         case 'remind': toggleRemind(); break;
         case 'ahead': editAhead(); break;
         case 'backup': exportBackup(); break;
@@ -1145,6 +1453,13 @@
         // 先把值写进工作副本，草稿才不会写成旧内容
         state.detail.data[f] = e.target.value;
         state.detail.dirty = true;
+        if (f === 'title') {
+          // 标题一有内容，保存按钮就亮起来
+          const btn = $('[data-act="detail-save"]', $('#sheet'));
+          const ok = !!String(e.target.value || '').trim();
+          if (btn) { btn.classList.toggle('is-off', !ok); if (ok) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); }
+          if (ok && state.detail.err) { state.detail.err = ''; const er = $('.ferr', $('#sheet')); if (er) er.remove(); }
+        }
         saveDraftSoon();
       }
     });
@@ -1237,32 +1552,46 @@
   // ── 设置动作 ──
   function setSkin() {
     const s = state.db.settings;
-    s.skin = s.skin === 'card' ? 'flat' : 'card';
-    document.documentElement.dataset.skin = s.skin;
-    save(['settings']);
-    render();
-    toast(s.skin === 'card' ? '卡片皮肤' : '扁平皮肤');
+    askOption('皮肤', [
+      ['flat', '扁平', '整页一片，列表紧贴'],
+      ['card', '卡片', '每条独立成卡，留白更多'],
+    ], s.skin, '换皮肤只改外观，数据不动').then((v) => {
+      if (v == null || v === s.skin) return;
+      s.skin = v === 'card' ? 'card' : 'flat';
+      document.documentElement.dataset.skin = s.skin;
+      save(['settings']);
+      render();
+      toast(s.skin === 'card' ? '已换成卡片皮肤' : '已换成扁平皮肤');
+    });
   }
   function editName() {
     const cur = state.db.settings.name || '';
-    const v = window.prompt('昵称（最多 16 字）', cur);
-    if (v == null) return;
-    state.db.settings.name = v.trim().slice(0, 16);
-    save(['settings']); render();
+    askText('昵称', '最多 16 个字', cur, { note: '只显示在本机，不会上传' }).then((v) => {
+      if (v == null) return;
+      state.db.settings.name = v.trim().slice(0, 16);
+      save(['settings']); render();
+    });
   }
   function editCapacity() {
     const cur = state.db.settings.capacity;
-    const v = window.prompt('每日容量（分钟，0 表示不计算）', String(cur || 0));
-    if (v == null) return;
-    const n = Math.max(0, Math.min(1440, Math.round(Number(v) || 0)));
-    state.db.settings.capacity = n;
-    save(['settings']); render();
+    askText('每日容量', '分钟数，0 表示不计算', String(cur || 0), { numeric: true, note: '填 0 就是不算「今天排了多少」' }).then((v) => {
+      if (v == null) return;
+      const n = Math.max(0, Math.min(1440, Math.round(Number(v) || 0)));
+      state.db.settings.capacity = n;
+      save(['settings']); render();
+    });
   }
-  function cycleWeekStart() {
+  function pickWeekStart() {
     const s = state.db.settings;
-    const order = [1, 6, 0];
-    s.weekStart = order[(order.indexOf(s.weekStart) + 1) % order.length];
-    save(['settings']); render();
+    askOption('一周从哪天开始', [
+      ['1', '周一', '工作日习惯'],
+      ['6', '周六'],
+      ['0', '周日'],
+    ], s.weekStart, '影响统计页的「周」和日历的排列').then((v) => {
+      if (v == null) return;
+      s.weekStart = Number(v);
+      save(['settings']); render();
+    });
   }
   function toggleRemind() {
     const s = state.db.settings;
@@ -1271,10 +1600,15 @@
     save(['settings']); render();
   }
   function editAhead() {
-    const v = window.prompt('提前多少分钟提醒', String(state.db.settings.remindAhead));
-    if (v == null) return;
-    state.db.settings.remindAhead = Math.max(0, Math.min(1440, Math.round(Number(v) || 0)));
-    save(['settings']); render();
+    const s = state.db.settings;
+    askOption('提前多久提醒', [
+      ['5', '5 分钟'], ['10', '10 分钟'], ['15', '15 分钟'],
+      ['30', '30 分钟'], ['60', '1 小时'], ['120', '2 小时'],
+    ], s.remindAhead, '只对设了截止时间的事生效').then((v) => {
+      if (v == null) return;
+      s.remindAhead = Number(v);
+      save(['settings']); render();
+    });
   }
 
   function exportBackup() {
@@ -1381,7 +1715,7 @@
     openSheet(`<div class="sheet-head"><button class="icon-btn" data-act="sheet-close">关闭</button><span class="sheet-title">关于</span><span></span></div>
     <div class="sheet-body">
       <div class="about-name">每日计划</div>
-      <div class="about-ver">2.0.1 · 数据只存在本机</div>
+      <div class="about-ver">${esc(appVersion())} · 数据只存在本机</div>
       <div class="kv"><span>壳版本</span><b>${esc(P.version() || '浏览器')}</b></div>
       ${info && info.readyMs ? `<div class="kv"><span>启动耗时</span><b>${info.readyMs} ms</b></div>` : ''}
     </div>`);

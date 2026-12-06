@@ -162,7 +162,12 @@
     // 时间字段按形态互斥，越界的直接清掉
     if (kind === 'inbox') { out.due = null; out.startDay = null; out.endDay = null; out.startAt = null; out.endAt = null; }
     if (kind === 'day') { out.endDay = out.startDay; out.startAt = null; out.endAt = null; out.due = null; }
-    if (kind === 'long') { out.startAt = null; out.endAt = null; out.due = null; if (!out.startDay) out.startDay = todayStr(); if (!out.endDay) out.endDay = out.startDay; }
+    if (kind === 'long') {
+      out.startAt = null; out.endAt = null; out.due = null;
+      if (!out.startDay) out.startDay = todayStr();
+      // 结束日可以留空（长期的事不设终点）；填了但早于开始日就收回到开始日
+      if (out.endDay && out.endDay < out.startDay) out.endDay = out.startDay;
+    }
     if (kind === 'due') { out.startDay = null; out.endDay = null; out.startAt = null; out.endAt = null; out.todayAt = null; }
     if (kind === 'project') { out.todayAt = null; out.startDay = null; out.endDay = null; out.startAt = null; out.endAt = null; }
     return out;
@@ -397,14 +402,36 @@
   function nearestDue(db, n, base) {
     const day = base || todayStr();
     return duePlans(db).filter((p) => !p.done)
+      .map((p) => ({ plan: p, days: dayOf(p.due) ? diffDays(dayOf(p.due), day) : null }))
+      // 已经过期的不要塞进「最近截止」，它们归 overduePlans 处理
+      .filter((x) => x.days == null || x.days >= 0)
       .sort((a, b) => {
-        const ad = dayOf(a.due) || '9999-99-99';
-        const bd = dayOf(b.due) || '9999-99-99';
+        const ad = dayOf(a.plan.due) || '9999-99-99';
+        const bd = dayOf(b.plan.due) || '9999-99-99';
         if (ad !== bd) return ad < bd ? -1 : 1;
-        return byOrd(a, b);
+        return byOrd(a.plan, b.plan);
       })
-      .slice(0, n || 3)
-      .map((p) => ({ plan: p, days: dayOf(p.due) ? diffDays(dayOf(p.due), day) : null }));
+      .slice(0, n || 3);
+  }
+  /** 逾期：到了日子没做的 day 计划 + 过了截止日的 due 计划。days 是已经过了多少天 */
+  function overduePlans(db, base) {
+    const day = base || todayStr();
+    const out = [];
+    plansOf(db).forEach((p) => {
+      if (p.done || p.parentId) return;
+      const d = p.kind === 'due' ? dayOf(p.due) : (p.kind === 'day' ? (p.startDay || p.endDay) : null);
+      if (!d || d >= day) return;
+      out.push({ plan: p, day: d, days: diffDays(day, d) });
+    });
+    return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : byOrd(a.plan, b.plan)));
+  }
+  /** 一条计划对外展示用的「主日期」，没有就返回空串 */
+  function planDay(plan) {
+    if (!plan) return '';
+    if (plan.kind === 'due') return dayOf(plan.due) || '';
+    if (plan.kind === 'day') return plan.startDay || plan.endDay || '';
+    if (plan.kind === 'long') return plan.startDay || '';
+    return '';
   }
   function dueTone(days) {
     if (days == null) return 3;
@@ -679,6 +706,8 @@
     if (depth > 2) errs.push('层级超过三层');
     if (depth === 2 && childrenOf(db, plan.id).length) errs.push('子任务不能再拆');
     if (plan.kind === 'due' && plan.todayAt) errs.push('倒计时不能临时放到今天');
+    if (plan.kind === 'due' && !plan.due) errs.push('截止需要日期');
+    if (plan.kind === 'long' && plan.startDay && plan.endDay && plan.endDay < plan.startDay) errs.push('结束早于开始');
     if (plan.kind === 'inbox' && (plan.due || plan.startDay || plan.endDay)) errs.push('待办不应带时间');
     if (plan.kind === 'project' && (plan.startDay || plan.endDay)) errs.push('待办集不应带日程');
     if (plan.timer && hasChildren(db, plan.id)) errs.push('有子项的父任务不能计时');
@@ -698,7 +727,7 @@
     defSettings, normSettings, newDb, normalizeDb, normalizePlan, migrateV1,
     alive, byOrd, plansOf, getPlan, childrenOf, hasChildren, depthOf, rootOf, leavesOf,
     canAddChild, effectiveGroup, progressOf,
-    dayPlans, longPlans, duePlans, nearestDue, dueTone, collections, groupsOf,
+    dayPlans, longPlans, duePlans, nearestDue, overduePlans, planDay, dueTone, collections, groupsOf,
     activeTimer, elapsedMs, minutesOn, totalMinutes, rangeDays, minutesByBucket,
     categoryTotals, dailyStats, completion, activeDays, streak, heat,
     createPlan, updatePlan, softDelete, setDone, startTimer, stopTimer,

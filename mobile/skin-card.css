@@ -35,6 +35,13 @@ html[data-skin="card"] .row:last-child {
 }
 html[data-skin="card"] .sec-body .row:last-child { margin-bottom: 0; }
 
+/* 空状态也成卡，避免文字悬在页面上 */
+html[data-skin="card"] .empty {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
 /* 待办集卡 */
 html[data-skin="card"] .pcard {
   background: var(--card);
@@ -82,16 +89,16 @@ html[data-skin="card"] .stat {
 }
 html[data-skin="card"] .bars { background: var(--card); border-radius: 14px; border: 1px solid var(--line); }
 
-/* 底栏改成悬浮胶囊 */
+/* 底栏改成悬浮胶囊：宽度跟内容列走，不再顶到屏幕两边 */
 html[data-skin="card"] .tabbar {
-  left: 12px;
-  right: 12px;
-  width: auto;
-  max-width: none;
+  left: 50%;
+  right: auto;
+  width: calc(100% - 24px);
+  max-width: calc(var(--page-max) - 24px);
+  transform: translateX(-50%);
   bottom: calc(env(safe-area-inset-bottom) + 10px);
   height: 58px;
   padding-bottom: 0;
-  transform: none;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: rgba(255, 255, 255, .96);
@@ -102,9 +109,23 @@ html[data-skin="card"] .fab { bottom: calc(58px + env(safe-area-inset-bottom) + 
 html[data-skin="card"] .timerbar { bottom: calc(58px + env(safe-area-inset-bottom) + 16px); width: calc(100% - 40px); }
 html[data-skin="card"] .toast { bottom: calc(58px + env(safe-area-inset-bottom) + 84px); }
 
+/* 宽屏是左侧栏，不做胶囊 */
+@media (min-width: 981px) {
+  html[data-skin="card"] .tabbar {
+    left: 0; width: var(--rail-w); max-width: none; transform: none;
+    top: 0; bottom: 0; height: auto; border-radius: 0;
+    border: 0; border-right: 1px solid var(--line);
+    box-shadow: none; background: var(--card);
+  }
+  html[data-skin="card"] .main { padding-bottom: 56px; }
+  html[data-skin="card"] .fab { bottom: 32px; }
+  html[data-skin="card"] .timerbar { bottom: 24px; }
+  html[data-skin="card"] .toast { bottom: 96px; }
+}
+
 /* 浮层顶部跟随卡片调子 */
 html[data-skin="card"] .sheet { background: #F5F6F9; border-radius: 22px 22px 0 0; }
 html[data-skin="card"] .sheet-head { background: #F5F6F9; }
-@media (min-width: 820px) {
+@media (min-width: 700px) {
   html[data-skin="card"] .sheet { border-radius: 22px; }
 }

@@ -1,0 +1,1184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daybook v2.0.3 · 平板与手机预览</title>
+<style>
+  :root{
+    --paper:#F5F6F8;
+    --surface:#FFFFFF;
+    --note:#EEF2F7;
+    --ink:#191B1F;
+    --ink2:#4C5158;
+    --mut:#8A9097;
+    --line:#E4E6EA;
+    --line2:#D2D5DB;
+    --primary:#2C4F7C;
+    --primary-soft:#EAF0F8;
+    --danger:#B4472F;
+    --danger-soft:#FBEAE6;
+    --ok:#3F6B52;
+    --ok-soft:#EAF2ED;
+    --rail:236px;
+    --r1:8px;
+    --r2:14px;
+    --r3:20px;
+    --shadow-sheet:0 18px 48px -22px rgba(20,23,29,.4);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:#E6E9EF;
+    color:var(--ink);
+    font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans SC","Segoe UI",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow:hidden;
+  }
+  button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+  input,textarea,select{font:inherit;color:inherit}
+  svg{display:block}
+  .app{
+    height:100vh;
+    display:grid;
+    grid-template-columns:var(--rail) minmax(0,1fr);
+    background:var(--paper);
+  }
+
+  /* ── 左侧导航（平板/桌面） ── */
+  .rail{
+    display:flex;
+    flex-direction:column;
+    gap:24px;
+    padding:26px 16px 18px;
+    border-right:1px solid var(--line);
+    background:rgba(255,255,255,.62);
+    min-width:0;
+  }
+  .brand{display:flex;align-items:center;gap:11px;padding:0 8px}
+  .brand-mark{
+    width:36px;height:36px;border-radius:11px;background:var(--primary);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-weight:650;font-size:17px;
+    letter-spacing:-.5px;flex:none;
+  }
+  .brand-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .brand-copy b{font-size:16px;line-height:1.2;letter-spacing:-.2px}
+  .brand-copy span{font-size:11px;color:var(--mut);line-height:1.2;white-space:nowrap}
+  .rail-nav{display:flex;flex-direction:column;gap:4px}
+  .rail-item{
+    display:flex;align-items:center;gap:11px;width:100%;height:46px;padding:0 12px;
+    border-radius:12px;color:var(--ink2);font-size:14px;text-align:left;
+    transition:background .15s,color .15s;
+  }
+  .rail-item svg{width:20px;height:20px;flex:none}
+  .rail-item:hover{background:#F0F3F7}
+  .rail-item.on{background:var(--primary-soft);color:var(--primary);font-weight:600}
+  .rail-item .count{margin-left:auto;font-size:11px;color:var(--mut);font-weight:500}
+  .rail-item.on .count{color:var(--primary)}
+  .rail-new{
+    display:flex;align-items:center;justify-content:center;gap:7px;height:44px;
+    border-radius:12px;background:var(--primary);color:#fff;font-size:14px;font-weight:600;
+    box-shadow:0 8px 18px -10px rgba(44,79,124,.55);
+  }
+  .rail-new svg{width:17px;height:17px}
+  .rail-foot{margin-top:auto;padding:0 8px;display:flex;flex-direction:column;gap:8px}
+  .rail-foot .ver{font-size:11px;color:var(--mut);letter-spacing:.2px}
+  .text-btn{font-size:12px;color:var(--primary);text-align:left;width:max-content}
+  .text-btn:hover{text-decoration:underline}
+
+  /* ── 主区域 ── */
+  .main{height:100vh;overflow-y:auto;padding:34px 40px 48px}
+  .page{max-width:1040px;margin:0 auto;min-width:0}
+  .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:24px}
+  .page-head h1{margin:0;font-size:30px;line-height:1.15;letter-spacing:-.9px;font-weight:650}
+  .page-head .sub{margin:7px 0 0;font-size:13px;line-height:1.4;color:var(--mut)}
+  .head-actions{display:flex;align-items:center;gap:8px;padding-top:3px;flex:none}
+  .btn-ghost,.btn-primary{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    height:38px;padding:0 13px;border-radius:10px;font-size:13px;font-weight:600;white-space:nowrap;
+  }
+  .btn-ghost{border:1px solid var(--line2);background:var(--surface);color:var(--ink2)}
+  .btn-ghost:hover{background:#F7F8FA}
+  .btn-primary{background:var(--primary);color:#fff}
+  .btn-primary:hover{background:#24456d}
+  .btn-primary[disabled]{opacity:.42;cursor:not-allowed}
+  .btn-ghost svg,.btn-primary svg{width:15px;height:15px}
+  .btn-sm{height:32px;padding:0 10px;font-size:12px;border-radius:9px}
+
+  /* ── 通用卡片 ── */
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r2)}
+  .app[data-skin="card"] .card{box-shadow:0 1px 2px rgba(20,23,29,.035)}
+  .app[data-skin="flat"] .card{box-shadow:none;border-color:#DDE2EA}
+  .panel{padding:18px 18px 14px;min-width:0}
+  .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:12px}
+  .panel-head h2{margin:0;font-size:15px;line-height:1.35;font-weight:650;letter-spacing:-.1px}
+  .panel-head p{margin:4px 0 0;font-size:11px;line-height:1.5;color:var(--mut)}
+  .count{font-size:11px;color:var(--mut);white-space:nowrap;padding-top:2px}
+  .rows{display:flex;flex-direction:column}
+  .row{
+    display:flex;align-items:flex-start;gap:11px;min-height:58px;padding:12px 2px;
+    border-bottom:1px solid var(--line);cursor:pointer;
+  }
+  .row:last-child{border-bottom:0}
+  .row:hover{background:#FAFBFC}
+  .row-main{flex:1;min-width:0}
+  .row-title{display:block;font-size:14px;line-height:1.42;font-weight:550;letter-spacing:-.05px;color:var(--ink)}
+  .row-meta{display:block;font-size:11px;line-height:1.45;color:var(--mut);margin-top:3px}
+  .row-meta .red{color:var(--danger)}
+  .row.is-done .row-title{color:var(--mut);text-decoration:line-through;text-decoration-thickness:1px}
+  .check{
+    width:20px;height:20px;border:1.5px solid var(--line2);border-radius:6px;background:#fff;
+    flex:none;margin-top:2px;position:relative;
+  }
+  .check.on{background:var(--primary);border-color:var(--primary)}
+  .check.on:after{
+    content:"";position:absolute;left:5px;top:2px;width:5px;height:9px;
+    border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg);
+  }
+  .chev{color:#B7BCC4;font-size:18px;line-height:1;padding-top:2px;flex:none}
+  .tag{
+    display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:999px;
+    background:var(--note);color:var(--ink2);font-size:10px;font-weight:600;white-space:nowrap;flex:none;
+  }
+  .tag.primary{background:var(--primary-soft);color:var(--primary)}
+  .tag.danger{background:var(--danger-soft);color:var(--danger)}
+  .tag.ok{background:var(--ok-soft);color:var(--ok)}
+  .text-link{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--primary);font-weight:600}
+  .text-link svg{width:13px;height:13px}
+
+  /* ── 分段 ── */
+  .seg{display:flex;background:#E9ECF1;border-radius:12px;padding:3px;gap:3px}
+  .seg button{
+    flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:38px;
+    border-radius:9px;font-size:13px;color:var(--ink2);font-weight:550;
+  }
+  .seg button b{font-size:10px;color:var(--mut);font-weight:600}
+  .seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(20,23,29,.07)}
+  .seg button.on b{color:var(--primary)}
+  .seg2{max-width:420px;margin-bottom:18px}
+  .seg4{max-width:520px;margin-bottom:18px}
+
+  /* ── 今天 ── */
+  .today-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
+  .today-panel{display:flex;flex-direction:column}
+  .today-panel .rows{flex:1}
+  .overdue-link{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);color:var(--danger);width:100%;justify-content:flex-start}
+  .today-side{display:flex;flex-direction:column;gap:16px}
+  .mini-row{display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+  .mini-row:last-child{border-bottom:0;padding-bottom:2px}
+  .mini-date{width:44px;flex:none;font-size:10px;line-height:1.5;color:var(--primary);font-weight:650;padding-top:1px}
+  .mini-main{flex:1;min-width:0;display:block}
+  .mini-title{display:block;font-size:12px;line-height:1.4;color:var(--ink);font-weight:550}
+  .mini-meta{display:block;font-size:10px;line-height:1.4;color:var(--mut);margin-top:2px}
+  .progress{display:block;height:5px;background:#EDF0F4;border-radius:999px;overflow:hidden;margin-top:8px}
+  .progress i{display:block;height:100%;background:var(--primary);border-radius:999px}
+  .long-row{display:flex;align-items:flex-start;gap:10px;padding:6px 0 2px}
+  .long-row .row-main{display:block}
+  .long-row .row-title{font-size:12px}
+  .long-row .row-meta{font-size:10px}
+
+  /* ── 任务 ── */
+  .tasks-layout{display:grid;grid-template-columns:minmax(320px,380px) minmax(0,1fr);gap:24px;align-items:start}
+  .task-list{padding-bottom:8px}
+  .task-list .panel-head{margin-bottom:8px}
+  .hint-line{font-size:11px;line-height:1.6;color:var(--mut);background:var(--note);border-radius:9px;padding:8px 10px;margin:2px 0 8px}
+  .group-label{
+    display:flex;align-items:center;justify-content:space-between;
+    margin:14px 0 2px;padding-top:12px;border-top:1px solid var(--line);
+    font-size:11px;font-weight:650;color:var(--ink2);letter-spacing:.1px;
+  }
+  .group-label:first-of-type{border-top:0;padding-top:0;margin-top:4px}
+  .group-label.danger{color:var(--danger)}
+  .group-label .dotcount{font-weight:500;color:var(--mut)}
+  .due-row .row-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .detail-panel{
+    position:sticky;top:0;min-width:0;background:var(--surface);border:1px solid var(--line);
+    border-radius:var(--r2);padding:20px;max-height:calc(100vh - 80px);overflow-y:auto;
+  }
+  .app[data-skin="card"] .detail-panel{box-shadow:0 1px 2px rgba(20,23,29,.035)}
+  .detail-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:4px}
+  .detail-head h2{margin:6px 0 0;font-size:20px;line-height:1.3;letter-spacing:-.4px;font-weight:650}
+  .detail-head .sub{font-size:11px;line-height:1.5;color:var(--mut);margin-top:5px}
+  .detail-tags{display:flex;gap:5px;flex-wrap:wrap}
+  .icon-close{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--mut);flex:none}
+  .icon-close:hover{background:#F0F3F7}
+  .icon-close svg{width:16px;height:16px}
+  .banner{
+    display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+    background:#F3F6FA;border:1px solid #E1E8F1;border-radius:11px;padding:10px 12px;margin:14px 0 2px;
+    font-size:11px;line-height:1.5;color:var(--ink2);
+  }
+  .banner.danger{background:var(--danger-soft);border-color:#F0D3CC;color:var(--danger)}
+  .banner-actions{display:flex;gap:6px;flex:none;flex-wrap:wrap}
+  .banner-actions button{font-size:10px;font-weight:650;color:var(--primary);padding:3px 7px;border-radius:6px;background:rgba(255,255,255,.72)}
+  .banner.danger .banner-actions button{color:var(--danger)}
+  .form-grid{display:flex;flex-direction:column;margin-top:10px}
+  .form-row{
+    display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:12px;
+    min-height:48px;border-bottom:1px solid var(--line);
+  }
+  .form-row:last-child{border-bottom:0}
+  .form-label{font-size:11px;color:var(--mut)}
+  .form-value{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;font-size:13px;color:var(--ink2);min-width:0}
+  .form-value .val{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .form-value .chev{font-size:16px;padding-top:0}
+  .switch{width:38px;height:22px;border-radius:999px;background:var(--line2);position:relative;flex:none;transition:background .15s}
+  .switch:after{content:"";position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 2px rgba(0,0,0,.16)}
+  .switch.on{background:var(--primary)}
+  .switch.on:after{transform:translateX(16px)}
+  .section-label{font-size:11px;color:var(--mut);margin:16px 0 6px}
+  .textarea,.input{
+    width:100%;background:#F7F8FA;border:1px solid var(--line);border-radius:10px;
+    padding:10px 11px;font-size:13px;line-height:1.5;color:var(--ink);outline:none;
+  }
+  .textarea{min-height:74px;resize:vertical}
+  .textarea:focus,.input:focus{border-color:#AFC1D9;background:#fff}
+  .subcard{background:#F7F8FA;border:1px solid var(--line);border-radius:11px;padding:12px;margin-top:10px}
+  .subcard-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--ink2)}
+  .subcard-head b{font-size:11px;color:var(--mut);font-weight:500}
+  .subcard-actions{display:flex;align-items:center;gap:7px;margin-top:9px}
+  .progress-input{flex:1;min-width:0;height:34px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:0 9px;font-size:12px;outline:none}
+  .empty-detail{display:flex;align-items:center;justify-content:center;min-height:260px;color:var(--mut);font-size:12px;text-align:center;line-height:1.7}
+
+  /* ── 记录 ── */
+  .record-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:24px;align-items:start}
+  .timeline{display:flex;flex-direction:column;margin-top:4px}
+  .tl-row{display:flex;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}
+  .tl-row:last-child{border-bottom:0}
+  .tl-time{width:42px;flex:none;font-size:10px;line-height:1.5;color:var(--mut);padding-top:2px;font-variant-numeric:tabular-nums}
+  .tl-dot{width:7px;height:7px;border-radius:50%;background:var(--primary);margin-top:6px;flex:none}
+  .tl-dot.mut{background:#AEB6C2}
+  .tl-body{flex:1;min-width:0}
+  .tl-title{font-size:13px;line-height:1.45;font-weight:550}
+  .tl-meta{font-size:10px;line-height:1.5;color:var(--mut);margin-top:2px}
+  .tl-note{background:var(--note);border-radius:8px;padding:8px 10px;font-size:11px;line-height:1.6;color:var(--ink2);margin-top:5px}
+  .record-tabs{display:none;margin-bottom:16px}
+  .date-nav{display:flex;align-items:center;gap:4px;color:var(--ink2);font-size:12px;font-weight:600;flex:none}
+  .date-nav span{white-space:nowrap}
+  .date-nav button{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:var(--mut)}
+  .date-nav button:hover{background:#F0F3F7}
+  .date-nav svg{width:14px;height:14px}
+  .review-text{min-height:170px;margin-top:8px;background:#F7F8FA;border:1px solid var(--line);border-radius:11px;padding:12px;font-size:13px;line-height:1.7;color:var(--ink2);width:100%;resize:vertical}
+  .review-save{font-size:10px;color:var(--mut);margin-top:5px;text-align:right}
+  .review-list{display:flex;flex-direction:column;margin-top:16px;border-top:1px solid var(--line);padding-top:8px}
+  .review-item{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);text-align:left}
+  .review-item:last-child{border-bottom:0}
+  .review-item b{font-size:11px;color:var(--ink2);font-weight:600;white-space:nowrap}
+  .review-item span{font-size:10px;color:var(--mut);line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
+
+  /* ── 统计 ── */
+  .metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+  .metric{background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:14px 15px;min-width:0}
+  .metric .k{font-size:10px;color:var(--mut);white-space:nowrap}
+  .metric .v{font-size:22px;line-height:1.25;font-weight:650;letter-spacing:-.4px;margin-top:4px;color:var(--ink)}
+  .metric .v small{font-size:11px;color:var(--ink2);font-weight:500;margin-left:2px}
+  .metric.is-empty .v{color:var(--mut)}
+  .stats-grid{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(0,.72fr);gap:16px;align-items:start}
+  .chart-card{padding:18px}
+  .chart-card .panel-head{margin-bottom:12px}
+  .chart-box{position:relative;height:290px;background:#F1F3F7;border:1px solid #E3E7ED;border-radius:12px;overflow:hidden}
+  .chart-grid{
+    position:absolute;inset:0;
+    background-image:linear-gradient(to right,rgba(255,255,255,.85) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,255,255,.85) 1px,transparent 1px);
+    background-size:52px 52px;opacity:.9;
+  }
+  .bars{position:absolute;left:22px;right:22px;bottom:30px;height:190px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;z-index:1}
+  .bar-col{flex:1;display:flex;align-items:flex-end;justify-content:center;height:100%}
+  .bar{width:min(30px,70%);border-radius:5px 5px 2px 2px;background:#DFE4EC}
+  .bar.hot{background:var(--primary)}
+  .chart-labels{position:absolute;left:22px;right:22px;bottom:10px;display:flex;justify-content:space-between;z-index:2}
+  .chart-labels span{font-size:9px;color:#98A1AE;text-align:center;flex:1}
+  .chart-empty-msg{
+    position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;
+    width:min(330px,82%);background:rgba(255,255,255,.92);border:1px solid rgba(255,255,255,.9);
+    border-radius:13px;padding:16px;text-align:center;box-shadow:0 10px 26px -18px rgba(20,23,29,.35);
+    backdrop-filter:blur(5px);
+  }
+  .chart-empty-msg .orb{width:28px;height:28px;border-radius:50%;background:var(--primary-soft);color:var(--primary);display:flex;align-items:center;justify-content:center;margin:0 auto 8px}
+  .chart-empty-msg .orb svg{width:14px;height:14px}
+  .chart-empty-msg strong{display:block;font-size:13px;line-height:1.4}
+  .chart-empty-msg p{margin:4px 0 11px;font-size:10px;line-height:1.6;color:var(--mut)}
+  .cat-card{min-height:290px}
+  .cat-empty{display:flex;flex-direction:column;gap:14px;margin-top:8px}
+  .cat-skel{display:flex;flex-direction:column;gap:6px}
+  .cat-skel-top{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--mut)}
+  .cat-track{height:7px;background:#EDF0F4;border-radius:999px;overflow:hidden}
+  .cat-track i{display:block;height:100%;background:#DDE3EC;border-radius:999px}
+  .cat-empty-note{font-size:10px;color:var(--mut);line-height:1.6;margin-top:2px}
+
+  /* ── 设置 ── */
+  .settings-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+  .settings-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+  .settings-group{background:var(--surface);border:1px solid var(--line);border-radius:var(--r2);overflow:hidden}
+  .group-title{font-size:11px;color:var(--mut);padding:15px 16px 7px;font-weight:600;letter-spacing:.2px}
+  .settings-row{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:54px;
+    padding:0 16px;border-top:1px solid var(--line);text-align:left;
+  }
+  .settings-row:first-of-type{border-top:0}
+  .settings-row:hover{background:#FAFBFC}
+  .settings-row .label{font-size:13px;color:var(--ink)}
+  .settings-row .desc{display:block;font-size:10px;color:var(--mut);margin-top:2px;line-height:1.4}
+  .settings-row .value{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--mut);white-space:nowrap}
+  .settings-row .value .chev{font-size:15px;padding:0}
+  .danger-card{border-color:#F0D3CC;background:linear-gradient(180deg,#FFFDFC,#FFF8F6)}
+  .danger-card .settings-row{background:transparent}
+  .danger-card .label{color:var(--danger);font-weight:600}
+  .foot{text-align:center;font-size:10px;color:var(--mut);padding:24px 0 4px}
+  .version-row .value{color:var(--ink2)}
+
+  /* ── 弹层 ── */
+  .overlay{
+    position:fixed;inset:0;z-index:50;background:rgba(20,23,29,.34);
+    display:flex;align-items:center;justify-content:center;padding:24px;
+    backdrop-filter:blur(1.5px);
+  }
+  .overlay[hidden]{display:none}
+  .sheet{
+    width:min(560px,100%);max-height:min(84vh,780px);overflow-y:auto;background:var(--surface);
+    border-radius:20px;box-shadow:var(--shadow-sheet);padding:20px;
+    animation:sheet-in .16s ease-out;
+  }
+  @keyframes sheet-in{from{transform:translateY(8px)}to{transform:none}}
+  .modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:6px}
+  .modal-head h2{margin:0;font-size:20px;line-height:1.3;letter-spacing:-.4px}
+  .modal-sub{margin:4px 0 0;font-size:11px;line-height:1.6;color:var(--mut)}
+  .modal-body{margin-top:14px}
+  .modal-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
+  .title-input{
+    width:100%;border:0;border-bottom:1px solid var(--line);background:none;outline:none;
+    font-size:22px;line-height:1.4;font-weight:600;letter-spacing:-.4px;padding:7px 1px 11px;
+  }
+  .title-input:focus{border-bottom-color:var(--primary)}
+  .title-input::placeholder{color:#B3BBC6;font-weight:500}
+  .modal-label{font-size:11px;color:var(--mut);margin:17px 0 7px}
+  .time-seg{margin-bottom:12px}
+  .time-seg button{font-size:12px}
+  .date-row{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;
+    min-height:46px;border:1px solid var(--line);background:#F7F8FA;border-radius:10px;padding:0 12px;
+    font-size:13px;color:var(--ink2);text-align:left;margin-bottom:9px;
+  }
+  .date-row:hover{background:#F2F5F9}
+  .date-row .left{display:flex;align-items:center;gap:8px}
+  .date-row svg{width:15px;height:15px;color:var(--mut)}
+  .date-row .right{font-size:11px;color:var(--mut)}
+  .time-input{height:46px;border:1px solid var(--line);background:#F7F8FA;border-radius:10px;padding:0 12px;width:100%;color:var(--ink2);font-size:13px}
+  .hint-box{background:var(--note);border-radius:10px;padding:12px;font-size:11px;line-height:1.6;color:var(--ink2);display:flex;gap:9px;align-items:flex-start}
+  .hint-box svg{width:16px;height:16px;color:var(--primary);flex:none;margin-top:1px}
+  .more-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:16px;padding:11px 0;border-top:1px solid var(--line);font-size:11px;color:var(--ink2);font-weight:600}
+  .more-toggle svg{width:14px;height:14px;color:var(--mut);transition:transform .15s}
+  .more-toggle.open svg{transform:rotate(180deg)}
+  .more-box{padding:2px 0 2px;border-top:1px solid var(--line);margin-top:-2px}
+  .more-box .form-row{grid-template-columns:78px minmax(0,1fr)}
+  .more-box select{width:100%;height:36px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:0 8px;font-size:12px;color:var(--ink2)}
+  .calendar{
+    width:min(310px,100%);background:#fff;border:1px solid var(--line);border-radius:12px;
+    padding:12px;box-shadow:0 10px 26px -18px rgba(20,23,29,.28);margin:0 0 12px;
+  }
+  .cal-head{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;color:var(--ink2);margin-bottom:9px}
+  .cal-head button{width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--mut)}
+  .cal-head button:hover{background:#F3F5F8}
+  .cal-week,.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+  .cal-week span{font-size:9px;color:var(--mut);text-align:center;padding:3px 0}
+  .cal-day{height:30px;border-radius:7px;font-size:11px;color:var(--ink2);display:flex;align-items:center;justify-content:center}
+  .cal-day:hover{background:#F0F3F7}
+  .cal-day.today{border:1px solid #AFC1D9;color:var(--primary)}
+  .cal-day.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+  .cal-day.blank{pointer-events:none;opacity:0}
+  .cal-foot{display:flex;justify-content:space-between;margin-top:7px;padding-top:7px;border-top:1px solid var(--line)}
+  .cal-foot button{font-size:10px;color:var(--primary)}
+
+  /* ── 皮肤选择 ── */
+  .theme-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-top:6px}
+  .theme{
+    border:1px solid var(--line);background:#fff;border-radius:12px;padding:8px;text-align:left;
+  }
+  .theme.on{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-soft)}
+  .theme-preview{height:118px;border-radius:8px;background:var(--paper);padding:9px;position:relative;overflow:hidden;border:1px solid #E8EBF0}
+  .theme-preview.card{box-shadow:0 3px 8px -5px rgba(20,23,29,.28)}
+  .theme-preview.flat{box-shadow:none}
+  .tp-head{height:9px;width:45%;background:#C9D1DD;border-radius:99px;margin-bottom:8px}
+  .tp-row{height:22px;border-radius:6px;background:#fff;border:1px solid #E6EAF0;margin-bottom:5px}
+  .theme-preview.flat .tp-row{border:0;background:#EEF2F7}
+  .tp-nav{position:absolute;left:9px;right:9px;bottom:8px;height:20px;border-radius:6px;background:#fff;border:1px solid #E6EAF0;display:flex;align-items:center;justify-content:space-around}
+  .tp-nav i{width:5px;height:5px;border-radius:50%;background:#9AA6B5}
+  .theme-preview.flat .tp-nav{border:0;background:#EEF2F7}
+  .theme strong{display:block;font-size:12px;margin-top:8px}
+  .theme span{display:block;font-size:10px;color:var(--mut);margin-top:2px}
+
+  /* ── 选项 / 输入 / 说明 ── */
+  .option-list{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+  .option{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:46px;
+    padding:0 11px;border:1px solid var(--line);border-radius:9px;margin-bottom:6px;font-size:13px;color:var(--ink2);
+  }
+  .option:hover{background:#FAFBFC}
+  .option.on{border-color:var(--primary);background:var(--primary-soft);color:var(--primary);font-weight:600}
+  .option .radio{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line2);flex:none;position:relative}
+  .option.on .radio{border-color:var(--primary)}
+  .option.on .radio:after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--primary)}
+  .input-wrap{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:#F7F8FA;border-radius:10px;padding:0 12px;height:46px;margin-top:8px}
+  .input-wrap input{flex:1;min-width:0;border:0;background:none;outline:none;font-size:14px;color:var(--ink)}
+  .input-wrap .unit{font-size:11px;color:var(--mut);white-space:nowrap}
+  .input-help{font-size:10px;color:var(--mut);line-height:1.6;margin-top:7px}
+  .info-list{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+  .info-item{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;font-size:12px;line-height:1.65;color:var(--ink2)}
+  .info-item b{display:block;color:var(--ink);font-size:12px;margin-bottom:1px}
+  .info-item .num{width:22px;height:22px;border-radius:7px;background:var(--primary-soft);color:var(--primary);font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .danger-box{background:var(--danger-soft);border:1px solid #F0D3CC;border-radius:11px;padding:12px;font-size:11px;line-height:1.65;color:var(--danger);margin-top:8px}
+
+  /* ── 手机底部导航 ── */
+  .bottomnav{
+    display:none;position:fixed;left:0;right:0;bottom:0;z-index:30;
+    height:calc(64px + env(safe-area-inset-bottom));padding:6px 6px env(safe-area-inset-bottom);
+    background:rgba(255,255,255,.96);border-top:1px solid var(--line);backdrop-filter:blur(12px);
+  }
+  .bn-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--mut);font-size:9px;line-height:1}
+  .bn-item svg{width:21px;height:21px}
+  .bn-item.on{color:var(--primary);font-weight:650}
+
+  /* ── toast ── */
+  .toast{
+    position:fixed;left:50%;bottom:94px;transform:translateX(-50%);z-index:80;
+    max-width:calc(100% - 40px);background:#1C2027;color:#fff;font-size:12px;line-height:1.4;
+    padding:9px 13px;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.22);
+  }
+  .toast[hidden]{display:none}
+  @media (min-width:981px){
+    .toast{bottom:34px}
+    .head-actions [data-action="new"]{display:none}
+  }
+
+  /* ── 响应式 ── */
+  @media (max-width:1080px){
+    .today-grid,.tasks-layout,.record-grid,.stats-grid{grid-template-columns:minmax(0,1fr)}
+    .today-side{display:grid;grid-template-columns:1fr 1fr}
+    .detail-panel{display:none}
+    .record-tabs{display:flex}
+    .record-col{display:none}
+    .record-col.active{display:block}
+  }
+  @media (max-width:980px){
+    .app{grid-template-columns:1fr}
+    .rail{display:none}
+    .main{height:100vh;padding:22px 18px 92px}
+    .bottomnav{display:flex}
+    .page-head{margin-bottom:20px}
+    .page-head h1{font-size:26px}
+    .today-side{grid-template-columns:1fr}
+    .metric-grid{grid-template-columns:1fr 1fr}
+    .settings-grid{grid-template-columns:1fr}
+  }
+  @media (max-width:640px){
+    .main{padding:18px 16px 92px}
+    .page-head h1{font-size:25px}
+    .page-head .sub{font-size:12px}
+    .head-actions{gap:6px}
+    .btn-primary,.btn-ghost{height:36px;padding:0 11px;font-size:12px}
+    .panel{padding:15px 14px 11px}
+    .seg2{max-width:none}
+    .seg4{max-width:none}
+    .metric-grid{gap:8px}
+    .metric{padding:12px}
+    .metric .v{font-size:20px}
+    .metric .k{font-size:9px}
+    .chart-box{height:260px}
+    .settings-row{min-height:52px;padding:0 14px}
+    .sheet{max-height:90vh;border-radius:20px 20px 0 0;width:100%;padding:18px}
+    .overlay{align-items:flex-end;padding:0}
+    .modal-head h2{font-size:19px}
+    .title-input{font-size:20px}
+    .theme-grid{grid-template-columns:1fr 1fr}
+    .theme-preview{height:96px}
+    .record-grid{gap:16px}
+    .form-row{grid-template-columns:78px minmax(0,1fr)}
+    .login-note{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app" data-skin="card">
+  <aside class="rail">
+    <div class="brand">
+      <span class="brand-mark">D</span>
+      <span class="brand-copy"><b>Daybook</b><span>每日计划 · 2.0.3 预览</span></span>
+    </div>
+    <nav class="rail-nav" id="railNav"></nav>
+    <button class="rail-new" data-action="new">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      <span>新建</span>
+    </button>
+    <div class="rail-foot">
+      <span class="ver">平板左栏 / 手机底栏</span>
+      <button class="text-btn" data-action="info">设计说明</button>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="page" id="view"></div>
+  </main>
+  <nav class="bottomnav" id="bottomNav"></nav>
+</div>
+<div class="overlay" id="overlay" hidden></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+/* ================= 数据 ================= */
+const TODAY = '2026-12-06';
+const WEEK = ['周日','周一','周二','周三','周四','周五','周六'];
+const NAV = [
+  { id:'today', label:'今天', icon:'today' },
+  { id:'tasks', label:'任务', icon:'tasks' },
+  { id:'record', label:'记录', icon:'record' },
+  { id:'stats', label:'统计', icon:'stats' },
+  { id:'settings', label:'设置', icon:'settings' }
+];
+
+const tasks = [
+  { id:'t1', kind:'today', title:'整理本周需求，定下优先级', date:'2026-12-06', time:'09:30', done:false, list:'工作', note:'先看上周看板，把没动的三件写清楚卡在哪。' },
+  { id:'t2', kind:'today', title:'陪家人吃晚饭', date:'2026-12-06', time:'18:30', done:false, list:'生活' },
+  { id:'t3', kind:'today', title:'写周报', date:'2026-12-06', time:'10:00', done:true, list:'工作', note:'把本周的产出和下周计划写清楚。' },
+  { id:'u1', kind:'long', title:'把答辩 PPT 的目录改一下', list:'课程设计', done:false, start:'2026-11-01', end:null, note:'三段：现状、方法、结果。' },
+  { id:'u2', kind:'later', title:'旅行订票', list:'旅行', done:false },
+  { id:'u3', kind:'later', title:'整理书架', list:'生活', done:false },
+  { id:'u4', kind:'later', title:'整理手机照片', list:'生活', done:false },
+  { id:'d1', kind:'due', title:'交电费', due:'2026-12-06T18:00', done:false, list:'生活' },
+  { id:'d2', kind:'due', title:'课程设计答辩', due:'2026-12-10T09:00', done:false, list:'课程设计' },
+  { id:'d3', kind:'due', title:'报名截止', due:'2026-12-04T23:59', done:false, list:'课程设计' },
+  { id:'d4', kind:'due', title:'交季度总结', due:'2026-12-01T18:00', done:true, list:'工作' },
+  { id:'d5', kind:'due', title:'护照续签', due:'2026-12-20T12:00', done:false, list:'生活' }
+];
+
+const reviews = {
+  '2026-12-05': { text:'昨天那条思路不太对，换个方向试试。下午把材料重新排了一遍。', done:2 },
+  '2026-12-04': { text:'今天效率一般，晚上补完了报名材料。', done:1 },
+  '2026-12-03': { text:'把答辩的目录定成三段：现状、方法、结果。', done:3 }
+};
+
+const state = {
+  view:'today',
+  taskTab:'inbox',
+  recordTab:'timeline',
+  statsRange:'week',
+  skin:'card',
+  selected:'d1',
+  modal:null,
+  newType:'today',
+  newTitle:'',
+  newDate:'2026-12-06',
+  newEndDate:'2026-12-20',
+  newTime:'',
+  newMore:false,
+  newEnd:false,
+  newList:'',
+  newNote:'',
+  calendar:null,
+  pendingSkin:'card',
+  inputKey:null,
+  inputValue:'',
+  optionKey:null,
+  optionValue:'',
+  reviewDate:'2026-12-05',
+  statsDemo:false,
+  nickname:'',
+  capacity:'',
+  week:'周一',
+  lead:'30 分钟',
+  remind:true
+};
+
+/* ================= 图标 ================= */
+function icon(name){
+  const p = {
+    today:'<circle cx="12" cy="12" r="8.2"/><path d="M12 7.5v4.8l3.2 2"/>',
+    tasks:'<path d="M8 6h11M8 12h11M8 18h7"/><circle cx="4.6" cy="6" r="1"/><circle cx="4.6" cy="12" r="1"/><circle cx="4.6" cy="18" r="1"/>',
+    record:'<path d="M4 6.5A8 8 0 1 1 6 18"/><path d="M4 6.5V3.5M4 6.5h3M12 8v4.5l3 1.8"/>',
+    stats:'<path d="M5 20V10M12 20V4M19 20v-7"/>',
+    settings:'<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="17" r="2"/>',
+    plus:'<path d="M12 5v14M5 12h14"/>',
+    chev:'<path d="m9 18 6-6-6-6"/>',
+    clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5l3.2 2"/>',
+    calendar:'<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M8 3.5v4M16 3.5v4M4 10h16"/>',
+    close:'<path d="m6 6 12 12M18 6 6 18"/>',
+    arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+    info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 7.5v.6"/>',
+    check:'<path d="m5 12 4.5 4.5L19 6.5"/>',
+    left:'<path d="m15 18-6-6 6-6"/>',
+    right:'<path d="m9 18 6-6-6-6"/>',
+    spark:'<path d="M12 4v4M12 16v4M4 12h4M16 12h4M6.5 6.5l2.8 2.8M14.7 14.7l2.8 2.8M17.5 6.5l-2.8 2.8M9.3 14.7l-2.8 2.8"/>',
+    folder:'<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H10l2 2h5.5A2.5 2.5 0 0 1 20 9.5v7A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/>'
+  };
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${p[name]||p.info}</svg>`;
+}
+
+/* ================= 日期 ================= */
+function dateFrom(iso){
+  const clean = String(iso || '').slice(0,10);
+  const d = new Date(clean + 'T00:00:00');
+  return { y:d.getFullYear(), m:d.getMonth()+1, d:d.getDate(), w:d.getDay() };
+}
+function cnDate(iso){
+  const x = dateFrom(iso);
+  return `${x.m}月${x.d}日 ${WEEK[x.w]}`;
+}
+function shortCn(iso){
+  const x = dateFrom(iso);
+  return `${x.m}月${x.d}日`;
+}
+function addDays(iso, n){
+  const d = new Date(iso + 'T00:00:00');
+  d.setDate(d.getDate()+n);
+  const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), dd=String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${dd}`;
+}
+function dayDiff(iso){
+  if(!iso) return 0;
+  const a = new Date(TODAY+'T00:00:00');
+  const b = new Date(iso.slice(0,10)+'T00:00:00');
+  return Math.round((b-a)/86400000);
+}
+function dueMeta(t){
+  const iso = t.due ? t.due.slice(0,10) : TODAY;
+  const diff = dayDiff(iso);
+  if(t.done) return { tone:'ok', tag:'已完成', label:`${shortCn(iso)} · 已完成` };
+  if(diff < 0) return { tone:'danger', tag:`逾期 ${-diff} 天`, label:`${shortCn(iso)} · 已过 ${-diff} 天` };
+  if(diff === 0){
+    const time = t.due && t.due.length >= 16 ? t.due.slice(11,16) : '';
+    return { tone:'primary', tag:'今天', label:`今天${time?' '+time:''} · 还有 5 小时` };
+  }
+  return { tone:'', tag:`${diff} 天`, label:`${cnDate(iso)} · 还有 ${diff} 天` };
+}
+function dueLabel(t){ return dueMeta(t).label; }
+function dueTone(t){ return dueMeta(t).tone; }
+function dueTag(t){ return dueMeta(t).tag; }
+
+/* ================= 导航 ================= */
+function renderNav(){
+  const rail = document.getElementById('railNav');
+  const bottom = document.getElementById('bottomNav');
+  const counts = { today:'3', tasks:'8', record:'', stats:'', settings:'' };
+  rail.innerHTML = NAV.map(n=>`
+    <button class="rail-item ${state.view===n.id?'on':''}" data-nav="${n.id}">
+      ${icon(n.icon)}<span>${n.label}</span>${counts[n.id]?`<span class="count">${counts[n.id]}</span>`:''}
+    </button>`).join('');
+  bottom.innerHTML = NAV.map(n=>`
+    <button class="bn-item ${state.view===n.id?'on':''}" data-nav="${n.id}">
+      ${icon(n.icon)}<span>${n.label}</span>
+    </button>`).join('');
+}
+
+/* ================= 公共片段 ================= */
+function pageHead(title, sub, actions){
+  return `<div class="page-head"><div><h1>${title}</h1><p class="sub">${sub}</p></div><div class="head-actions">${actions||''}</div></div>`;
+}
+function row(t, meta, tag, extra){
+  return `<div class="row ${t.done?'is-done':''}" data-action="open-task" data-id="${t.id}">
+    <button class="check ${t.done?'on':''}" data-action="toggle" data-id="${t.id}" aria-label="${t.done?'标记未完成':'标记完成'}"></button>
+    <div class="row-main"><div class="row-title">${t.title}</div><div class="row-meta">${meta||''}</div></div>
+    ${tag?`<span class="tag ${tag.tone||''}">${tag.text}</span>`:''}
+    <span class="chev">›</span>
+  </div>`;
+}
+function dueRow(t){
+  const meta = `<span>${dueLabel(t)}</span>`;
+  return row(t, meta, {text:dueTag(t), tone:dueTone(t)});
+}
+function todayMeta(t){
+  if(t.id==='t3') return '09:30 – 10:30 · 已计时 1 小时';
+  if(t.time) return `${t.time} · ${t.list||'今天'}`;
+  return `今天 · ${t.list||'未分类'}`;
+}
+
+/* ================= 今天 ================= */
+function todayView(){
+  const todays = tasks.filter(t=>t.kind==='today');
+  const done = todays.filter(t=>t.done).length;
+  const upcoming = tasks.filter(t=>t.kind==='due' && !t.done && dayDiff(t.due)>=0);
+  const longs = tasks.filter(t=>t.kind==='long');
+  const long = longs[longs.length-1];
+  return `<div class="page">
+    ${pageHead('今天','12月6日 周日 · 完成 '+done+' / '+todays.length,
+      `<button class="btn-ghost" data-action="info">${icon('info')} 说明</button><button class="btn-primary" data-action="new">${icon('plus')} 新建</button>`)}
+    <div class="today-grid">
+      <section class="card panel today-panel">
+        <div class="panel-head"><div><h2>今日计划</h2><p>把今天的事做完，明天的焦虑明天再处理。</p></div><span class="count">${todays.length} 件</span></div>
+        <div class="rows">${todays.map(t=>row(t, todayMeta(t), t.done?{text:'完成',tone:'ok'}:null)).join('')}</div>
+        <button class="text-link overdue-link" data-action="go-due">有 1 条逾期 · 去截止查看 ${icon('arrow')}</button>
+      </section>
+      <aside class="today-side">
+        <section class="card panel">
+          <div class="panel-head"><div><h2>接下来</h2><p>只看未来的截止，不把逾期塞进今天。</p></div><span class="count">${upcoming.length} 条</span></div>
+          <div>${upcoming.slice(0,3).map(t=>`
+            <div class="mini-row" data-action="open-task" data-id="${t.id}">
+              <span class="mini-date">${t.id==='d1'?'今天':dueTag(t)}</span>
+              <span class="mini-main"><span class="mini-title">${t.title}</span><span class="mini-meta">${dueLabel(t)}</span></span>
+            </div>`).join('')}</div>
+        </section>
+        <section class="card panel">
+          <div class="panel-head"><div><h2>长期</h2><p>持续做，不逼自己今天完成。</p></div><span class="count">${longs.length} 条</span></div>
+          ${long?`<div class="long-row" data-action="open-task" data-id="${long.id}">
+            <span class="row-main"><span class="row-title">${long.title}</span><span class="row-meta">${long.start?'开始 '+shortCn(long.start):'持续中'} · ${long.end?'到 '+shortCn(long.end):'不设结束'}</span><span class="progress"><i style="width:50%"></i></span></span>
+            <span class="chev">›</span>
+          </div>`:`<div class="empty-detail" style="min-height:60px">还没有长期任务</div>`}
+        </section>
+      </aside>
+    </div>
+  </div>`;
+}
+
+/* ================= 任务 ================= */
+function tasksView(){
+  const inbox = tasks.filter(t=>t.kind==='later');
+  const due = tasks.filter(t=>t.kind==='due');
+  const pool = state.taskTab==='inbox' ? inbox : due;
+  const selected = pool.find(t=>t.id===state.selected) || pool[0];
+  return `<div class="page">
+    ${pageHead('任务',`${inbox.length} 条未安排 · ${due.length} 条截止`,
+      `<button class="btn-primary" data-action="new">${icon('plus')} 新建</button>`)}
+    <div class="seg seg2">
+      <button class="${state.taskTab==='inbox'?'on':''}" data-task-tab="inbox"><span>待办集</span><b>${inbox.length}</b></button>
+      <button class="${state.taskTab==='due'?'on':''}" data-task-tab="due"><span>截止</span><b>${due.length}</b></button>
+    </div>
+    <div class="tasks-layout">
+      <section class="card panel task-list">
+        ${state.taskTab==='inbox'?inboxPanel(inbox):duePanel(due)}
+      </section>
+      <aside class="detail-panel">${selected?detailPanel(selected):'<div class="empty-detail">选一条任务<br>看它的时间和执行情况</div>'}</aside>
+    </div>
+  </div>`;
+}
+function inboxPanel(inbox){
+  return `<div class="panel-head"><div><h2>还没确定时间</h2><p>先放这里，之后再安排到某一天，或设一个截止日。</p></div><span class="count">${inbox.length} 条</span></div>
+  <div class="hint-line">这里收的是“要做，但还没想好什么时候做”的事。不会自动跑到今天。</div>
+  <div class="rows">${inbox.map(t=>row(t, `${t.list||'未分类'} · 还没定时间`, null)).join('')}</div>`;
+}
+function dueGroup(label, list, danger){
+  if(!list.length) return '';
+  return `<div class="group-label ${danger?'danger':''}"><span>${label}</span><span class="dotcount">${list.length} 条</span></div>
+  <div class="rows">${list.map(t=>dueRow(t)).join('')}</div>`;
+}
+function duePanel(due){
+  const overdue = due.filter(t=>!t.done && dayDiff(t.due)<0);
+  const today = due.filter(t=>!t.done && dayDiff(t.due)===0);
+  const next = due.filter(t=>!t.done && dayDiff(t.due)>0);
+  const done = due.filter(t=>t.done);
+  return `<div class="panel-head"><div><h2>按截止日排</h2><p>先看逾期，再看今天，最后看接下来。</p></div><span class="count">${due.length} 条</span></div>
+  ${dueGroup('逾期', overdue, true)}
+  ${dueGroup('今天', today)}
+  ${dueGroup('接下来', next)}
+  ${dueGroup('已完成', done)}`;
+}
+function detailPanel(t, inModal){
+  const isDue = t.kind==='due';
+  const isLater = t.kind==='later';
+  const isLong = t.kind==='long';
+  const diff = isDue ? dayDiff(t.due) : 0;
+  const isOverdue = isDue && !t.done && diff < 0;
+  const tag = isOverdue?{text:`逾期 ${-diff} 天`,tone:'danger'}:isDue?{text:dueTag(t),tone:dueTone(t)}:isLater?{text:'待办集'}:isLong?{text:'长期'}:{text:'今天',tone:'primary'};
+  const meta = isOverdue?`原定 ${shortCn(t.due)} · 已过 ${-diff} 天`:isDue?dueLabel(t):isLater?'还没安排时间':isLong?`开始 ${shortCn(t.start||'2026-11-01')} · ${t.end?'到 '+shortCn(t.end):'不设结束'}`:'12月6日 周日'+(t.time?' · '+t.time:'');
+  return `<div class="detail-head">
+    <div><div class="detail-tags"><span class="tag ${tag.tone||''}">${tag.text}</span>${t.list?`<span class="tag">${t.list}</span>`:''}</div>
+      <h2>${t.title}</h2><p class="sub">${meta}</p></div>
+    ${inModal?`<button class="icon-close" data-action="close">${icon('close')}</button>`:''}
+  </div>
+  ${isOverdue?`<div class="banner danger"><span>已经过期 ${-diff} 天，处理一下或改期。</span><span class="banner-actions"><button data-action="toast" data-msg="已安排到今天">安排到今天</button><button data-action="toast" data-msg="打开改期">改期</button></span></div>`:''}
+  ${isLater?`<div class="banner"><span>还没安排时间。给它一个日期，或设截止日。</span><span class="banner-actions"><button data-action="toast" data-msg="已安排到今天">安排到今天</button><button data-action="toast" data-msg="打开截止日">设截止日</button></span></div>`:''}
+  ${isLong?`<div class="banner"><span>长期任务，不逼自己今天完成。做一点就记一点。</span></div>`:''}
+  <div class="form-grid">
+    <div class="form-row"><span class="form-label">时间</span><button class="form-value"><span class="val">${isLater?'还没安排':isDue?dueLabel(t):isLong?`开始 ${shortCn(t.start||'2026-11-01')}`:'12月6日 周日'+(t.time?' '+t.time:'')}</span><span class="chev">›</span></button></div>
+    <div class="form-row"><span class="form-label">提醒</span><button class="switch on" data-action="toggle-remind" aria-label="提醒"></button></div>
+    <div class="form-row"><span class="form-label">所属清单</span><button class="form-value"><span class="val">${t.list||'未归入'}</span><span class="chev">›</span></button></div>
+  </div>
+  <div class="section-label">备注</div>
+  <textarea class="textarea" placeholder="补一句背景、卡点或下一步">${t.note||''}</textarea>
+  <div class="subcard">
+    <div class="subcard-head"><span>计时</span><b>${t.done?'已完成':'0 分钟'}</b></div>
+    <div class="subcard-actions"><button class="btn-primary btn-sm" data-action="toast" data-msg="开始计时">开始计时</button><span style="font-size:10px;color:var(--mut)">计时会记在今天的记录里</span></div>
+  </div>
+  <div class="subcard">
+    <div class="subcard-head"><span>进度</span><b>0 条</b></div>
+    <div class="subcard-actions"><input class="progress-input" placeholder="记一条进度"><button class="btn-ghost btn-sm" data-action="toast" data-msg="已添加进度">添加</button></div>
+  </div>`;
+}
+
+/* ================= 记录 ================= */
+function recordView(){
+  const timeline = `<section class="card panel record-col timeline ${state.recordTab==='timeline'?'active':''}">
+    <div class="panel-head"><div><h2>今天 · 时间线</h2><p>只显示今天；更早的记录在回顾里。</p></div><span class="count">12月6日 周日</span></div>
+    <div class="timeline">
+      <div class="tl-row"><span class="tl-time">09:30</span><span class="tl-dot"></span><div class="tl-body"><div class="tl-title">写周报</div><div class="tl-meta">09:30 – 10:30 · 1 小时</div></div></div>
+      <div class="tl-row"><span class="tl-time">14:40</span><span class="tl-dot mut"></span><div class="tl-body"><div class="tl-title">随手记</div><div class="tl-note">把答辩 PPT 的目录改成三段：现状、方法、结果。</div></div></div>
+      <div class="tl-row"><span class="tl-time">18:20</span><span class="tl-dot"></span><div class="tl-body"><div class="tl-title">陪家人吃晚饭</div><div class="tl-meta">18:20 – 18:45 · 25 分</div></div></div>
+    </div>
+  </section>`;
+  const review = `<section class="card panel record-col review ${state.recordTab==='review'?'active':''}">
+    <div class="panel-head"><div><h2>回顾</h2><p>按日期回看别的日子。</p></div>
+      <div class="date-nav"><button data-action="review-prev">${icon('left')}</button><span>${cnDate(state.reviewDate)}</span><button data-action="review-next">${icon('right')}</button></div>
+    </div>
+    <textarea class="review-text" id="review-text">${(reviews[state.reviewDate]||{}).text||''}</textarea>
+    <div class="review-save">输入后自动保存</div>
+    <div class="review-list">
+      ${Object.keys(reviews).sort().reverse().map(d=>`<button class="review-item" data-review-date="${d}"><b>${shortCn(d)}</b><span>${reviews[d].text}</span></button>`).join('')}
+    </div>
+  </section>`;
+  return `<div class="page">
+    ${pageHead('记录','时间与回顾','')}
+    <div class="record-tabs seg"><button class="${state.recordTab==='timeline'?'on':''}" data-record-tab="timeline">时间线</button><button class="${state.recordTab==='review'?'on':''}" data-record-tab="review">回顾</button></div>
+    <div class="record-grid">${timeline}${review}</div>
+  </div>`;
+}
+
+/* ================= 统计 ================= */
+function statsView(){
+  const empty = !state.statsDemo;
+  const period = state.statsRange==='day'?'12月6日 周日':state.statsRange==='week'?'12月1日 – 12月7日':state.statsRange==='month'?'2026年12月':'2026年';
+  const bars = [34,52,24,46,78,64,40];
+  const ghost = [22,36,18,42,30,26,38];
+  return `<div class="page">
+    ${pageHead('统计',period,`<button class="btn-ghost" data-action="toggle-stats">${empty?'看示例数据':'看空数据'}</button>`)}
+    <div class="seg seg4">${[['day','日'],['week','周'],['month','月'],['year','年']].map(([k,l])=>`<button class="${state.statsRange===k?'on':''}" data-stats-range="${k}">${l}</button>`).join('')}</div>
+    <div class="metric-grid">
+      <div class="metric ${empty?'is-empty':''}"><div class="k">总时长</div><div class="v">${empty?'0':''}${empty?'':'12 小时 40 分'}${empty?'<small>分钟</small>':''}</div></div>
+      <div class="metric ${empty?'is-empty':''}"><div class="k">完成率</div><div class="v">${empty?'0':'68'}<small>%</small></div></div>
+      <div class="metric ${empty?'is-empty':''}"><div class="k">活跃天数</div><div class="v">${empty?'0':'6'}<small>天</small></div></div>
+      <div class="metric ${empty?'is-empty':''}"><div class="k">连续天数</div><div class="v">${empty?'0':'3'}<small>天</small></div></div>
+    </div>
+    <div class="stats-grid">
+      <section class="card chart-card">
+        <div class="panel-head"><div><h2>每日分布</h2><p>${empty?'还没有数据，先把图表底留出来。':'这是有数据时的样子。'}</p></div><span class="count">${empty?'0 分钟':'12 小时 40 分'}</span></div>
+        <div class="chart-box">
+          <div class="chart-grid"></div>
+          <div class="bars">${bars.map((h,i)=>`<div class="bar-col"><span class="bar ${!empty&&(i===4||i===5)?'hot':''}" style="height:${empty?ghost[i]:h}%"></span></div>`).join('')}</div>
+          <div class="chart-labels">${['一','二','三','四','五','六','日'].map(d=>`<span>${d}</span>`).join('')}</div>
+          ${empty?`<div class="chart-empty-msg"><span class="orb">${icon('clock')}</span><strong>本周还没有计时记录</strong><p>开始一次计时后，这里会显示每天的分布。</p><button class="btn-primary btn-sm" data-action="go-today">去开始计时</button></div>`:''}
+        </div>
+      </section>
+      <section class="card panel cat-card">
+        <div class="panel-head"><div><h2>分类</h2><p>${empty?'计时后按分类汇总。':'学习占得最多。'}</p></div><span class="count">${empty?'0 条':'3 类'}</span></div>
+        <div class="cat-empty">
+          ${[['学习',46],['工作',32],['生活',22]].map(([name,w])=>`<div class="cat-skel"><div class="cat-skel-top"><span>${name}</span><span>${empty?'0 分钟':Math.round(w*12.4/100*60)+' 分钟'}</span></div><div class="cat-track"><i style="width:${empty?8:w}%"></i></div></div>`).join('')}
+          <div class="cat-empty-note">${empty?'还没有计时记录。完成一次计时后，这里会按分类统计。':'示例数据，仅用于预览。'}</div>
+        </div>
+      </section>
+    </div>
+  </div>`;
+}
+
+/* ================= 设置 ================= */
+function settingsView(){
+  return `<div class="page">
+    ${pageHead('设置','Android 客户端 · 本机数据','')}
+    <div class="settings-grid">
+      <div class="settings-col">
+        <section class="settings-group">
+          <div class="group-title">外观</div>
+          ${settingsRow('皮肤',state.skin==='card'?'卡片':'扁平','open-skin','切换会打开选择面板，不直接改界面')}
+          ${settingsRow('昵称',state.nickname||'未设置','open-nickname','用在回顾和导出文件名')}
+        </section>
+        <section class="settings-group">
+          <div class="group-title">计划</div>
+          ${settingsRow('每日容量',state.capacity?state.capacity+' 分钟':'未设置','open-capacity','0 表示不计算')}
+          ${settingsRow('一周开始',state.week,'open-week','影响日历和回顾')}
+          ${settingsRowSwitch('提醒',state.remind,'toggle-global-remind')}
+          ${settingsRow('提前提醒',state.lead,'open-lead','截止前多久提醒')}
+        </section>
+      </div>
+      <div class="settings-col">
+        <section class="settings-group">
+          <div class="group-title">数据</div>
+          ${settingsRow('导出备份','JSON','toast','把本机数据存一份')}
+          ${settingsRow('导入备份','从文件恢复','toast','覆盖当前数据前会确认')}
+          ${settingsRow('迁移向导','从 1.x 迁移','toast','旧版本数据升级')}
+        </section>
+        <section class="settings-group">
+          <div class="group-title">应用</div>
+          ${settingsRow('版本','2.0.3','open-info','当前预览版')}
+          ${settingsRow('检查更新','已是最新','toast','预览版不检查线上更新')}
+          ${settingsRow('设计说明','看这次改了什么','open-info','本轮改动的设计依据')}
+          ${settingsRow('高级','环境检测 / 运行日志','toast','普通使用不需要打开')}
+        </section>
+        <section class="settings-group danger-card">
+          <div class="group-title" style="color:var(--danger)">危险操作</div>
+          ${settingsRow('清空本机数据','删除所有计划和记录','open-danger','不可撤销')}
+        </section>
+      </div>
+    </div>
+    <div class="foot">每日计划 2.0.3 · 数据只存在本机</div>
+  </div>`;
+}
+function settingsRow(label,value,action,desc){
+  return `<button class="settings-row" data-action="${action}"><span><span class="label">${label}</span>${desc?`<span class="desc">${desc}</span>`:''}</span><span class="value">${value} <span class="chev">›</span></span></button>`;
+}
+function settingsRowSwitch(label,on,action){
+  return `<button class="settings-row" data-action="${action}"><span><span class="label">${label}</span><span class="desc">截止前提醒你</span></span><span class="switch ${on?'on':''}"></span></button>`;
+}
+
+/* ================= 弹层内容 ================= */
+function modalContent(){
+  if(state.modal==='new') return newModal();
+  if(state.modal==='detail'){ const t=tasks.find(x=>x.id===state.selected); return t?detailPanel(t,true):''; }
+  if(state.modal==='skin') return skinModal();
+  if(state.modal==='input') return inputModal();
+  if(state.modal==='option') return optionModal();
+  if(state.modal==='danger') return dangerModal();
+  if(state.modal==='info') return infoModal();
+  return '';
+}
+function modalShell(title,sub,body,foot){
+  return `<div class="modal-head"><div><h2>${title}</h2>${sub?`<p class="modal-sub">${sub}</p>`:''}</div><button class="icon-close" data-action="close">${icon('close')}</button></div><div class="modal-body">${body}</div>${foot?`<div class="modal-foot">${foot}</div>`:''}`;
+}
+function newModal(){
+  const type = state.newType;
+  let conditional = '';
+  if(type==='today'){
+    conditional = `<div class="date-row"><span class="left">${icon('calendar')}<span>12月6日 周日</span></span><span class="right">今天</span></div><input class="time-input" type="time" value="${state.newTime||''}" data-new-time aria-label="具体时间">`;
+  }else if(type==='due'){
+    conditional = `<button class="date-row" data-action="open-calendar" data-cal-field="date"><span class="left">${icon('calendar')}<span>${cnDate(state.newDate)}</span></span><span class="right">选择日期</span></button><input class="time-input" type="time" value="${state.newTime||''}" data-new-time aria-label="截止时间">`;
+  }else if(type==='long'){
+    conditional = `<button class="date-row" data-action="open-calendar" data-cal-field="start"><span class="left">${icon('calendar')}<span>开始 · ${cnDate(state.newDate)}</span></span><span class="right">选择日期</span></button>
+    <button class="date-row" data-action="toggle-end"><span class="left">${icon('calendar')}<span>${state.newEnd?'结束 · '+cnDate(state.newEndDate):'不设结束'}</span></span><span class="switch ${state.newEnd?'on':''}" style="pointer-events:none"></span></button>`;
+  }else{
+    conditional = `<div class="hint-box">${icon('folder')}<span>先放进“待办集”。等你确定哪天做，或有了截止日，再把它安排出去。</span></div>`;
+  }
+  if(state.calendar){
+    conditional += calendarHtml();
+  }
+  const foot = `<button class="btn-ghost" data-action="close">取消</button><button class="btn-primary" data-action="save-new">保存</button>`;
+  return modalShell('新建','只问“什么时候”，不再让你选五个类型。',
+    `<input class="title-input" id="new-title" placeholder="要做什么？" value="${escapeAttr(state.newTitle)}" autocomplete="off">
+     <div class="modal-label">什么时候</div>
+     <div class="seg seg4 time-seg">${[['today','今天'],['due','截止'],['long','长期'],['later','暂不安排']].map(([k,l])=>`<button class="${type===k?'on':''}" data-new-type="${k}">${l}</button>`).join('')}</div>
+     ${conditional}
+     <button class="more-toggle ${state.newMore?'open':''}" data-action="toggle-more"><span>更多选项</span>${icon('chev')}</button>
+     ${state.newMore?`<div class="more-box">
+       <div class="form-row"><span class="form-label">所属清单</span><select data-new-list><option value="">不归入</option>${['生活','工作','课程设计','旅行'].map(x=>`<option ${state.newList===x?'selected':''}>${x}</option>`).join('')}</select></div>
+       <div class="form-row"><span class="form-label">提醒</span><button class="switch on" data-action="toggle-new-remind"></button></div>
+       <div class="form-row" style="grid-template-columns:1fr"><textarea class="textarea" data-new-note placeholder="备注（可选）">${escapeHtml(state.newNote)}</textarea></div>
+     </div>`:''}
+     `, foot);
+}
+function calendarHtml(){
+  const year=2026, month=12;
+  const first=new Date(year, month-1, 1);
+  const offset=(first.getDay()+6)%7;
+  const days=new Date(year, month, 0).getDate();
+  const selected=state.calendar==='start'?state.newDate:state.newDate;
+  let cells='';
+  for(let i=0;i<offset;i++) cells+='<span class="cal-day blank"></span>';
+  for(let d=1;d<=days;d++){
+    const iso=`${year}-${String(month).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    cells+=`<button class="cal-day ${iso==='2026-12-06'?'today':''} ${iso===selected?'on':''}" data-cal-day="${d}">${d}</button>`;
+  }
+  return `<div class="calendar"><div class="cal-head"><button data-action="cal-prev">‹</button><span>${year} 年 ${month} 月</span><button data-action="cal-next">›</button></div><div class="cal-week">${['一','二','三','四','五','六','日'].map(x=>`<span>${x}</span>`).join('')}</div><div class="cal-grid">${cells}</div><div class="cal-foot"><button data-action="cal-today">今天</button><button data-action="close-calendar">收起</button></div></div>`;
+}
+function skinModal(){
+  const themes=[
+    {id:'card',name:'卡片',desc:'白卡 + 轻阴影'},
+    {id:'flat',name:'扁平',desc:'纯色块 + 细线'}
+  ];
+  return modalShell('选择皮肤','切换只改变表面样式，不改变布局和导航宽度。',
+    `<div class="theme-grid">${themes.map(t=>`<button class="theme ${state.pendingSkin===t.id?'on':''}" data-skin-choice="${t.id}"><div class="theme-preview ${t.id}"><div class="tp-head"></div><div class="tp-row"></div><div class="tp-row"></div><div class="tp-nav"><i></i><i></i><i></i><i></i><i></i></div></div><strong>${t.name}</strong><span>${t.desc}</span></button>`).join('')}</div>`,
+    `<button class="btn-ghost" data-action="close">取消</button><button class="btn-primary" data-action="apply-skin">应用</button>`);
+}
+function inputModal(){
+  const nickname = state.inputKey==='nickname';
+  return modalShell(nickname?'昵称':'每日容量', nickname?'只显示在你自己的界面里。':'超过这个时长就不再计算，0 表示不计算。',
+    `<div class="input-wrap"><input id="modal-input" type="${nickname?'text':'number'}" min="0" placeholder="${nickname?'怎么称呼你':'例如 480'}" value="${escapeAttr(state.inputValue)}">${nickname?'':'<span class="unit">分钟</span>'}</div>
+     <div class="input-help">${nickname?'随时可以在设置里改。':'不会影响已经记录的历史时长。'}</div>`,
+    `<button class="btn-ghost" data-action="close">取消</button><button class="btn-primary" data-action="save-input">保存</button>`);
+}
+function optionModal(){
+  const isWeek=state.optionKey==='week';
+  const options=isWeek?['周一','周六','周日']:['5 分钟','10 分钟','15 分钟','30 分钟','60 分钟'];
+  return modalShell(isWeek?'一周从哪天开始':'提前多久提醒', isWeek?'影响日历和回顾的分组。':'只影响提醒时间，不改变截止日。',
+    `<div class="option-list">${options.map(o=>`<button class="option ${state.optionValue===o?'on':''}" data-option="${o}"><span>${o}</span><span class="radio"></span></button>`).join('')}</div>`,
+    `<button class="btn-ghost" data-action="close">取消</button><button class="btn-primary" data-action="save-option">应用</button>`);
+}
+function dangerModal(){
+  return modalShell('清空本机数据','这个动作会删除所有计划、记录和计时，无法撤销。',
+    `<div class="danger-box">预览里不会真的删除数据。真实版本会要求二次确认，并建议先导出备份。</div>`,
+    `<button class="btn-ghost" data-action="close">取消</button><button class="btn-primary" style="background:var(--danger)" data-action="confirm-danger">确认清空</button>`);
+}
+function infoModal(){
+  return modalShell('这次改了什么','按你最新反馈重新组合的一版，先看预览，不改线上代码。',
+    `<div class="info-list">
+      <div class="info-item"><span class="num">1</span><div><b>今天页不再塞逾期</b>逾期只在任务→截止里出现。今天页底部留一个很轻的入口，点过去才看。</div></div>
+      <div class="info-item"><span class="num">2</span><div><b>任务只保留两个分段</b>待办集 = 还没确定时间的事；截止 = 有截止日的事，按逾期/今天/接下来/已完成分组。</div></div>
+      <div class="info-item"><span class="num">3</span><div><b>记录的时间线只看今天</b>回顾才看别的日期；不再把历史记录混进今天。</div></div>
+      <div class="info-item"><span class="num">4</span><div><b>统计的空状态不再留白</b>没有数据时保留浅灰图表底、浅灰柱和说明，不用一块空白大白卡。</div></div>
+      <div class="info-item"><span class="num">5</span><div><b>新建不再选五个类型</b>只问“什么时候”；今天/截止/长期/暂不安排由日期字段决定，待办集不再混在类型里。</div></div>
+      <div class="info-item"><span class="num">6</span><div><b>皮肤和设置改成应用内弹层</b>皮肤先选预览再应用；昵称、容量、一周开始、提前提醒都用应用内控件，不再出现原生 prompt 和 https://app.local。</div></div>
+      <div class="info-item"><span class="num">7</span><div><b>平板和手机分开布局</b>平板横屏用左栏 + 1040 内容；手机用底部导航。宽屏详情在右栏，窄屏收进底部弹层。</div></div>
+    </div>`,
+    `<button class="btn-primary" data-action="close">知道了</button>`);
+}
+
+/* ================= 渲染 ================= */
+function escapeHtml(s){ return String(s||'').replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function escapeAttr(s){ return escapeHtml(s).replace(/`/g,'&#96;'); }
+
+function render(){
+  document.getElementById('app').dataset.skin = state.skin;
+  renderNav();
+  const views = { today:todayView, tasks:tasksView, record:recordView, stats:statsView, settings:settingsView };
+  document.getElementById('view').innerHTML = (views[state.view]||todayView)();
+  renderOverlay();
+}
+function renderOverlay(){
+  const overlay=document.getElementById('overlay');
+  if(!state.modal){ overlay.hidden=true; overlay.innerHTML=''; return; }
+  overlay.hidden=false;
+  overlay.innerHTML=`<div class="sheet" role="dialog" aria-modal="true">${modalContent()}</div>`;
+}
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.hidden=false;
+  clearTimeout(toast._t);
+  toast._t=setTimeout(()=>{el.hidden=true},2200);
+}
+function openModal(type){
+  state.modal=type;
+  if(type==='skin') state.pendingSkin=state.skin;
+  if(type==='input'){
+    state.inputValue = state.inputKey==='nickname' ? state.nickname : state.capacity;
+  }
+  render();
+}
+function closeModal(){ state.modal=null; state.calendar=null; render(); }
+
+/* ================= 事件 ================= */
+document.addEventListener('click', (e)=>{
+  const el=e.target.closest('[data-action],[data-nav],[data-task-tab],[data-record-tab],[data-review-date],[data-skin-choice],[data-option],[data-cal-day],[data-new-type],[data-stats-range]');
+  if(!el) return;
+  if(el.dataset.nav){ state.view=el.dataset.nav; state.modal=null; render(); return; }
+  if(el.dataset.taskTab){ state.taskTab=el.dataset.taskTab; const list=tasks.filter(t=>state.taskTab==='inbox'?t.kind==='later':t.kind==='due'); state.selected=list[0]?.id||null; render(); return; }
+  if(el.dataset.recordTab){ state.recordTab=el.dataset.recordTab; render(); return; }
+  if(el.dataset.reviewDate){ state.reviewDate=el.dataset.reviewDate; render(); return; }
+  if(el.dataset.skinChoice){ state.pendingSkin=el.dataset.skinChoice; render(); return; }
+  if(el.dataset.option){ state.optionValue=el.dataset.option; render(); return; }
+  if(el.dataset.calDay){
+    const d=Number(el.dataset.calDay);
+    const iso=`2026-12-${String(d).padStart(2,'0')}`;
+    if(state.calendar==='end') state.newEndDate=iso;
+    else state.newDate=iso;
+    state.calendar=null; render(); return;
+  }
+  if(el.dataset.newType){ state.newType=el.dataset.newType; state.calendar=null; render(); return; }
+  if(el.dataset.statsRange){ state.statsRange=el.dataset.statsRange; render(); return; }
+  const a=el.dataset.action;
+  if(!a) return;
+  if(a==='close'){ closeModal(); return; }
+  if(a==='new'){
+    state.newType = state.view==='today' ? 'today' : (state.taskTab==='due'?'due':'later');
+    state.newTitle=''; state.newDate='2026-12-06'; state.newEndDate='2026-12-20'; state.newTime=''; state.newMore=false; state.newEnd=false; state.newList=''; state.newNote=''; state.calendar=null;
+    openModal('new'); return;
+  }
+  if(a==='open-task'){
+    state.selected=el.dataset.id;
+    if(state.view==='today' || window.innerWidth<=1080){ openModal('detail'); } else { render(); }
+    return;
+  }
+  if(a==='toggle'){
+    const t=tasks.find(x=>x.id===el.dataset.id); if(t){ t.done=!t.done; render(); }
+    return;
+  }
+  if(a==='go-due'){ state.view='tasks'; state.taskTab='due'; state.selected='d3'; render(); return; }
+  if(a==='info'){ openModal('info'); return; }
+  if(a==='open-skin'){ state.pendingSkin=state.skin; openModal('skin'); return; }
+  if(a==='apply-skin'){ state.skin=state.pendingSkin; closeModal(); toast(state.skin==='card'?'已切换为卡片皮肤':'已切换为扁平皮肤'); return; }
+  if(a==='open-nickname'){ state.inputKey='nickname'; state.inputValue=state.nickname; openModal('input'); return; }
+  if(a==='open-capacity'){ state.inputKey='capacity'; state.inputValue=state.capacity; openModal('input'); return; }
+  if(a==='save-input'){
+    const input=document.getElementById('modal-input');
+    const v=input?input.value.trim():'';
+    if(state.inputKey==='nickname'){ state.nickname=v; toast(v?'昵称已保存':'昵称已清空'); }
+    else { state.capacity=v; toast(v?'每日容量已保存':'每日容量已清空'); }
+    closeModal(); render(); return;
+  }
+  if(a==='open-week'){ state.optionKey='week'; state.optionValue=state.week; openModal('option'); return; }
+  if(a==='open-lead'){ state.optionKey='lead'; state.optionValue=state.lead; openModal('option'); return; }
+  if(a==='save-option'){
+    if(state.optionKey==='week') state.week=state.optionValue||state.week;
+    else state.lead=state.optionValue||state.lead;
+    closeModal(); render(); return;
+  }
+  if(a==='open-danger'){ openModal('danger'); return; }
+  if(a==='confirm-danger'){ closeModal(); toast('预览不会真的删除数据'); return; }
+  if(a==='toggle-global-remind'){ state.remind=!state.remind; render(); return; }
+  if(a==='toggle-remind'){ toast('提醒已在设置里统一管理'); return; }
+  if(a==='toggle-more'){ state.newMore=!state.newMore; renderOverlay(); return; }
+  if(a==='open-calendar'){ state.calendar=el.dataset.calField||'date'; renderOverlay(); return; }
+  if(a==='close-calendar'){ state.calendar=null; renderOverlay(); return; }
+  if(a==='cal-today'){ state.newDate='2026-12-06'; state.calendar=null; renderOverlay(); return; }
+  if(a==='cal-prev'||a==='cal-next'){ toast('预览里只做了 2026 年 12 月'); return; }
+  if(a==='toggle-end'){ state.newEnd=!state.newEnd; renderOverlay(); return; }
+  if(a==='save-new'){
+    const titleInput=document.getElementById('new-title');
+    const title=(titleInput?titleInput.value:state.newTitle).trim();
+    if(!title){ state.newTitle=''; toast('先写一句要做什么'); renderOverlay(); return; }
+    const id='n'+Date.now();
+    const base={id,title,kind:state.newType,done:false,list:state.newList||'',note:state.newNote||''};
+    if(state.newType==='today'){ base.kind='today'; base.date='2026-12-06'; base.time=state.newTime||''; }
+    if(state.newType==='due'){ base.kind='due'; base.due=state.newDate+'T'+(state.newTime||'18:00'); }
+    if(state.newType==='long'){ base.kind='long'; base.start=state.newDate; base.end=state.newEnd?state.newEndDate:null; }
+    if(state.newType==='later'){ base.kind='later'; }
+    tasks.push(base);
+    state.selected=id;
+    if(state.view==='tasks'){
+      if(base.kind==='later') state.taskTab='inbox';
+      if(base.kind==='due') state.taskTab='due';
+      if(base.kind==='long'||base.kind==='today') state.view='today';
+    }
+    closeModal(); render(); toast('已添加'); return;
+  }
+  if(a==='toast'){ toast(el.dataset.msg||'预览操作'); return; }
+  if(a==='review-prev'||a==='review-next'){
+    const keys=Object.keys(reviews).sort();
+    let i=keys.indexOf(state.reviewDate); if(i<0)i=keys.length-1;
+    i += a==='review-prev'?-1:1;
+    state.reviewDate=keys[Math.max(0,Math.min(keys.length-1,i))];
+    render(); return;
+  }
+  if(a==='toggle-stats'){ state.statsDemo=!state.statsDemo; render(); return; }
+  if(a==='go-today'){ state.view='today'; render(); return; }
+  if(a==='toast'){ return; }
+});
+
+document.addEventListener('input',(e)=>{
+  if(e.target.id==='new-title') state.newTitle=e.target.value;
+  if(e.target.matches('[data-new-time]')) state.newTime=e.target.value;
+  if(e.target.matches('[data-new-note]')) state.newNote=e.target.value;
+});
+document.addEventListener('change',(e)=>{
+  if(e.target.matches('[data-new-list]')) state.newList=e.target.value;
+});
+document.addEventListener('keydown',(e)=>{
+  if(e.key==='Escape' && state.modal) closeModal();
+  if(e.key==='Enter' && state.modal==='new' && (e.metaKey||e.ctrlKey)) document.querySelector('[data-action="save-new"]')?.click();
+});
+
+/* 点击遮罩关闭 */
+document.getElementById('overlay').addEventListener('click',(e)=>{
+  if(e.target.id==='overlay') closeModal();
+});
+
+/* ================= 初始化 ================= */
+(function init(){
+  const q=new URLSearchParams(location.search);
+  if(q.get('view')) state.view=q.get('view');
+  if(q.get('tab')) state.taskTab=q.get('tab');
+  if(q.get('record')) state.recordTab=q.get('record');
+  if(q.get('range')) state.statsRange=q.get('range');
+  if(q.get('skin')) state.skin=q.get('skin');
+  if(q.get('selected')) state.selected=q.get('selected');
+  if(q.get('modal')) state.modal=q.get('modal');
+  if(q.get('type')) state.newType=q.get('type');
+  if(q.get('calendar')) state.calendar=q.get('calendar');
+  if(q.get('stats')==='full') state.statsDemo=true;
+  if(state.modal==='skin') state.pendingSkin=state.skin;
+  if(state.view==='tasks' && state.taskTab==='due' && !q.get('selected')) state.selected='d3';
+  render();
+})();
+</script>
+</body>
+</html>

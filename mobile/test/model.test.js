@@ -217,6 +217,67 @@ t('计时指针失效会被清理', () => {
   assert.strictEqual(db.settings.activeTimerPlanId, null);
 });
 
+console.log('\n[8] v2.0.3：逾期归属与长期模型');
+t('长期可以不设结束', () => {
+  const db = M.newDb();
+  const p = M.createPlan(db, { kind: 'long', title: '长期', startDay: '2026-12-01' });
+  assert.strictEqual(p.endDay, null);
+  assert.strictEqual(M.longPlans(db).length, 1);
+  assert.deepStrictEqual(M.validate(db, p), []);
+});
+t('长期结束早于开始会被收回到开始日', () => {
+  const db = M.newDb();
+  const p = M.createPlan(db, { kind: 'long', title: '长期', startDay: '2026-12-10', endDay: '2026-12-01' });
+  assert.strictEqual(p.endDay, '2026-12-10');
+});
+t('截止没有日期算不合法', () => {
+  const db = M.newDb();
+  const p = M.createPlan(db, { kind: 'due', title: '交稿' });
+  assert.ok(M.validate(db, p).indexOf('截止需要日期') >= 0);
+  const q = M.updatePlan(db, p.id, { due: '2026-12-20T18:00' });
+  assert.deepStrictEqual(M.validate(db, q), []);
+});
+t('逾期同时收 day 和 due', () => {
+  const db = M.newDb();
+  const today = M.todayStr();
+  M.createPlan(db, { kind: 'day', title: '过期的一天', startDay: M.addDays(today, -2) });
+  M.createPlan(db, { kind: 'due', title: '过期的截止', due: M.addDays(today, -1) + 'T18:00' });
+  M.createPlan(db, { kind: 'day', title: '今天的', startDay: today });
+  M.createPlan(db, { kind: 'due', title: '未来的截止', due: M.addDays(today, 3) + 'T18:00' });
+  const od = M.overduePlans(db, today);
+  assert.strictEqual(od.length, 2);
+  assert.strictEqual(od[0].plan.title, '过期的一天');
+  assert.strictEqual(od[0].days, 2);
+  assert.strictEqual(od[1].plan.title, '过期的截止');
+  assert.strictEqual(od[1].days, 1);
+});
+t('最近截止不再塞过期项', () => {
+  const db = M.newDb();
+  const today = M.todayStr();
+  M.createPlan(db, { kind: 'due', title: '已过期', due: M.addDays(today, -1) + 'T18:00' });
+  M.createPlan(db, { kind: 'due', title: '还没到', due: M.addDays(today, 2) + 'T18:00' });
+  const near = M.nearestDue(db, 3, today);
+  assert.strictEqual(near.length, 1);
+  assert.strictEqual(near[0].plan.title, '还没到');
+});
+t('完成的逾期不再算逾期', () => {
+  const db = M.newDb();
+  const today = M.todayStr();
+  const p = M.createPlan(db, { kind: 'day', title: '补完了', startDay: M.addDays(today, -2) });
+  M.setDone(db, p.id, true);
+  assert.strictEqual(M.overduePlans(db, today).length, 0);
+});
+t('planDay 给出各形态的主日期', () => {
+  const db = M.newDb();
+  const today = M.todayStr();
+  const a = M.createPlan(db, { kind: 'day', title: 'A', startDay: today });
+  const b = M.createPlan(db, { kind: 'due', title: 'B', due: '2026-12-20T18:00' });
+  const c = M.createPlan(db, { kind: 'inbox', title: 'C' });
+  assert.strictEqual(M.planDay(a), today);
+  assert.strictEqual(M.planDay(b), '2026-12-20');
+  assert.strictEqual(M.planDay(c), '');
+});
+
 console.log('\n----------------------------------------');
 console.log('通过 ' + pass + ' 项，失败 ' + fail + ' 项');
 process.exit(fail ? 1 : 0);

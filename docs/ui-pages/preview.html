@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>Daybook v2.0.2 页面参考图</title>
+<style>
+  :root{
+    --paper:#F5F6F8; --surface:#FFFFFF; --note:#EEF2F7;
+    --ink:#191B1F; --ink2:#4C5158; --mut:#8A9097;
+    --line:#E4E6EA; --line2:#D2D5DB;
+    --primary:#2C4F7C; --primary-soft:#EAF0F8;
+    --danger:#B4472F; --danger-soft:#FBEAE6;
+    --ok:#3F6B52; --ok-soft:#EAF2ED;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:#DDE1E7}
+  body{font-family:"Microsoft YaHei UI","Segoe UI","PingFang SC",sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+  .screen{width:390px;height:844px;background:var(--paper);position:relative;overflow:hidden;margin:0 auto;display:none}
+  .screen.active{display:block}
+  .status{height:40px;padding:0 20px;display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:600;color:var(--ink)}
+  .status .icons{font-size:11px;letter-spacing:2px;color:var(--ink)}
+  .content{height:732px;padding:2px 20px 96px;overflow:hidden;position:relative}
+  .top{display:flex;align-items:flex-end;justify-content:space-between;padding-top:4px}
+  h1{margin:0;font-size:27px;line-height:1.18;letter-spacing:-.6px;font-weight:650}
+  .date{font-size:13px;color:var(--mut);padding-bottom:3px}
+  .sub{font-size:13px;color:var(--mut);margin-top:7px}
+  .week{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:14px 0 4px}
+  .week div{text-align:center;font-size:10px;color:var(--mut);padding:5px 0 6px;border-radius:10px;line-height:1.2}
+  .week b{display:block;font-size:14px;font-weight:600;color:var(--ink2);margin-top:3px}
+  .week .on{background:var(--primary);color:#fff}
+  .week .on b{color:#fff}
+  .summary{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:12px;color:var(--mut)}
+  .summary strong{font-size:13px;color:var(--ink2);font-weight:600}
+  .summary .dot{width:3px;height:3px;border-radius:50%;background:var(--line2)}
+  .sec{margin-top:19px}
+  .sec-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:7px}
+  .sec-head h2{margin:0;font-size:13px;color:var(--ink2);font-weight:600;letter-spacing:.1px}
+  .sec-head .count{font-size:12px;color:var(--mut)}
+  .sec-head .link{font-size:12px;color:var(--primary);font-weight:500}
+  .list{background:var(--surface);border-radius:14px;overflow:hidden}
+  .row{display:flex;align-items:flex-start;gap:11px;padding:11px 14px;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:0}
+  .check{width:20px;height:20px;border:1.5px solid var(--line2);border-radius:6px;margin-top:2px;flex:0 0 auto;background:#fff}
+  .check.done{background:var(--primary);border-color:var(--primary);position:relative}
+  .check.done:after{content:"";position:absolute;left:5px;top:2px;width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+  .rb{flex:1;min-width:0}
+  .rt{font-size:15px;line-height:1.35;font-weight:500;color:var(--ink)}
+  .rm{font-size:12px;line-height:1.4;color:var(--mut);margin-top:2px}
+  .row.done .rt{color:var(--mut);text-decoration:line-through;text-decoration-thickness:1px}
+  .tag{display:inline-block;font-size:11px;line-height:18px;padding:0 7px;border-radius:999px;background:var(--note);color:var(--ink2);white-space:nowrap;font-weight:500}
+  .tag.primary{background:var(--primary-soft);color:var(--primary)}
+  .tag.danger{background:var(--danger-soft);color:var(--danger)}
+  .tag.ok{background:var(--ok-soft);color:var(--ok)}
+  .row-end{display:flex;align-items:center;gap:7px;margin-left:auto;padding-top:2px}
+  .chev{color:#B7BCC4;font-size:16px;line-height:1}
+  .group-row{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:var(--surface);border-radius:14px;font-size:13px;color:var(--ink2)}
+  .group-row .left{display:flex;align-items:center;gap:8px}
+  .group-row .mini{font-size:12px;color:var(--mut)}
+  .empty{background:var(--surface);border-radius:14px;padding:18px 14px;font-size:13px;color:var(--mut);line-height:1.6}
+  .tabbar{position:absolute;left:0;right:0;bottom:0;height:74px;background:#fff;border-top:1px solid var(--line);display:flex;padding:7px 6px 5px}
+  .tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--mut);font-size:10px;line-height:1}
+  .tab.on{color:var(--primary);font-weight:600}
+  .tab svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .fab{position:absolute;right:20px;bottom:90px;width:48px;height:48px;border-radius:50%;background:var(--primary);color:#fff;font-size:27px;line-height:46px;text-align:center;box-shadow:0 8px 18px rgba(44,79,124,.22);font-weight:300}
+  .seg{display:flex;background:#E9ECF1;border-radius:11px;padding:3px;margin-top:15px}
+  .seg div{flex:1;text-align:center;font-size:13px;color:var(--ink2);padding:7px 0;border-radius:8px;font-weight:500}
+  .seg .on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,23,29,.08)}
+  .seg4{margin-top:12px}
+  .seg4 div{font-size:12px}
+  .period{display:flex;align-items:center;justify-content:space-between;margin-top:13px;font-size:13px;color:var(--ink2);font-weight:500}
+  .period .arr{color:var(--mut);font-size:18px;font-weight:300;padding:0 4px}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border-radius:14px;overflow:hidden;margin-top:14px}
+  .metric{background:#fff;padding:13px 14px}
+  .metric .k{font-size:11px;color:var(--mut)}
+  .metric .v{font-size:21px;line-height:1.25;font-weight:650;letter-spacing:-.3px;margin-top:3px}
+  .metric .v small{font-size:12px;font-weight:500;color:var(--ink2);margin-left:1px}
+  .chart{background:#fff;border-radius:14px;padding:14px 14px 10px;margin-top:14px}
+  .chart-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .chart-head .t{font-size:13px;font-weight:600;color:var(--ink2)}
+  .chart-head .s{font-size:11px;color:var(--mut)}
+  .bars{display:flex;align-items:flex-end;justify-content:space-between;height:104px;padding:0 3px;border-bottom:1px solid var(--line)}
+  .bcol{width:22px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px}
+  .bcol .bar{width:14px;background:var(--primary-soft);border-radius:4px 4px 2px 2px}
+  .bcol .bar.hot{background:var(--primary)}
+  .blabels{display:flex;justify-content:space-between;padding:7px 3px 0}
+  .blabels span{width:22px;text-align:center;font-size:10px;color:var(--mut)}
+  .cat{background:#fff;border-radius:14px;padding:4px 14px;margin-top:14px}
+  .crow{padding:10px 0;border-bottom:1px solid var(--line)}
+  .crow:last-child{border-bottom:0}
+  .crow .l1{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--ink2)}
+  .crow .l1 b{font-weight:600;color:var(--ink)}
+  .crow .track{height:5px;background:#EDF0F4;border-radius:999px;margin-top:7px;overflow:hidden}
+  .crow .fill{height:100%;background:var(--primary);border-radius:999px}
+  .crow .l2{font-size:11px;color:var(--mut);margin-top:5px}
+  .sgroup{margin-top:14px}
+  .sgroup .gh{font-size:12px;color:var(--mut);margin:0 2px 6px}
+  .slist{background:#fff;border-radius:14px;overflow:hidden}
+  .srow{display:flex;align-items:center;justify-content:space-between;min-height:41px;padding:0 14px;border-bottom:1px solid var(--line);font-size:14px}
+  .srow:last-child{border-bottom:0}
+  .srow .val{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px}
+  .switch{width:36px;height:21px;border-radius:999px;background:var(--primary);position:relative}
+  .switch:after{content:"";position:absolute;right:2px;top:2px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18)}
+  .foot{text-align:center;font-size:11px;color:var(--mut);padding:16px 0 4px}
+  /* timeline */
+  .tl{background:#fff;border-radius:14px;padding:4px 14px;margin-top:14px}
+  .tl-row{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);position:relative}
+  .tl-row:last-child{border-bottom:0}
+  .tl-time{width:38px;flex:0 0 auto;font-size:11px;color:var(--mut);padding-top:2px;font-variant-numeric:tabular-nums}
+  .tl-dot{width:7px;height:7px;border-radius:50%;background:var(--primary);margin-top:6px;flex:0 0 auto;position:relative;z-index:1}
+  .tl-body{flex:1;min-width:0}
+  .tl-title{font-size:14px;font-weight:500;line-height:1.35}
+  .tl-meta{font-size:11px;color:var(--mut);margin-top:3px;line-height:1.45}
+  .tl-note{background:var(--note);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--ink2);line-height:1.55;margin-top:5px}
+  /* overdue sheet */
+  .dim{position:absolute;inset:0;background:rgba(20,23,29,.35)}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-radius:18px 18px 0 0;padding:10px 18px 24px;box-shadow:0 -8px 28px rgba(20,23,29,.16)}
+  .grab{width:36px;height:4px;border-radius:99px;background:#D9DDE4;margin:0 auto 14px}
+  .sheet h3{margin:0;font-size:19px;letter-spacing:-.2px}
+  .sheet .desc{font-size:12px;color:var(--mut);line-height:1.55;margin:5px 0 12px}
+  .orow{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-top:1px solid var(--line)}
+  .orow .rt{font-size:14px}
+  .orow .rm{font-size:11px}
+  .oa{display:flex;gap:7px;margin-top:8px}
+  .btn{font-size:12px;padding:6px 10px;border-radius:8px;background:var(--primary);color:#fff;font-weight:500;line-height:1}
+  .btn.ghost{background:#fff;color:var(--ink2);border:1px solid var(--line2)}
+  .sheet-foot{margin-top:12px;text-align:center;font-size:12px;color:var(--mut)}
+  .hint{font-size:11px;color:var(--mut);margin-top:9px;line-height:1.5}
+  /* detail */
+  .sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .sheet-head h3{margin:0;font-size:20px}
+  .sheet-head .x{font-size:22px;color:var(--mut);font-weight:300}
+  .field{margin-top:13px}
+  .field label{display:block;font-size:11px;color:var(--mut);margin-bottom:6px}
+  .input,.textarea{background:#F7F8FA;border:1px solid var(--line);border-radius:10px;padding:10px 11px;font-size:14px;color:var(--ink);line-height:1.4}
+  .textarea{min-height:58px;color:var(--ink2);font-size:13px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .chip{font-size:12px;padding:6px 11px;border-radius:8px;background:#F2F4F7;color:var(--ink2)}
+  .chip.on{background:var(--primary);color:#fff}
+  .formrow{display:flex;align-items:center;justify-content:space-between;min-height:45px;border-bottom:1px solid var(--line);font-size:14px}
+  .formrow .v{font-size:13px;color:var(--ink2)}
+  .save{margin-top:18px;height:44px;border-radius:11px;background:var(--primary);color:#fff;text-align:center;line-height:44px;font-size:15px;font-weight:600}
+</style>
+</head>
+<body>
+
+<!-- 今天 -->
+<section class="screen" id="today">
+  <div class="status"><span>9:41</span><span class="icons">▮▮▮  ▮</span></div>
+  <div class="content">
+    <div class="top"><h1>今天</h1><div class="date">12月6日 周日</div></div>
+    <div class="week">
+      <div>一<b>1</b></div><div>二<b>2</b></div><div>三<b>3</b></div><div>四<b>4</b></div><div>五<b>5</b></div><div class="on">六<b>6</b></div><div>日<b>7</b></div>
+    </div>
+    <div class="summary"><strong>完成 1 / 3</strong><span class="dot"></span><span>专注 1 小时 20 分</span></div>
+
+    <div class="sec">
+      <div class="sec-head"><h2>今日计划</h2><span class="count">3 件</span></div>
+      <div class="list">
+        <div class="row"><span class="check done"></span><div class="rb"><div class="rt">写周报</div><div class="rm">09:30 – 10:30 · 已计时 1 小时</div></div><span class="tag ok">完成</span></div>
+        <div class="row"><span class="check"></span><div class="rb"><div class="rt">买菜</div><div class="rm">无具体时间</div></div><span class="tag">临时</span></div>
+        <div class="row"><span class="check"></span><div class="rb"><div class="rt">陪家人吃晚饭</div><div class="rm">18:30</div></div><span class="chev">›</span></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-head"><h2>最近截止</h2><span class="count">2 条</span></div>
+      <div class="list">
+        <div class="row"><span class="check"></span><div class="rb"><div class="rt">交电费</div><div class="rm">今天 18:00 · 还有 5 小时</div></div><span class="tag primary">今天</span></div>
+        <div class="row"><span class="check"></span><div class="rb"><div class="rt">课程设计答辩</div><div class="rm">12月10日 · 还有 4 天</div></div><span class="tag">4 天</span></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="group-row"><div class="left"><span>长期进行中</span><span class="mini">2 条</span></div><span class="link" style="font-size:12px;color:var(--primary)">展开</span></div>
+    </div>
+  </div>
+  <div class="fab">＋</div>
+  <div class="tabbar" data-active="today"></div>
+</section>
+
+<!-- 任务 -->
+<section class="screen" id="tasks">
+  <div class="status"><span>9:41</span><span class="icons">▮▮▮  ▮</span></div>
+  <div class="content">
+    <div class="top"><h1>任务</h1><div class="date">8 条计划</div></div>
+    <div class="seg seg4"><div>待办</div><div>待办集</div><div class="on">截止</div></div>
+
+    <div class="sec" style="margin-top:16px">
+      <div class="sec-head"><h2 style="color:var(--danger)">逾期 2</h2><span class="count">2 条</span></div>
+      <div class="list">
+        <div class="row"><span class="check"></span><div class="rb"><div class="rt">报名截止</div><div class="rm">12月4日 · 已过 2 天</div></div><span class="tag danger">逾期</span></div>
+        <div class="row"><span class="check"></span><div class="rb"><div class="rt">交材料</div><div class="rm">12月5日 · 已过 1 天</div></div><span class="tag danger">逾期</span></div>
+      </div>
+    </div>
+
+    <div class="sec" style="margin-top:15px">
+      <div class="sec-head"><h2>今天</h2><span class="count">1 件</span></div>
+      <div class="list">
+        <div class="row"><span class="check"></span><div class="rb"><div class="rt">交电费</div><div class="rm">今天 18:00 · 还有 5 小时</div></div><span class="tag primary">今天</span></div>
+      </div>
+    </div>
+
+    <div class="sec" style="margin-top:15px">
+      <div class="sec-head"><h2>接下来</h2><span class="count">2 件</span></div>
+      <div class="list">
+        <div class="row"><span class="check"></span><div class="rb"><div class="rt">课程设计答辩</div><div class="rm">12月10日 · 还有 4 天</div></div><span class="tag">4 天</span></div>
+        <div class="row"><span class="check"></span><div class="rb"><div class="rt">旅行订票</div><div class="rm">12月15日 · 还有 9 天</div></div><span class="tag">9 天</span></div>
+      </div>
+    </div>
+
+    <div class="sec" style="margin-top:15px">
+      <div class="group-row"><div class="left"><span>已完成</span><span class="mini">3 条</span></div><span style="font-size:16px;color:#B7BCC4">›</span></div>
+    </div>
+  </div>
+  <div class="fab">＋</div>
+  <div class="tabbar" data-active="tasks"></div>
+</section>
+
+<!-- 记录 -->
+<section class="screen" id="record">
+  <div class="status"><span>9:41</span><span class="icons">▮▮▮  ▮</span></div>
+  <div class="content">
+    <div class="top"><h1>记录</h1><div class="date">时间与随手记</div></div>
+    <div class="seg"><div class="on">时间线</div><div>回顾</div></div>
+
+    <div class="sec" style="margin-top:17px">
+      <div class="sec-head"><h2>今天</h2><span class="count">12月6日 · 周日</span></div>
+      <div class="tl">
+        <div class="tl-row"><div class="tl-time">09:30</div><span class="tl-dot"></span><div class="tl-body"><div class="tl-title">写周报</div><div class="tl-meta">09:30 – 10:30 · 1 小时</div></div></div>
+        <div class="tl-row"><div class="tl-time">12:40</div><span class="tl-dot"></span><div class="tl-body"><div class="tl-title">打包</div><div class="tl-meta">12:40 – 13:18 · 38 分</div></div></div>
+        <div class="tl-row"><div class="tl-time">15:10</div><span class="tl-dot" style="background:#8A9097"></span><div class="tl-body"><div class="tl-title">随手记</div><div class="tl-note">把答辩 PPT 的目录改成三段：现状、方法、结果。</div></div></div>
+        <div class="tl-row"><div class="tl-time">18:20</div><span class="tl-dot"></span><div class="tl-body"><div class="tl-title">买菜</div><div class="tl-meta">18:20 – 18:45 · 25 分</div></div></div>
+      </div>
+    </div>
+
+    <div class="sec" style="margin-top:15px">
+      <div class="sec-head"><h2>昨天</h2><span class="count">12月5日</span></div>
+      <div class="tl" style="margin-top:0">
+        <div class="tl-row"><div class="tl-time">20:10</div><span class="tl-dot"></span><div class="tl-body"><div class="tl-title">整理报名材料</div><div class="tl-meta">20:10 – 20:55 · 45 分</div></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="fab">＋</div>
+  <div class="tabbar" data-active="record"></div>
+</section>
+
+<!-- 统计 -->
+<section class="screen" id="stats">
+  <div class="status"><span>9:41</span><span class="icons">▮▮▮  ▮</span></div>
+  <div class="content">
+    <div class="top"><h1>统计</h1><div class="date">12月1日 – 12月7日</div></div>
+    <div class="seg seg4"><div>日</div><div class="on">周</div><div>月</div><div>年</div></div>
+    <div class="period"><span class="arr">‹</span><span>12月1日 – 12月7日</span><span class="arr">›</span></div>
+
+    <div class="metrics">
+      <div class="metric"><div class="k">总时长</div><div class="v">12<small>小时</small>40<small>分</small></div></div>
+      <div class="metric"><div class="k">完成率</div><div class="v">68<small>%</small></div></div>
+      <div class="metric"><div class="k">活跃天数</div><div class="v">6<small>天</small></div></div>
+      <div class="metric"><div class="k">连续天数</div><div class="v">3<small>天</small></div></div>
+    </div>
+
+    <div class="chart">
+      <div class="chart-head"><span class="t">每日时长</span><span class="s">目标 2 小时</span></div>
+      <div class="bars">
+        <div class="bcol"><div class="bar" style="height:34%"></div></div>
+        <div class="bcol"><div class="bar" style="height:52%"></div></div>
+        <div class="bcol"><div class="bar" style="height:24%"></div></div>
+        <div class="bcol"><div class="bar" style="height:46%"></div></div>
+        <div class="bcol"><div class="bar hot" style="height:78%"></div></div>
+        <div class="bcol"><div class="bar hot" style="height:64%"></div></div>
+        <div class="bcol"><div class="bar" style="height:40%"></div></div>
+      </div>
+      <div class="blabels"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+    </div>
+
+    <div class="cat">
+      <div class="crow"><div class="l1"><b>学习</b><span>46%</span></div><div class="track"><div class="fill" style="width:46%"></div></div><div class="l2">4 次 · 5 小时 48 分</div></div>
+      <div class="crow"><div class="l1"><b>工作</b><span>32%</span></div><div class="track"><div class="fill" style="width:32%;opacity:.7"></div></div><div class="l2">2 次 · 4 小时 02 分</div></div>
+      <div class="crow"><div class="l1"><b>生活</b><span>22%</span></div><div class="track"><div class="fill" style="width:22%;opacity:.45"></div></div><div class="l2">5 次 · 2 小时 50 分</div></div>
+    </div>
+  </div>
+  <div class="tabbar" data-active="stats"></div>
+</section>
+
+<!-- 设置 -->
+<section class="screen" id="settings">
+  <div class="status"><span>9:41</span><span class="icons">▮▮▮  ▮</span></div>
+  <div class="content">
+    <div class="top"><h1>设置</h1><div class="date">Android 客户端</div></div>
+
+    <div class="sgroup">
+      <div class="gh">外观</div>
+      <div class="slist">
+        <div class="srow"><span>皮肤</span><span class="val">扁平 · 纸白 <span class="chev">›</span></span></div>
+        <div class="srow"><span>昵称</span><span class="val">未设置 <span class="chev">›</span></span></div>
+      </div>
+    </div>
+
+    <div class="sgroup">
+      <div class="gh">计划</div>
+      <div class="slist">
+        <div class="srow"><span>每日容量</span><span class="val">未设置 <span class="chev">›</span></span></div>
+        <div class="srow"><span>一周开始</span><span class="val">周一 <span class="chev">›</span></span></div>
+        <div class="srow"><span>提醒</span><span class="switch"></span></div>
+        <div class="srow"><span>提前提醒</span><span class="val">10 分钟 <span class="chev">›</span></span></div>
+      </div>
+    </div>
+
+    <div class="sgroup">
+      <div class="gh">数据</div>
+      <div class="slist">
+        <div class="srow"><span>导出备份</span><span class="val"><span class="chev">›</span></span></div>
+        <div class="srow"><span>导入备份</span><span class="val"><span class="chev">›</span></span></div>
+        <div class="srow"><span>迁移向导</span><span class="val">从 1.x 迁移 <span class="chev">›</span></span></div>
+      </div>
+    </div>
+
+    <div class="sgroup">
+      <div class="gh">应用</div>
+      <div class="slist">
+        <div class="srow"><span>版本</span><span class="val">2.0.2</span></div>
+        <div class="srow"><span>检查更新</span><span class="val">已是最新 <span class="chev">›</span></span></div>
+        <div class="srow"><span>局域网同步</span><span class="val">仅 App 内可用 <span class="chev">›</span></span></div>
+      </div>
+    </div>
+    <div class="foot">每日计划 2.0.2 · 数据只存在本机</div>
+  </div>
+  <div class="tabbar" data-active="settings"></div>
+</section>
+
+<!-- 逾期处理浮层 -->
+<section class="screen" id="overdue">
+  <div class="status"><span>9:41</span><span class="icons">▮▮▮  ▮</span></div>
+  <div class="dim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <h3>逾期 2 条</h3>
+    <div class="desc">它们不会自动进入今天。只有你点“加入今天”，才会出现在今天页。</div>
+    <div class="orow"><span class="check"></span><div class="rb"><div class="rt">报名截止</div><div class="rm">原定 12月4日 · 已过 2 天</div><div class="oa"><span class="btn">加入今天</span><span class="btn ghost">改期</span><span class="btn ghost">查看</span></div></div></div>
+    <div class="orow"><span class="check"></span><div class="rb"><div class="rt">交材料</div><div class="rm">原定 12月5日 · 已过 1 天</div><div class="oa"><span class="btn">加入今天</span><span class="btn ghost">改期</span><span class="btn ghost">查看</span></div></div></div>
+    <div class="sheet-foot">关闭</div>
+  </div>
+</section>
+
+<!-- 详情 / 新建浮层 -->
+<section class="screen" id="detail">
+  <div class="status"><span>9:41</span><span class="icons">▮▮▮  ▮</span></div>
+  <div class="dim"></div>
+  <div class="sheet" style="top:64px;bottom:0;padding:10px 20px 26px;border-radius:18px 18px 0 0">
+    <div class="grab"></div>
+    <div class="sheet-head"><h3>编辑计划</h3><span class="x">×</span></div>
+    <div class="field"><label>标题</label><div class="input">写周报</div></div>
+    <div class="chips"><span class="chip on">今日</span><span class="chip">长期</span><span class="chip">截止</span><span class="chip">待办集</span><span class="chip">待办</span></div>
+    <div style="margin-top:12px">
+      <div class="formrow"><span>日期</span><span class="v">12月6日 周日</span></div>
+      <div class="formrow"><span>时间</span><span class="v">09:30 – 10:30</span></div>
+      <div class="formrow"><span>所属集</span><span class="v">工作</span></div>
+    </div>
+    <div class="field"><label>备注</label><div class="textarea">把本周的进展、风险和下周计划整理成三段。</div></div>
+    <div class="formrow"><span>提醒</span><span class="switch"></span></div>
+    <div class="save">保存</div>
+    <div class="hint">逾期任务也可以在这里把日期改到今天；保存后才会进入今天页。</div>
+  </div>
+</section>
+
+<script>
+  const tabs = [
+    {id:'today', label:'今天', icon:'<path d="M4 5.5h16v15H4z"/><path d="M8 3v5M16 3v5M4 10h16"/>'},
+    {id:'tasks', label:'任务', icon:'<path d="M9 5h11M9 12h11M9 19h11"/><path d="M4 5l1.4 1.4L8 3.8M4 12l1.4 1.4L8 10.8M4 19l1.4 1.4L8 17.8"/>'},
+    {id:'record', label:'记录', icon:'<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>'},
+    {id:'stats', label:'统计', icon:'<path d="M5 19V9M12 19V5M19 19v-7"/>'},
+    {id:'settings', label:'设置', icon:'<circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/>'}
+  ];
+  document.querySelectorAll('.tabbar').forEach(bar => {
+    const active = bar.dataset.active;
+    bar.innerHTML = tabs.map(t => `<div class="tab${t.id===active?' on':''}"><svg viewBox="0 0 24 24">${t.icon}</svg><span>${t.label}</span></div>`).join('');
+  });
+  const page = new URLSearchParams(location.search).get('p') || 'today';
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === page));
+</script>
+</body>
+</html>
