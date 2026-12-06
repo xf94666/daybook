@@ -25,7 +25,8 @@
     if (!v) return null;
     const s = String(v);
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-    if (/^\d{4}-\d{2}-\d{2}[T ]/.test(s)) return s.slice(0, 10);
+    // 本地字符串（无时区）直接取日期；带 Z / 偏移的按本地时区换算
+    if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(s)) return s.slice(0, 10);
     const d = new Date(s);
     return isNaN(d.getTime()) ? null : ymd(d);
   }
@@ -33,7 +34,7 @@
   function hhmm(v) {
     if (!v) return '';
     const s = String(v);
-    if (s.length >= 16 && s[10] === 'T') return s.slice(11, 16);
+    if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?$/.test(s)) return s.slice(11, 16);
     const d = new Date(s);
     if (isNaN(d.getTime())) return '';
     return pad(d.getHours()) + ':' + pad(d.getMinutes());
@@ -220,6 +221,13 @@
     db.plans.forEach((p) => {
       if (p.parentId && !ids.has(p.parentId)) p.parentId = null;
       if (p.kind === 'project') p.parentId = null;
+    });
+    // 父被软删而子还活着：子跟着标删，避免孤儿
+    const byId = new Map(db.plans.map((p) => [p.id, p]));
+    db.plans.forEach((p) => {
+      if (!p.parentId) return;
+      const parent = byId.get(p.parentId);
+      if (parent && parent.deletedAt && !p.deletedAt) p.deletedAt = parent.deletedAt;
     });
     db.plans.forEach((p) => {
       let depth = 0, cur = p, guard = 0;

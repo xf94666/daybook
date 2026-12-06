@@ -1,13 +1,13 @@
 {
   "name": "每日计划",
   "short_name": "每日计划",
-  "description": "以天为单位的极简计划本，数据只存在本机",
+  "description": "以天为单位的计划本：今天 / 任务 / 记录 / 统计，数据只存在本机",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f6f2ea",
-  "theme_color": "#f6f2ea",
+  "background_color": "#F5F6F8",
+  "theme_color": "#F5F6F8",
   "lang": "zh-CN",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
