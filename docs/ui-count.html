@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F6F8FC">
+<title>方向示例 v4 · 倒计时</title>
+<style>
+:root{
+  --paper:#F6F8FC; --surface:#FFFFFF; --note:#E9EEF8;
+  --ink:#14171D; --ink2:#4A5260; --mut:#8792A3;
+  --line:#E3E8F1; --line2:#D3DAE6;
+  --accent:#2C5AA8; --accent-s:#E7EEFA; --danger:#B4472F; --ok:#3F6B52;
+  --t1:18px; --t2:16px; --t3:13px; --t4:12px; --t5:11px;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+  --r1:8px; --r2:14px; --r3:999px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{
+  background:var(--paper);color:var(--ink);
+  font:var(--t2)/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:520px;margin:0 auto;padding:0 var(--s4) 92px}
+
+/* 页头 */
+.head{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:calc(env(safe-area-inset-top) + 20px) 0 var(--s4);
+}
+.head h1{margin:0;font-size:var(--t1);font-weight:600;letter-spacing:-.2px}
+.head button{
+  width:34px;height:34px;border:1px solid var(--line);background:var(--surface);padding:0;
+  color:var(--ink2);display:flex;align-items:center;justify-content:center;border-radius:var(--r1);
+}
+.head button:active{background:var(--note)}
+.head button svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round}
+
+/* ═══ 一屏只有一个「块」：它是这页的焦点。其余全部是行 ═══ */
+.next{
+  display:flex;align-items:center;gap:var(--s3);
+  background:var(--note);border-radius:var(--r2);padding:var(--s4);
+}
+.next .body{flex:1;min-width:0}
+.next .k{font-size:var(--t5);color:var(--mut);letter-spacing:.6px}
+.next .t{margin-top:3px;font-size:var(--t1);font-weight:600;letter-spacing:-.2px;line-height:1.25}
+.next .m{
+  display:flex;align-items:center;gap:5px;margin-top:4px;
+  font-size:var(--t3);color:var(--ink2);font-variant-numeric:tabular-nums;
+}
+.next .m svg{width:13px;height:13px;stroke:var(--mut);stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.next .n{flex:none;display:flex;align-items:baseline;gap:2px;color:var(--accent)}
+.next .n b{font-size:28px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.8px}
+.next .n i{font-style:normal;font-size:var(--t3);color:var(--mut);letter-spacing:0}
+
+/* 组标题 */
+.sect{
+  display:flex;align-items:center;gap:var(--s2);margin:var(--s5) 0 0;padding-bottom:var(--s1);
+  font-size:var(--t5);font-weight:500;color:var(--mut);letter-spacing:.6px;
+}
+.sect s{flex:1;height:1px;background:var(--line);text-decoration:none}
+
+/* 行：比 v3 紧一档，一屏能多放一条，页面就不空 */
+.crow{
+  display:flex;align-items:center;gap:var(--s3);padding:14px 0;
+  border-bottom:1px solid var(--line);
+}
+.crow:active{background:#FFFFFF}
+.crow .main{flex:1;min-width:0}
+.crow .t{font-size:var(--t2);line-height:1.4;letter-spacing:-.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crow .s{margin-top:2px;font-size:var(--t3);color:var(--mut);font-variant-numeric:tabular-nums}
+
+/* 右侧定宽簇：铃铛 + 数字。宽度锁死，数字才会成一条竖列 */
+.rt{flex:none;width:96px;display:flex;align-items:center;justify-content:flex-end;gap:var(--s2)}
+.bell{flex:none;width:15px;height:15px;stroke:var(--mut);stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.bell.off{visibility:hidden}
+.d{font-size:var(--t2);font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.2px;white-space:nowrap}
+.d i{font-style:normal;font-size:var(--t5);font-weight:400;color:var(--mut);margin-left:2px;letter-spacing:0}
+.d.soon{color:var(--accent)}
+.d.over{color:var(--danger)}
+.d.over i{color:var(--danger)}
+
+/* 已完成 */
+.fold{
+  display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;
+  padding:var(--s4) 0 var(--s1);font:inherit;font-size:var(--t5);font-weight:500;
+  color:var(--mut);letter-spacing:.6px;
+}
+.fold svg{width:14px;height:14px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.crow.done .t,.crow.done .s{color:#8792A3}
+.crow.done .t{text-decoration:line-through;text-decoration-color:#D3DAE6;text-decoration-thickness:1px}
+.crow.done .d{font-size:var(--t5);font-weight:400;letter-spacing:0;color:#8792A3}
+
+/* 底部 */
+.tabs{
+  position:fixed;left:0;right:0;bottom:0;z-index:3;background:var(--paper);
+  border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);
+}
+.tabs .in{max-width:520px;margin:0 auto;display:flex}
+.tab{
+  flex:1;border:0;background:none;padding:6px 0 7px;display:flex;flex-direction:column;
+  align-items:center;gap:3px;color:#8792A3;font:inherit;font-size:var(--t5);letter-spacing:.2px;
+}
+.tab svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.tab.on{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="head">
+    <h1>倒计时</h1>
+    <button aria-label="新建倒计时"><svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></svg></button>
+  </div>
+
+  <!-- 唯一的块：下一个 -->
+  <div class="next">
+    <div class="body">
+      <div class="k">下一个</div>
+      <div class="t">交房租</div>
+      <div class="m">12月5日 周六
+        <svg viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg>
+      </div>
+    </div>
+    <div class="n"><b>3</b><i>天</i></div>
+  </div>
+
+  <div class="sect">之后 5 个<s></s></div>
+
+  <div class="crow">
+    <div class="main">
+      <div class="t">项目上线</div>
+      <div class="s">12月11日 周五</div>
+    </div>
+    <div class="rt">
+      <svg class="bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg>
+      <div class="d">9<i>天</i></div>
+    </div>
+  </div>
+
+  <div class="crow">
+    <div class="main">
+      <div class="t">年度体检</div>
+      <div class="s">12月25日 周五</div>
+    </div>
+    <div class="rt">
+      <svg class="bell off" viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg>
+      <div class="d">23<i>天</i></div>
+    </div>
+  </div>
+
+  <div class="crow">
+    <div class="main">
+      <div class="t">老婆生日</div>
+      <div class="s">1月6日 周三</div>
+    </div>
+    <div class="rt">
+      <svg class="bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg>
+      <div class="d">35<i>天</i></div>
+    </div>
+  </div>
+
+  <div class="crow">
+    <div class="main">
+      <div class="t">车险到期</div>
+      <div class="s">1月29日 周四</div>
+    </div>
+    <div class="rt">
+      <svg class="bell off" viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg>
+      <div class="d">58<i>天</i></div>
+    </div>
+  </div>
+
+  <div class="crow">
+    <div class="main">
+      <div class="t">年假清零</div>
+      <div class="s">3月31日 周二</div>
+    </div>
+    <div class="rt">
+      <svg class="bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg>
+      <div class="d">119<i>天</i></div>
+    </div>
+  </div>
+
+  <button class="fold">
+    <svg viewBox="0 0 24 24"><path d="M6 14.5l6-6 6 6"/></svg>
+    已完成 1
+  </button>
+
+  <div class="crow done">
+    <div class="main">
+      <div class="t">读书会分享</div>
+      <div class="s">11月30日 周一</div>
+    </div>
+    <div class="rt"><div class="d">已完成</div></div>
+  </div>
+
+</div>
+
+<div class="tabs">
+  <div class="in">
+    <button class="tab">
+      <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="16" rx="3.5"/><path d="M8 3v3.2M16 3v3.2M3.5 9.2h17"/></svg>
+      <span>今天</span>
+    </button>
+    <button class="tab">
+      <svg viewBox="0 0 24 24"><path d="M7 4.6v14.8"/><circle cx="7" cy="7.4" r="1.9"/><circle cx="7" cy="16.6" r="1.9"/><path d="M11.4 7.4h8M11.4 16.6h5.6"/></svg>
+      <span>时间线</span>
+    </button>
+    <button class="tab on">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="13.4" r="7.2"/><path d="M12 9.8v3.8l2.5 1.5M9.7 3.4h4.6M12 3.4v2.6"/></svg>
+      <span>倒计时</span>
+    </button>
+    <button class="tab">
+      <svg viewBox="0 0 24 24"><path d="M4.5 7h15M4.5 12h15M4.5 17h8"/><circle cx="18.4" cy="17" r="1.9"/></svg>
+      <span>回顾</span>
+    </button>
+    <button class="tab">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6"/><path d="M12 4.2l.9 2a6 6 0 0 1 1.9.8l2.1-.8 1.8 1.8-.8 2.1a6 6 0 0 1 .8 1.9l2 .9v2.4l-2 .9a6 6 0 0 1-.8 1.9l.8 2.1-1.8 1.8-2.1-.8a6 6 0 0 1-1.9.8l-.9 2h-2.4l-.9-2a6 6 0 0 1-1.9-.8l-2.1.8-1.8-1.8.8-2.1a6 6 0 0 1-.8-1.9l-2-.9v-2.4l2-.9a6 6 0 0 1 .8-1.9l-.8-2.1L6.9 6l2.1.8a6 6 0 0 1 1.9-.8l.9-2z"/></svg>
+      <span>设置</span>
+    </button>
+  </div>
+</div>
+</body>
+</html>

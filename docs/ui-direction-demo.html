@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F6F8FC">
+<title>方向示例 v2 · 今天</title>
+<style>
+:root{
+  /* 12 个基色，多一个都不许加 */
+  --paper:#F6F8FC;
+  --surface:#FFFFFF;
+  --note:#E9EEF8;      /* 「不是任务」的材料：小结、空状态共用 */
+  --ink:#14171D;
+  --ink2:#4A5260;
+  --mut:#8792A3;
+  --line:#E3E8F1;
+  --line2:#D3DAE6;
+  --accent:#2C5AA8;
+  --accent-s:#E7EEFA;
+  --danger:#B4472F;
+  --ok:#3F6B52;
+  /* 6 档字号 */
+  --t1:18px; --t2:16px; --t3:13px; --t4:12px; --t5:11px;
+  /* 间距：4 的倍数 */
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
+  /* 3 档圆角 + 1 档浮层阴影 */
+  --r1:8px; --r2:14px; --r3:999px;
+  --sh:0 12px 32px -16px rgba(20,20,20,.28);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{
+  background:var(--paper);color:var(--ink);
+  font:var(--t2)/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:520px;margin:0 auto;padding:0 var(--s4) 128px}
+
+/* ═══ 一周条：替掉 ‹ › 翻页。翻页不知道翻到哪天，一周条一眼看见位置 ═══ */
+.week{
+  display:flex;align-items:flex-end;gap:2px;
+  padding:calc(env(safe-area-inset-top) + 14px) 0 var(--s3);
+}
+.wd{
+  flex:1;min-width:0;border:0;background:none;padding:0;font:inherit;
+  display:flex;flex-direction:column;align-items:center;gap:5px;color:var(--mut);
+}
+.wd i{font-style:normal;font-size:var(--t5);letter-spacing:.5px;line-height:1}
+.wd b{
+  width:30px;height:30px;border-radius:var(--r3);display:flex;align-items:center;justify-content:center;
+  font-size:var(--t2);font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:-.2px;
+}
+.wd.has b{color:var(--ink)}
+.wd.on{color:var(--accent)}
+.wd.on b{background:var(--accent);color:#FFFFFF;font-weight:600}
+.wd:active b{background:var(--note)}
+.wcal{
+  flex:none;width:34px;height:34px;margin-left:var(--s1);border:0;background:none;padding:0;
+  display:flex;align-items:center;justify-content:center;color:var(--mut);border-radius:var(--r1);
+}
+.wcal svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round}
+
+/* ═══ 当天抬头：一行说完「哪天 + 还剩几件」，不再单独占一张进度卡 ═══ */
+.lead{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);padding:0 0 var(--s2)}
+.lead h1{margin:0;font-size:var(--t1);font-weight:600;letter-spacing:-.3px}
+.lead h1 em{font-style:normal;font-weight:400;font-size:var(--t3);color:var(--mut);margin-left:var(--s2);letter-spacing:0}
+.lead .left{font-size:var(--t4);color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ═══ 列表：任务之间只有 1px 线，没有卡、没有阴影 ═══ */
+.tasks{margin-top:var(--s1)}
+.task{
+  display:flex;align-items:flex-start;gap:var(--s3);padding:var(--s3) 0;
+  border-bottom:1px solid var(--line);
+}
+.tk{
+  flex:none;width:22px;height:22px;margin-top:1px;border-radius:50%;padding:0;
+  border:1.5px solid #D3DAE6;background:transparent;position:relative;
+  transition:border-color .15s,background .15s;
+}
+.tk[aria-checked="true"]{background:var(--ink);border-color:var(--ink)}
+.tk[aria-checked="true"]::after{
+  content:"";position:absolute;left:7px;top:4px;width:4.5px;height:8px;
+  border:solid #FFFFFF;border-width:0 1.5px 1.5px 0;transform:rotate(42deg);
+}
+.tk:active{border-color:var(--ink)}
+.tx{flex:1;min-width:0;font-size:var(--t2);line-height:1.5;padding-top:1px;word-break:break-word}
+.task.done .tx{color:#8792A3;text-decoration:line-through;text-decoration-color:#D3DAE6;text-decoration-thickness:1px}
+.more{flex:none;width:26px;height:26px;margin-top:-2px;border:0;background:none;padding:0;color:#8792A3;border-radius:var(--r1)}
+.more svg{width:15px;height:15px;fill:currentColor;display:block;margin:0 auto}
+
+/* 组标题：把「待办」和「已完成」在结构上分开，而不是靠删除线让人自己认 */
+.grp{
+  display:flex;align-items:center;gap:var(--s2);margin:var(--s5) 0 0;padding:0 0 var(--s1);
+  font-size:var(--t5);font-weight:500;color:var(--mut);letter-spacing:.6px;
+}
+.grp s{flex:1;height:1px;background:var(--line);text-decoration:none}
+
+.add{
+  display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;
+  padding:var(--s3) 0 var(--s4);font:inherit;font-size:var(--t3);color:var(--mut);
+}
+.add b{font-weight:400;font-size:18px;line-height:1;color:#8792A3;margin-top:-1px}
+
+/* 「接下来」：把倒计时里最近的一件接到今天页，页面不再是断的 */
+.next{
+  display:flex;align-items:center;gap:var(--s2);margin-top:var(--s3);
+  padding:var(--s3) 0;border-top:1px solid var(--line);color:var(--mut);
+  font-size:var(--t3);text-decoration:none;
+}
+.next .nl{flex:none;font-size:var(--t5);letter-spacing:.6px}
+.next .nt{flex:1;min-width:0;font-size:var(--t3);color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.next .nd{flex:none;font-variant-numeric:tabular-nums;color:var(--accent);font-weight:500}
+.next svg{flex:none;width:15px;height:15px;stroke:var(--line2);stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+
+/* ═══ 小结：换材料而不是加阴影。它是「记录」，不是「待办」 ═══ */
+.note{
+  margin-top:var(--s5);background:var(--note);border-radius:var(--r2);padding:var(--s3) var(--s4) var(--s4);
+}
+.note .nh{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:var(--s2)}
+.note .nh b{font-size:var(--t3);font-weight:600;letter-spacing:.3px;color:var(--ink2)}
+.note .nh i{font-style:normal;font-size:var(--t5);color:var(--mut);font-variant-numeric:tabular-nums}
+.note p{margin:0;font-size:var(--t3);line-height:1.75;color:var(--ink2)}
+
+/* ═══ 底部：输入条 + 底栏合成一整块，只留一条线 ═══ */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:3;background:var(--paper)}
+.dock .in{max-width:520px;margin:0 auto}
+.composer{display:flex;align-items:center;gap:var(--s2);padding:var(--s2) var(--s4);border-top:1px solid var(--line)}
+.composer input{
+  flex:1;min-width:0;border:0;background:none;font:inherit;font-size:var(--t2);
+  padding:9px 0;color:var(--ink);outline:none;
+}
+.composer input::placeholder{color:#8792A3}
+.send{
+  flex:none;width:32px;height:32px;border:0;border-radius:50%;background:var(--accent);
+  display:flex;align-items:center;justify-content:center;
+}
+.send svg{width:17px;height:17px;stroke:#FFFFFF;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+
+.tabs{display:flex;padding-bottom:env(safe-area-inset-bottom)}
+.tab{
+  flex:1;border:0;background:none;padding:6px 0 7px;display:flex;flex-direction:column;
+  align-items:center;gap:3px;color:#8792A3;font:inherit;font-size:var(--t5);letter-spacing:.2px;
+}
+.tab svg{width:22px;height:22px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.tab.on{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 一周条 -->
+  <div class="week">
+    <button class="wd has"><i>一</i><b>30</b></button>
+    <button class="wd has"><i>二</i><b>1</b></button>
+    <button class="wd on"><i>三</i><b>2</b></button>
+    <button class="wd"><i>四</i><b>3</b></button>
+    <button class="wd"><i>五</i><b>4</b></button>
+    <button class="wd"><i>六</i><b>5</b></button>
+    <button class="wd"><i>日</i><b>6</b></button>
+    <button class="wcal" aria-label="打开日历">
+      <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v3.4M16 3v3.4M3.5 10h17"/></svg>
+    </button>
+  </div>
+
+  <!-- 抬头 -->
+  <div class="lead">
+    <h1>12月2日<em>周三</em></h1>
+    <span class="left">还剩 3 件</span>
+  </div>
+
+  <!-- 待办 -->
+  <div class="tasks">
+    <div class="task">
+      <button class="tk" aria-checked="false" aria-label="未完成"></button>
+      <div class="tx">整理本周需求，定下优先级</div>
+      <button class="more" aria-label="更多"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>
+    </div>
+    <div class="task">
+      <button class="tk" aria-checked="false" aria-label="未完成"></button>
+      <div class="tx">给服务器加监控告警</div>
+      <button class="more" aria-label="更多"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>
+    </div>
+    <div class="task">
+      <button class="tk" aria-checked="false" aria-label="未完成"></button>
+      <div class="tx">把上周的复盘补完</div>
+      <button class="more" aria-label="更多"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>
+    </div>
+    <button class="add"><b>＋</b>再加一件</button>
+  </div>
+
+  <!-- 已完成 -->
+  <div class="grp">已完成 2<s></s></div>
+  <div class="tasks">
+    <div class="task done">
+      <button class="tk" aria-checked="true" aria-label="已完成"></button>
+      <div class="tx">陪家人吃晚饭</div>
+      <button class="more" aria-label="更多"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>
+    </div>
+    <div class="task done">
+      <button class="tk" aria-checked="true" aria-label="已完成"></button>
+      <div class="tx">看一章《设计数据密集型应用》</div>
+      <button class="more" aria-label="更多"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>
+    </div>
+  </div>
+
+  <!-- 接下来：最近的一个倒计时 -->
+  <a class="next" href="#">
+    <span class="nl">接下来</span>
+    <span class="nt">项目上线</span>
+    <span class="nd">9 天后</span>
+    <svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>
+  </a>
+
+  <!-- 小结 -->
+  <div class="note">
+    <div class="nh"><b>今日小结</b><i>17 字 · 已保存</i></div>
+    <p>上午把需求理了一遍，下午在改界面。</p>
+  </div>
+
+</div>
+
+<!-- 底部 -->
+<div class="dock">
+  <div class="in">
+    <div class="composer">
+      <input placeholder="写一件今天要做的事" aria-label="添加一条计划">
+      <button class="send" aria-label="添加"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    </div>
+    <div class="tabs">
+      <button class="tab on">
+        <svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="16" rx="3.5"/><path d="M8 3v3.2M16 3v3.2M3.5 9.2h17"/></svg>
+        <span>今天</span>
+      </button>
+      <button class="tab">
+        <svg viewBox="0 0 24 24"><path d="M7 4.6v14.8"/><circle cx="7" cy="7.4" r="1.9"/><circle cx="7" cy="16.6" r="1.9"/><path d="M11.4 7.4h8M11.4 16.6h5.6"/></svg>
+        <span>时间线</span>
+      </button>
+      <button class="tab">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="13.4" r="7.2"/><path d="M12 9.8v3.8l2.5 1.5M9.7 3.4h4.6M12 3.4v2.6"/></svg>
+        <span>倒计时</span>
+      </button>
+      <button class="tab">
+        <svg viewBox="0 0 24 24"><path d="M4.5 7h15M4.5 12h15M4.5 17h8"/><circle cx="18.4" cy="17" r="1.9"/></svg>
+        <span>回顾</span>
+      </button>
+      <button class="tab">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6"/><path d="M12 4.2l.9 2a6 6 0 0 1 1.9.8l2.1-.8 1.8 1.8-.8 2.1a6 6 0 0 1 .8 1.9l2 .9v2.4l-2 .9a6 6 0 0 1-.8 1.9l.8 2.1-1.8 1.8-2.1-.8a6 6 0 0 1-1.9.8l-.9 2h-2.4l-.9-2a6 6 0 0 1-1.9-.8l-2.1.8-1.8-1.8.8-2.1a6 6 0 0 1-.8-1.9l-2-.9v-2.4l2-.9a6 6 0 0 1 .8-1.9l-.8-2.1L6.9 6l2.1.8a6 6 0 0 1 1.9-.8l.9-2z"/></svg>
+        <span>设置</span>
+      </button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

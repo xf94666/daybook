@@ -1,104 +1,95 @@
-# 每日计划 · Daily Plan
+# 每日计划 · 手机版
 
-以「天」为单位的极简计划本。单进程、零依赖、一个 JSON 文件存全部数据。
+手机端每日计划本：一份无依赖的前端（`index.html` + `style.css` + `app.js`）+ 一个 70 KB 级的 Android WebView 壳，数据全存在本机，不依赖服务器。
 
-- 常驻内存 **约 50–65 MB**
-- 依赖 **0 个**：`package.json` 里没有任何第三方包，不用 `npm install`
-- 前端单文件，内联 CSS/JS，无框架无构建
-
-![界面](preview.png)
-
-点顶部日期可以打开日历：有记录的日子带底色和圆点，直接点某天跳过去。
-
-![日历](preview-calendar.png)
-
-## 分支说明
-
-| 分支 | 放什么 |
+| 分支 | 内容 |
 |---|---|
-| `main` | 只放可运行的服务器程序（本分支） |
-| `server` | 服务器部署版：在程序基础上加 `deploy.ps1` / `deploy.json` 等推送工具 |
-| `mobile` | 手机版前端（PWA）+ Android 壳工程（`mobile/`、`android/`） |
+| `main` | 服务器程序（单进程 Node 服务） |
+| `server` | 服务器部署版（程序 + 一键推送脚本） |
+| `mobile` | 本分支：手机版前端 `mobile/` + Android 壳 `android/` |
 
-日常改功能请在新分支上做，`main` 只合入能直接跑起来的版本。
+## 目录
 
-## 本地跑起来
+```
+mobile/                 # PWA 前端（原生 JS，无框架、无构建）
+  index.html            # 结构：今天 / 倒计时 / 历史 / 统计 / 设置 五个页面 + 各弹层
+  style.css             # 全部样式
+  app.js                # 全部逻辑（本地存储、渲染、提醒同步、日志）
+  serve.js              # 本地起个静态服务，方便调试
+  manifest.webmanifest  # 添加到主屏幕用
+android/                # Android WebView 壳
+  build.ps1             # 用 SDK 工具链手工打包（不需要 Gradle）
+  release.ps1           # 打包 + 建 GitHub Release + 上传 APK
+  src/com/planbook/local/MainActivity.java   # WebView 壳 + 与前端通信的桥
+  src/com/planbook/local/Updater.java        # 从 GitHub Releases 检查/下载更新
+  src/com/planbook/local/ApkProvider.java    # 最小 FileProvider，把安装包交给系统安装器
+  src/com/planbook/local/LanSync.java        # 局域网同步：UDP 发现 + HTTP 拉取/推回
+  src/com/planbook/local/Reminders.java      # 倒计时闹钟与通知
+```
+
+> 三个前端文件是一套，打包时都会进 APK 的 assets；只 `index.html` 单独拷走会缺样式和脚本。
+
+## 两种用法
+
+**1. 纯浏览器（免安装）**
 
 ```bash
-node server.js
+node mobile/serve.js          # 默认 8080
 ```
 
-浏览器打开 http://localhost:3000 。首次启动会在终端打印登录口令，同时写入 `data/password.txt`。
+手机浏览器打开后「添加到主屏幕」，行为与 App 一致；数据存在浏览器的 localStorage 里。
 
-```bash
-PORT=8080 node server.js              # 换端口
-PLAN_PASSWORD=你的口令 node server.js  # 指定口令（不写则自动生成）
-DATA_DIR=/srv/plan-data node server.js # 指定数据目录
+**2. 装成 App**
+
+```powershell
+cd android
+.\build.ps1                   # 产物：android\dist\daily-plan.apk
 ```
 
-## 部署
+版本号只读 `android/version.txt`（`versionName` 即文件内容，`versionCode` 取最后一段数字），**只有发版时才手动 +1**。构建与安装的细节（含国产 ROM 的安装器限制）见 `android/README.md`。
 
-`install.sh` 负责把服务装到一台 Linux 服务器上（幂等，重复执行安全）：
+## 自动更新
 
-1. 系统有 Node 18+ 就直接用；没有就在项目目录里放一个免安装的 `v22.11.0`（`runtime/node/`），不污染系统
-2. 建系统用户 `plan`、建 `data/` 目录
-3. 写入 systemd 服务（`MemoryMax=150M` 是内存保险丝），启动并自检首页返回 200
-4. 打印登录口令与实测内存
+App 内自带更新检查：启动后静默查一次，也可以在「统计」页手动点「检查更新」。
 
-```bash
-sudo sh install.sh
+- 检查地址：`https://api.github.com/repos/<owner>/<repo>/releases/latest`
+- 版本比对：Release 的 `tag_name` 必须是 `v<数字>`（如 `v27`），与 App 内置的 `versionCode` 比较
+- 下载安装：取该 Release 里第一个 `.apk` 资产。点「下载」会先让你选下载方式：
+  - **App 内下载并安装**：App 自己用 `HttpURLConnection` 流式下载到 `cache/updates`（走通知栏进度），下完由自建的 `ApkProvider`（最小 FileProvider）交给系统安装器 —— 全程不经过系统 `DownloadManager`，不会被厂商下载器接管
+  - **用浏览器下载**：把直链交给系统选择器，自己挑浏览器或别的下载工具
+  - **复制下载链接**：粘到任意浏览器手动下
+- 三种方式最后都需要用户点一下「安装」，Android 不允许静默安装
+
+发一版新版本：
+
+```powershell
+cd android
+.\release.ps1 -Token $env:GITHUB_TOKEN     # 建 Release + 传 APK
 ```
 
-需要「本地一键推到服务器」的自动化脚本，见 `server` 分支里的 `deploy.ps1` / `deploy.bat` / `deploy.json`。
+## 数据与备份
 
-## 结构
+- App 数据在 `/data/data/com.planbook.local/app_webview/Local Storage/leveldb`（origin `https://app.local`）
+- 清浏览器缓存、手机管家清理都不会动它；只有「清除应用数据 / 卸载 / 恢复出厂」才会丢
+- 「统计」页有「导出备份 / 导入备份」，导出的是 zip（内含 `planbook.json`），也认 zip 导入，建议定期导一份到网盘或电脑
 
-```
-plan/
-├── server.js            # HTTP 服务 + 接口 + 鉴权（一个文件，只暴露 index.html）
-├── store.js             # JSON 文件存储（先写 .tmp 再 rename，原子写）
-├── index.html           # 前端单文件，内联 CSS/JS
-├── install.sh           # 服务器端安装 / 更新脚本
-├── daily-plan.service   # systemd 模板（install.sh 里替换占位符）
-├── Dockerfile           # 备用容器化方案
-└── data/                # 运行时生成：plans.json + password.txt
-```
+## 局域网同步（两台设备互相补条目）
 
-## 配置
+两台设备连同一个 Wi-Fi，就能把计划互相补齐，不需要账号、不需要云。
 
-| 变量 | 默认 | 说明 |
-|---|---|---|
-| `PORT` | 3000 | 监听端口 |
-| `HOST` | 0.0.0.0 | 监听地址 |
-| `PLAN_PASSWORD` | 自动生成 | 登录口令，改后需重启 |
-| `DATA_DIR` | `./data` | 数据目录 |
+1. 两边都在「设置 → 局域网」打开「允许被发现」（第一次打开时会显示本机 IP + 端口，如 `192.168.31.129 : 8731`）
+2. 在任一台点「附近设备 → 搜索」，会列出同一 Wi-Fi 里开着被发现的设备
+3. 点对方的设备 → 输入对方屏幕上那 6 位配对码 → 同步
+4. 更省事的办法：让对方「本机二维码 → 显示」，自己点「局域网 → 扫码连接」用相机扫一下，地址、端口、配对码一次带过来
+5. 扫到之后不会立刻写入，先弹出「确认同步」，写明对方地址、配对码和这次会新增几条、有几条会被标记为已完成；点「同步」才真正合并
+6. 扫完会把对方记进「已配对」，下次从列表里直接选，不用再输码
 
-## 接口
+二维码是手写的编码器（`app.js` 的 `qrMatrix`，只做版本 4 / 纠错 L / 掩码 0，装 40 字节左右），不引第三方库。扫码用的是 WebView 自带的 `BarcodeDetector` 加 `getUserMedia`，相机权限走 `onPermissionRequest`（只放行视频采集），第一次会弹系统的「是否允许拍摄」。
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| POST | `/api/login` | `{password}` → 下发 HttpOnly Cookie |
-| GET | `/api/plans?day=2026-12-01` | 当天计划 |
-| POST | `/api/plans` | `{day, content}` 新增 |
-| PATCH | `/api/plans/:id` | `{done?}` / `{content?}` |
-| DELETE | `/api/plans/:id` | 删除 |
-| GET | `/api/days` | 最近有记录的日期及完成数（日历打点用） |
-| GET | `/api/export` | 全量数据（备份用） |
+同步做的事是「合并」，不是覆盖：按「日期 + 内容」去重补齐条目，对方完成的条目本机会变完成，缺失的每日小结会补上，倒计时按「标题 + 截止日」去重。所以两边各写各的，合完是并集，重复同步也不会重复添加。
 
-## 备份与恢复
+协议很简单，方便以后换通道：
 
-```bash
-cp ./data/plans.json ~/plan-$(date +%F).json      # 备份
-cp ~/plan-2026-12-01.json ./data/plans.json       # 恢复
-```
-
-或登录后访问 `/api/export` 下载全量数据。
-
-## Docker（备用）
-
-```bash
-docker build -t daily-plan .
-docker run -d --name daily-plan --restart unless-stopped \
-  -p 8899:3000 -e PLAN_PASSWORD='你的口令' \
-  -v $PWD/data:/app/data --memory 150m daily-plan
-```
+- UDP `8732` 应答广播 `PLANBOOK_DISCOVER`，让对方搜到自己
+- HTTP `8731`（被占就顺序往后试到 8740）三个接口：`/info`、`/export?code=六位码`、`/import?code=六位码`，配对码不对一律 403
+- 因为走的是明文 HTTP，`AndroidManifest.xml` 里开了 `usesCleartextTraffic`
