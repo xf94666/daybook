@@ -1,6 +1,6 @@
 # 每日计划 · 手机版
 
-手机端每日计划本：一份无依赖的前端（`index.html` + `style.css` + `app.js`，外加 `model.js` / `store.js` / `platform.js` 三层）+ 一个 Android WebView 壳，数据全存在本机，不依赖服务器。当前版本 **2.0.1**。
+手机端每日计划本：一份无依赖的前端（`index.html` + `style.css` + `app.js`，外加 `model.js` / `store.js` / `platform.js` 三层）+ 一个 Android WebView 壳，数据全存在本机，不依赖服务器。当前版本 **2.0.2**。
 
 界面分五页：今天 / 任务 / 记录 / 统计 / 设置；皮肤两套：flat（默认）与 card。
 
