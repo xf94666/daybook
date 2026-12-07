@@ -339,7 +339,7 @@ p.paragraph_format.space_after = Pt(18)
 p = para("把平板上的「时间日志」全部功能复刻到 Daybook（com.planbook.local）",
          indent=False, align=WD_ALIGN_PARAGRAPH.CENTER, size=12, cn=CN_SUB)
 p.paragraph_format.space_after = Pt(12)
-para("版本 v1.3 · 2026-12-07", indent=False, align=WD_ALIGN_PARAGRAPH.CENTER, size=12, cn=CN_SUB)
+para("版本 v1.4 · 2026-12-07", indent=False, align=WD_ALIGN_PARAGRAPH.CENTER, size=12, cn=CN_SUB)
 para("项目目录：D:\\Code\\Project\\vibe\\plan", indent=False,
      align=WD_ALIGN_PARAGRAPH.CENTER, size=12, cn=CN_SUB)
 doc.add_page_break()
@@ -1143,7 +1143,7 @@ table(
 )
 
 # ════════════════════════════════════════════════════════════════
-h1("13 实现落地与平板自测（v2.0.4 → v2.1.0）")
+h1("13 实现落地与平板自测（v2.0.4 → v2.1.1）")
 
 h2("13.1 落地结果总览")
 body(
@@ -1309,11 +1309,36 @@ body(
 picture_abs(r"D:\Code\Project\vibe\plan\docs\_build\ui7-notify-on.png", "图 28  我的页：快捷计时只剩悬浮窗、通知栏计时、URL Scheme 三项", max_h_cm=11)
 picture_abs(r"D:\Code\Project\vibe\plan\docs\_build\ui7-shade.png", "图 29  通知栏：正在计时 · 点按回到应用，右侧为系统秒表", max_h_cm=11)
 picture_abs(r"D:\Code\Project\vibe\plan\docs\_build\ui7-float2.png", "图 30  悬浮窗：左上角胶囊显示分类与已计时，可拖动或用 × 关闭", max_h_cm=11)
-picture_abs(r"D:\Code\Project\vibe\plan\docs\_build\ui7-url-sheet2.png", "图 31  URL Scheme 说明：四条示例地址，点一行复制", max_h_cm=11)
+picture_abs(r"D:\Code\Project\vibe\plan\docs\_build\v211-url.png", "图 31  URL Scheme 说明：四条示例地址，点一行复制", max_h_cm=11)
 body(
     "真机验证：URL 冷启动直接落到待办页；planbook://timer/start?cat=学习 会新建并开始一条「学习」计时；"
     "通知栏与悬浮窗在计时中同步走秒，完成后同时消失。模型层 30 项、界面冒烟 109 项全部通过，"
     "以 2.1.0（versionCode 20100）覆盖安装到平板。"
+)
+
+h2("13.8 移除计时页（v2.1.1）")
+body(
+    "v2.1.1 按使用反馈删除了整块全屏计时页，底栏从五项减为四项：时间线、待办项、统计、我的。"
+    "判断依据是这一页承担的事情在时间线里已经完整：未开始的事件点「开始」即进入计时，条目主文字实时走秒，"
+    "按钮变成「完成」，完成时照常写入结束时间、触发无间隙计时与完成后弹窗。"
+)
+table(
+    ["改动", "处理"],
+    [
+        ["底栏", "移除「计时」页签；自定义底栏只保留四项，历史五项配置会自动过滤"],
+        ["页面脚本", "删除 app-timer.js（表盘、预估时间、计时页说明）"],
+        ["计时入口", "时间线条目的「开始／完成」；URL 的 /timer/start 仍可直接开始一条计时"],
+        ["旧 URL", "planbook://timer 不再打开独立页，统一回落到时间线"],
+        ["通知与悬浮窗", "保留；点通知或胶囊回到时间线，计时中仍显示秒表"],
+        ["个性化", "移除计时页壁纸、快速记录、预估时间音效三个页内设置"],
+    ],
+    widths=[4.0, 12.0],
+    caption="表28 移除计时页的改动清单（v2.1.1）",
+)
+picture_abs(r"D:\Code\Project\vibe\plan\docs\_build\v211-running3.png", "图 32  四项底栏与时间线计时：开始后条目直接走秒，点「完成」结束", max_h_cm=11)
+body(
+    "计时状态机没有改动，事件、统计与通知读取的仍是同一份 running 事件；冒烟测试同步改为 108 项，"
+    "新增「计时页签落到时间线」「底栏只剩四项」「时间线可直接开始与完成」三条断言。"
 )
 
 # ════════════════════════════════════════════════════════════════

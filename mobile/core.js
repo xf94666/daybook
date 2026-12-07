@@ -144,22 +144,22 @@
     const v = TJ.views[TJ.state.tab] || TJ.views.timeline;
     main.className = 'main tab-' + TJ.state.tab;
     main.innerHTML = v.render();
-    const full = TJ.state.tab === 'timer';
-    bar.hidden = full;
+    bar.hidden = false;
     if (fab) {
       fab.hidden = !(v.fab === true);
       fab.dataset.act = v.fabAct || 'tl:add';
     }
-    if (!full) TJ.renderTabbar();
+    TJ.renderTabbar();
     if (v.after) v.after();
   };
 
   TJ.renderTabbar = function () {
     const bar = TJ.$('#tabbar');
     const s = TJ.db.settings;
-    const tabs = (s.tabbar && s.tabbar.length === 5) ? s.tabbar : ['timeline', 'todo', 'timer', 'stats', 'profile'];
-    const label = { timeline: '时间线', todo: '待办项', timer: '计时', stats: '统计', profile: '我的' };
-    const ico = { timeline: 'timeline', todo: 'todo', timer: 'timer', stats: 'stats', profile: 'profile' };
+    const label = { timeline: '时间线', todo: '待办项', stats: '统计', profile: '我的' };
+    const ico = { timeline: 'timeline', todo: 'todo', stats: 'stats', profile: 'profile' };
+    let tabs = Array.isArray(s.tabbar) ? s.tabbar.filter((t) => label[t]) : [];
+    if (!tabs.length) tabs = ['timeline', 'todo', 'stats', 'profile'];
     let badge = 0;
     if (tabs.indexOf('timeline') >= 0) {
       badge = TJ.db.events.filter((e) => e.status === 'todo').length;
@@ -409,8 +409,8 @@
   TJ.ACT['sheet:close'] = () => TJ.closeSheet();
   TJ.ACT['page:back'] = () => TJ.popPage();
   TJ.ACT['tab:go'] = (arg) => {
-    if (arg === TJ.state.tab) return;
-    if (arg === 'timer') TJ.state.prevTab = TJ.state.tab;
+    if (arg === 'timer') arg = 'timeline';
+    if (!TJ.views[arg] || arg === TJ.state.tab) return;
     TJ.state.tab = arg;
     TJ.db.settings.lastTab = arg;
     TJ.render();
@@ -428,7 +428,6 @@
         el.textContent = TJ.durShort(Math.max(0, M.evEnd(ev, now) - ev.start));
       });
       TJ.$$('[data-live-clock]').forEach((el) => { el.textContent = M.fmtClockSec(now); });
-      if (TJ.state.tab === 'timer' && TJ.timerTick) TJ.timerTick(now);
     }, 1000);
   };
 
@@ -447,7 +446,7 @@
     const warn = TJ.$('#bootWarn');
     if (warn) warn.hidden = true;
     TJ.state.tab = TJ.db.settings.lastTab || 'timeline';
-    if (TJ.db.settings.quickRecord) TJ.state.tab = 'timer';
+    if (!TJ.views[TJ.state.tab] || TJ.state.tab === 'timer') TJ.state.tab = 'timeline';
     TJ.state.view = TJ.db.settings.view || 'axis';
     if (P && P.isApp && P.isApp()) { try { P.ready(); } catch (e) { } }
     TJ.bind();
@@ -457,7 +456,6 @@
     if (P && P.on) {
       P.on('back', () => {
         if (TJ.closeSheet()) return true;
-        if (TJ.state.tab === 'timer' && TJ.state.page == null) { TJ.ACT['tab:go'](TJ.state.prevTab || 'timeline'); return true; }
         if (TJ.popPage()) return true;
         return false;
       });

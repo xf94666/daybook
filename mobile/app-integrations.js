@@ -97,9 +97,9 @@
   // ── planbook:// 路由 ──
   function go(tab) {
     if (!TJ.db.settings) return;
+    if (tab === 'timer') tab = 'timeline';
     try { TJ.closeSheet(); } catch (e) { }
     if (TJ.state.tab !== tab) {
-      if (tab === 'timer') TJ.state.prevTab = TJ.state.tab;
       TJ.state.tab = tab;
       TJ.db.settings.lastTab = tab;
       M.commit(TJ.db, ['settings']);
@@ -110,7 +110,7 @@
   }
 
   function startFrom(cat, note) {
-    if (run()) { TJ.toast('已在计时：' + titleOf(run())); go('timer'); return; }
+    if (run()) { TJ.toast('已在计时：' + titleOf(run())); go('timeline'); return; }
     let catId = null;
     if (cat) {
       const hit = (TJ.db.categories || []).filter((c) => c.name === cat || c.id === cat)[0];
@@ -118,8 +118,7 @@
     }
     const ev = M.addEvent(TJ.db, { start: Date.now(), catId: catId, note: note || '' });
     M.startEvent(TJ.db, ev.id);
-    TJ.state.estFired = false;
-    go('timer');
+    go('timeline');
     TJ.toast('已开始：' + (note || (catId ? M.catName(TJ.db, catId) : '未命名')));
   }
 
@@ -134,7 +133,7 @@
     const q = u.searchParams;
     if (host === 'timer') {
       if (path === 'start') startFrom(q.get('cat') || '', q.get('note') || '');
-      else go('timer');
+      else go('timeline');
       return;
     }
     if (host === 'page') {
@@ -161,7 +160,7 @@
 
   TJ.quick.urlList = function () {
     return [
-      { u: 'planbook://timer', d: '打开计时页' },
+      { u: 'planbook://page/timeline', d: '打开时间线' },
       { u: 'planbook://timer/start?cat=工作&note=写方案', d: '直接开始计时（分类可省略）' },
       { u: 'planbook://page/todo', d: '打开待办项（可换 stats / profile）' },
       { u: 'planbook://event/new', d: '打开新建事件面板' },

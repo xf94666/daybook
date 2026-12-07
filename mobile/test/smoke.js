@@ -143,7 +143,7 @@ function startStatic() {
   check('首次运行弹窗出现', await has('.dialog'));
   await act('fr:skip');
   check('首次运行弹窗可关闭', await js('document.getElementById("veil").hidden === true'));
-  check('底栏五个页签', (await count('.tab')) === 5);
+  check('底栏四个页签', (await count('.tab')) === 4);
   check('默认在时间线', (await js('TJ.state.tab')) === 'timeline');
   await shot('01-timeline-empty.png');
 
@@ -294,28 +294,19 @@ function startStatic() {
   check('分组选择器', await has('.sheet'));
   await act('sheet:close');
 
-  console.log('\n[8] 计时页');
+  console.log('\n[8] 计时页已移除');
   await act('tab:go', 'timer');
-  check('计时页无底栏', await js('document.getElementById("tabbar").hidden === true'));
-  check('表盘与指针', await has('.tm-dial') && await has('#tmHand'));
-  await js('(function(){var i=document.getElementById("tmInput");if(i)i.value="计时冒烟";return true})()');
-  await act('tm:est');
-  check('预估时间滚轮', (await count('.est-wheels .wheel')) === 3);
-  await act('est:clear');
-  await act('tm:start');
-  check('开始前弹分类选择（默认开）', await has('.cp-search'));
-  await act('cp:none');
-  check('已开始计时', (await js('TJ.db.events.filter(function(e){return e.status==="running"}).length')) === 1);
-  await sleep(2300);
-  check('计时数字在走', (await js('+document.getElementById("tmNum").textContent')) >= 1);
-  await shot('10-timer-running.png');
-  await act('tm:finish');
-  check('完成后回到未计时态', (await js('TJ.db.events.filter(function(e){return e.status==="running"}).length')) === 0);
-  await act('tm:tip');
-  check('计时说明弹窗', (await text()).indexOf('计时页说明') >= 0);
-  await act('dlg:close');
+  check('计时页签落到时间线', (await js('TJ.state.tab')) === 'timeline');
+  check('不再渲染表盘', !(await has('.tm-dial')));
+  check('底栏只剩四项', (await js('document.querySelectorAll("#tabbar .tab").length')) === 4);
+  check('底栏没有计时入口', (await js('!!document.querySelector(\'[data-arg="timer"]\')')) === false);
+  const smokeEv = await js('(function(){var ev=TJ.M.addEvent(TJ.db,{start:Date.now()-65000,note:"计时冒烟"});TJ.M.startEvent(TJ.db,ev.id);TJ.render();return ev.id})()');
+  check('时间线可直接开始计时', (await js('TJ.db.events.filter(function(e){return e.status==="running"}).length')) === 1);
+  check('进行中条目显示实时时长', await has('[data-live="' + smokeEv + '"]'));
+  await act('ev:finish', smokeEv);
+  check('时间线完成计时', (await js('TJ.db.events.filter(function(e){return e.status==="running"}).length')) === 0);
   const backRet = await js('window.__back()');
-  check('返回键从计时页回到上一页签', backRet === true && (await js('TJ.state.tab')) !== 'timer');
+  check('返回键在时间线不误退', backRet === false);
 
   console.log('\n[9] 统计');
   await act('tab:go', 'stats');

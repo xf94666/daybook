@@ -84,7 +84,7 @@
       }
       if (!P.floatCan()) {
         TJ.dialog({
-          title: '需要悬浮窗权限', body: '开启后，计时中会在桌面显示一个小胶囊，点一下回到计时页。',
+          title: '需要悬浮窗权限', body: '开启后，计时中会在桌面显示一个小胶囊，点一下回到时间线。',
           buttons: [{ text: '去授权', act: 'quick:floatPerm', primary: true }, { text: '取消', act: 'dlg:close' }],
         });
         return;
@@ -489,12 +489,9 @@
         sw('隐藏上级分类', 'hideParentCategory', '分类网格视图下，隐藏有小类的上级分类') +
         '</div>' +
         '<div class="card"><div class="cd-h"><span>计时</span></div>' +
-        TJ.rowHtml({ title: '计时页壁纸', value: { none: '无', dusk: '暮色', forest: '森林', sea: '海面' }[s.timerWallpaper || 'none'], act: 'ps:wall' }) +
-        sw('计时完成后弹窗', 'popupAfterFinish', '每次计时完成后，编辑上一个计时') +
         sw('开始计时时弹窗', 'popupOnStart', '每次开始计时时，弹出选择分类的弹窗') +
+        sw('计时完成后弹窗', 'popupAfterFinish', '每次计时完成后，编辑上一个计时') +
         TJ.rowHtml({ title: '事件过滤', sub: '完成时不保存小于等于该值的事件', value: (s.filterMinSeconds || 0) + '秒', act: 'ps:filter' }) +
-        sw('快速记录', 'quickRecord', '将计时页作为启动APP的第一个页面') +
-        TJ.rowHtml({ title: '预估时间提醒音效', value: { none: '无', soft: '柔和', bright: '清脆' }[s.estimateSound || 'none'], act: 'ps:sound' }) +
         sw('无间隙计时', 'gapless', '完成一次分类计时的时候，自动开始下一次计时，不会产生几秒的未记录') +
         sw('震动反馈', 'vibrate', '') +
         '</div>' +
@@ -514,10 +511,6 @@
   TJ.ACT['ps:durfmt:set'] = (arg) => { TJ.db.settings.durationFormat = arg; M.commit(TJ.db, ['settings']); TJ.closeSheet(); TJ.render(); };
   TJ.ACT['ps:fontcolor'] = () => optSheet('分类和标签的字体色', [['white', '白字'], ['black', '黑字']], TJ.db.settings.fontColor, 'ps:fontcolor:set');
   TJ.ACT['ps:fontcolor:set'] = (arg) => { TJ.db.settings.fontColor = arg; M.commit(TJ.db, ['settings']); TJ.closeSheet(); TJ.render(); };
-  TJ.ACT['ps:wall'] = () => optSheet('计时页壁纸', [['none', '无'], ['dusk', '暮色'], ['forest', '森林'], ['sea', '海面']], TJ.db.settings.timerWallpaper || 'none', 'ps:wall:set');
-  TJ.ACT['ps:wall:set'] = (arg) => { TJ.db.settings.timerWallpaper = arg; M.commit(TJ.db, ['settings']); TJ.closeSheet(); TJ.render(); };
-  TJ.ACT['ps:sound'] = () => optSheet('预估时间提醒音效', [['none', '无'], ['soft', '柔和'], ['bright', '清脆']], TJ.db.settings.estimateSound || 'none', 'ps:sound:set');
-  TJ.ACT['ps:sound:set'] = (arg) => { TJ.db.settings.estimateSound = arg; M.commit(TJ.db, ['settings']); TJ.closeSheet(); TJ.render(); };
   TJ.ACT['ps:filter'] = () => {
     TJ.openSheet('<div class="sheet-head"><span>事件过滤</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
       '<div class="sheet-body"><div class="fm-row"><label>秒</label><input id="psFilter" type="number" min="0" max="3600" value="' + (TJ.db.settings.filterMinSeconds || 0) + '"></div>' +
@@ -537,8 +530,10 @@
   TJ.ACT['ps:speech:ok'] = () => { TJ.db.settings.speechRate = +((TJ.$('#psRate') || {}).value || 1); M.commit(TJ.db, ['settings']); TJ.closeSheet(); TJ.render(); };
   TJ.ACT['ps:tabbar'] = () => {
     const s = TJ.db.settings;
-    const order = (s.tabbar && s.tabbar.length === 5) ? s.tabbar.slice() : ['timeline', 'todo', 'timer', 'stats', 'profile'];
-    const label = { timeline: '时间线', todo: '待办项', timer: '计时', stats: '统计', profile: '我的' };
+    const all = ['timeline', 'todo', 'stats', 'profile'];
+    let order = (s.tabbar || []).filter((t) => all.indexOf(t) >= 0);
+    all.forEach((t) => { if (order.indexOf(t) < 0) order.push(t); });
+    const label = { timeline: '时间线', todo: '待办项', stats: '统计', profile: '我的' };
     TJ.openSheet('<div class="sheet-head"><span>自定义主页底栏</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
       '<div class="sheet-body">' + order.map((t, i) =>
         '<div class="row"><div class="row-m"><div class="row-t">' + label[t] + '</div></div><div class="row-v">' +
@@ -549,7 +544,9 @@
   TJ.ACT['ps:tabbar:move'] = (arg) => {
     const parts = String(arg).split('|');
     const s = TJ.db.settings;
-    const order = (s.tabbar && s.tabbar.length === 5) ? s.tabbar.slice() : ['timeline', 'todo', 'timer', 'stats', 'profile'];
+    const all = ['timeline', 'todo', 'stats', 'profile'];
+    let order = (s.tabbar || []).filter((t) => all.indexOf(t) >= 0);
+    all.forEach((t) => { if (order.indexOf(t) < 0) order.push(t); });
     const i = order.indexOf(parts[0]), j = i + (+parts[1]);
     if (i < 0 || j < 0 || j >= order.length) return;
     const t = order[i]; order[i] = order[j]; order[j] = t;
@@ -685,7 +682,7 @@
         ['时间线', '顶栏可切换日期与视图；右下角 + 添加事件；点事件可编辑；绿色「开始」进入计时，红色「完成」结束。'],
         ['五种视图', '点顶栏的视图按钮或长按底栏「时间线」切换轴、块、日、日程、周。'],
         ['待办项', '支持列表、看板、四象限三种视图；长按条目可编辑、放弃、归档或删除。'],
-        ['计时', '全屏表盘，输入要做的事后点「开始」；可设置预估时间提醒。'],
+        ['计时', '在时间线点「开始」或编辑事件后开始计时，条目上会实时显示已进行时长；点「完成」结束。'],
         ['统计', '日常页看当天构成，分析页按分类单独分析，标签页看标签维度。'],
         ['我的', '分类与标签管理、数据备份、个性化设置、计划与行为链。'],
       ];
