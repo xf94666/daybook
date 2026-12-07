@@ -31,8 +31,7 @@
         '<div class="tl-body profile">' +
         '<div class="card pf-user" data-act="pf:name"><div class="avatar">' + TJ.icon('profile', 34) + '</div>' +
         '<div class="pf-u"><div class="pf-n">' + TJ.esc(db.meta.nickname || '未命名') + '</div>' +
-        '<div class="pf-e">' + TJ.esc(db.meta.email || '未填写邮箱') + '</div></div>' +
-        '<button class="btn-mini vip" data-act="pf:vip">开通会员</button></div>' +
+        '<div class="pf-e">' + TJ.esc(db.meta.email || '未填写邮箱') + '</div></div></div>' +
         '<div class="card pf-data"><div class="pf-d"><b>' + db.events.length + '</b><span>事件个数</span></div>' +
         '<div class="pf-sep"></div><div class="pf-d"><b>' + days + '</b><span>使用天数</span></div></div>' +
         '<div class="card pf-grid">' + grid.map(cell).join('') + '</div>' +
@@ -61,9 +60,6 @@
     TJ.db.meta.email = (TJ.$('#pfMail') || {}).value || '';
     M.commit(TJ.db, ['meta']);
     TJ.closeSheet(); TJ.render();
-  };
-  TJ.ACT['pf:vip'] = () => {
-    TJ.dialog({ title: '会员', body: '本复刻版为纯本地版，所有功能已开放，不需要开通会员；云端同步未提供。', buttons: [{ text: '知道了', act: 'dlg:close', primary: true }] });
   };
   TJ.ACT['pf:quick'] = (arg) => {
     if (arg === 'notify') {
@@ -340,9 +336,6 @@
         '<div class="dm-btns"><button class="btn" data-act="dm:export">导出到下载目录</button>' +
         '<button class="btn ghost" data-act="dm:import">导入备份</button></div>' +
         '<input type="file" id="dmFile" accept=".json,.bak,application/json,text/plain" hidden data-chg="dm:file:pick"></div>' +
-        '<div class="card"><div class="cd-h"><span>云端</span><span class="cd-x">0 项</span></div>' +
-        '<div class="dm-tag">多端共享</div><div class="dm-path">本地版不提供云端同步</div>' +
-        '<div class="dm-btns"><button class="btn" data-act="pf:vip">了解云端同步</button></div></div>' +
         '<div class="card"><div class="cd-h"><span>其他</span></div>' +
         TJ.rowHtml({ title: '自动备份', sub: '每 ' + (db.settings.backupIntervalHours || 24) + ' 小时备份一次，保留最近 5 份', right: TJ.switchHtml(!!db.settings.autoBackup, 'dm:autotoggle') }) +
         TJ.rowHtml({ title: '清空全部数据', sub: '不可恢复，建议先导出备份', act: 'dm:clear' }) +

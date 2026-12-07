@@ -477,7 +477,6 @@ textarea { resize: none; }
 .pf-u { flex: 1; min-width: 0; }
 .pf-n { font-size: 16px; font-weight: 600; }
 .pf-e { font-size: 12px; color: var(--sub); }
-.btn-mini.vip { background: #FFF3E0; color: #C26A00; }
 .pf-data { display: flex; align-items: center; padding: 12px 14px; }
 .pf-d { flex: 1; display: flex; flex-direction: row-reverse; align-items: baseline; justify-content: center; gap: 6px; }
 .pf-d b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }

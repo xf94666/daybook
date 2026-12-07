@@ -337,6 +337,7 @@ function startStatic() {
   check('我的页头像与数据卡', await has('.pf-user') && await has('.pf-data'));
   check('七宫格入口', (await count('.pf-cell')) >= 7);
   check('快捷计时只剩三项', (await count('[data-act="pf:quick"]')) === 3 && (await text()).indexOf('小部件') < 0 && (await text()).indexOf('NFC') < 0);
+  check('没有会员入口', !(await has('[data-act="pf:vip"]')) && (await text()).indexOf('会员') < 0);
   await shot('14-profile.png');
   await act('pf:go', 'catManage');
   check('分类管理页', (await js('TJ.state.page')) === 'catManage' && await has('.cm-row'));
@@ -355,6 +356,7 @@ function startStatic() {
   await act('page:back');
   await act('pf:go', 'dataManage');
   check('数据管理页', (await text()).indexOf('本地(内部)') >= 0);
+  check('数据管理没有云端区', (await text()).indexOf('云端') < 0 && (await text()).indexOf('多端共享') < 0);
   await act('dm:backup');
   check('内部归档写入成功', (await js('PlanPlatform.archList().length')) >= 1);
   await shot('15-data-manage.png');
