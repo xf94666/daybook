@@ -8,6 +8,7 @@
   const listeners = {
     back: null, update: null, updateProgress: null, updateFailed: null, updateSaved: null,
     log: null, camPerm: null, camHit: null, lanMerge: null, qrMatrix: null,
+    route: null, overlayPerm: null,
   };
 
   function bridge() { return root.PlanApp || null; }
@@ -99,17 +100,68 @@
 
     lanSelf: function () { return json('lanSelf', null); },
     lanStatus: function () { return json('lanStatus', null); },
-    lanStart: function () { return call('lanStart'); },
+    lanStart: function (code) { return call('lanStart', code); },
     lanStop: function () { return call('lanStop'); },
     lanScan: function () { return call('lanScan'); },
     lanDevices: function () { return json('lanDevices', []); },
-    lanSync: function (id) { return call('lanSync', id); },
-    lanPreview: function (id) { return json('lanPreview', null); },
-    lanCommit: function (id) { return call('lanCommit', id); },
+    lanSync: function (host, port, code) { return call('lanSync', host, port, code); },
+    lanPreview: function (host, port, code) { return call('lanPreview', host, port, code); },
+    lanCommit: function () { return call('lanCommit'); },
     lanSetSnapshot: function (text) { return call('lanSetSnapshot', text); },
 
     cameraState: function () { return json('cameraState', null); },
     cameraAsk: function () { return call('cameraAsk'); },
+
+    /* ── 快捷能力：外部路由 / 计时常驻通知 / 悬浮窗 ── */
+    takeRoute: function () { return String(call('takeRoute') || ''); },
+    noticeStart: function (o) { return call('noticeStart', JSON.stringify(o || {})); },
+    noticeStop: function () { return call('noticeStop'); },
+    noticeAllowed: function () { return !!call('noticeAllowed'); },
+    floatCan: function () { return !!call('floatCan'); },
+    floatAsk: function () { return call('floatAsk'); },
+    floatShow: function (o) { return call('floatShow', JSON.stringify(o || {})); },
+    floatHide: function () { return call('floatHide'); },
+    floatActive: function () { return !!call('floatActive'); },
+
+    /* ── 内部归档（应用私有目录 files/archive），浏览器下用 localStorage 降级 ── */
+    archDir: function () {
+      if (has('archDirPath')) return String(call('archDirPath') || '');
+      return '浏览器本地存储（tj.arch.*）';
+    },
+    archWrite: function (name, text) {
+      if (has('archWrite')) return !!call('archWrite', name, text);
+      try {
+        localStorage.setItem('tj.arch.' + name, String(text));
+        localStorage.setItem('tj.arch.m.' + name, String(Date.now()));
+        return true;
+      } catch (e) { return false; }
+    },
+    archList: function () {
+      if (has('archList')) return json('archList', []) || [];
+      const out = [];
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (!k || k.indexOf('tj.arch.') !== 0 || k.indexOf('tj.arch.m.') === 0) continue;
+          const name = k.slice(8);
+          const v = localStorage.getItem(k) || '';
+          out.push({ name: name, size: v.length, mtime: Number(localStorage.getItem('tj.arch.m.' + name) || 0) });
+        }
+      } catch (e) { }
+      return out;
+    },
+    archRead: function (name) {
+      if (has('archRead')) return String(call('archRead', name) || '');
+      try { return String(localStorage.getItem('tj.arch.' + name) || ''); } catch (e) { return ''; }
+    },
+    archDelete: function (name) {
+      if (has('archDelete')) return !!call('archDelete', name);
+      try {
+        localStorage.removeItem('tj.arch.' + name);
+        localStorage.removeItem('tj.arch.m.' + name);
+        return true;
+      } catch (e) { return false; }
+    },
   };
 
   // ── 壳层回调：名字必须与 Java 侧一致，缺一个原生就会报错 ──
@@ -123,6 +175,8 @@
   root.__camHit = function (text) { P.emit('camHit', text); };
   root.__lanMerge = function (payload) { P.emit('lanMerge', payload); };
   root.__qrMatrix = function (m) { P.emit('qrMatrix', m); };
+  root.__route = function (uri) { P.emit('route', String(uri || '')); };
+  root.__overlayPerm = function (r) { P.emit('overlayPerm', r); };
 
   root.PlanPlatform = P;
 })(typeof window !== 'undefined' ? window : globalThis);

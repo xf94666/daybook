@@ -1,5 +1,6 @@
-/* 交互冒烟：用 CDP 驱动无头 Edge，验证新建 / 勾选 / 计时 / 草稿恢复
- * 运行：先起静态服务（在 mobile/ 下 python -m http.server 8099），再 node test/smoke.js
+/* 交互冒烟（复刻版）：用 CDP 驱动无头 Edge，验证时间日志复刻版的页面行为
+ * 运行：node mobile/test/smoke.js
+ * 截图输出：mobile/test/out/
  */
 'use strict';
 const { spawn, execSync } = require('child_process');
@@ -7,15 +8,35 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const EDGE_CANDIDATES = [
+  process.env.EDGE_PATH,
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+].filter(Boolean);
+const EDGE = EDGE_CANDIDATES.find((p) => fs.existsSync(p));
 const PORT = 9333;
-const BASE = 'http://127.0.0.1:8099';
+const HTTP_PORT = 8099;
+const BASE = 'http://127.0.0.1:' + HTTP_PORT;
+const ROOT = path.join(__dirname, '..');
 const PROFILE = path.join(__dirname, '_cdp_profile');
+
+if (!EDGE) {
+  console.log('找不到 Edge/Chrome。可设置 EDGE_PATH 指向浏览器可执行文件。');
+  process.exit(1);
+}
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json', '.png': 'image/png',
+};
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 function check(name, ok, extra) {
-  results.push({ name, ok, extra });
+  results.push({ name, ok: !!ok, extra });
   console.log((ok ? '  ok   ' : '  FAIL ') + name + (extra ? '  [' + extra + ']' : ''));
 }
 
@@ -29,12 +50,29 @@ function getJSON(url) {
   });
 }
 
+function startStatic() {
+  return new Promise((resolve) => {
+    const srv = http.createServer((req, res) => {
+      const url = decodeURIComponent(String(req.url || '/').split('?')[0]);
+      const rel = url === '/' ? '/index.html' : url;
+      const file = path.join(ROOT, path.normalize(rel));
+      if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+        res.writeHead(404); res.end('not found'); return;
+      }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+      fs.createReadStream(file).pipe(res);
+    });
+    srv.listen(HTTP_PORT, '127.0.0.1', () => resolve(srv));
+  });
+}
+
 (async () => {
+  const server = await startStatic();
   fs.rmSync(PROFILE, { recursive: true, force: true });
   const proc = spawn(EDGE, [
-    '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
+    '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--disable-extensions',
     '--remote-debugging-port=' + PORT, '--user-data-dir=' + PROFILE,
-    '--window-size=780,1700', 'about:blank',
+    '--window-size=540,960', 'about:blank',
   ], { stdio: 'ignore' });
 
   let list = null;
@@ -50,6 +88,7 @@ function getJSON(url) {
   let seq = 0;
   const pending = new Map();
   const errors = [];
+  const failedToasts = [];
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
@@ -61,139 +100,476 @@ function getJSON(url) {
       errors.push(m.params.args.map((a) => a.value || a.description || '').join(' '));
     }
   };
-  function send(method, params) {
-    return new Promise((resolve) => {
+  function send(method, params, timeoutMs) {
+    return new Promise((resolve, reject) => {
       const id = ++seq;
-      pending.set(id, resolve);
+      const t = setTimeout(() => { pending.delete(id); reject(new Error('CDP 超时：' + method)); }, timeoutMs || 20000);
+      pending.set(id, (m) => { clearTimeout(t); resolve(m); });
       ws.send(JSON.stringify({ id, method, params }));
     });
   }
   async function js(expr) {
     const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
-    if (r.result && r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.text);
+    if (r.result && r.result.exceptionDetails) {
+      const d = r.result.exceptionDetails;
+      throw new Error('eval 失败：' + (d.text || '') + ' ' + ((d.exception && d.exception.description) || ''));
+    }
     return r.result && r.result.result ? r.result.result.value : undefined;
   }
   async function shot(name) {
     const out = path.join(__dirname, 'out');
     fs.mkdirSync(out, { recursive: true });
-    const r = await send('Page.captureScreenshot', { format: 'png' });
-    if (r.result && r.result.data) fs.writeFileSync(path.join(out, name), Buffer.from(r.result.data, 'base64'));
+    let r = null;
+    for (let i = 0; i < 2; i++) {
+      try { r = await send('Page.captureScreenshot', { format: 'png' }, 60000); break; }
+      catch (e) { if (i === 1) throw e; await sleep(800); }
+    }
+    if (r && r.result && r.result.data) fs.writeFileSync(path.join(out, name), Buffer.from(r.result.data, 'base64'));
   }
+  /** 优先点真实 DOM，找不到就直接调动作表；返回是否走了 DOM */
+  async function act(name, arg) {
+    const sel = arg == null ? '[data-act="' + name + '"]' : '[data-act="' + name + '"][data-arg="' + arg + '"]';
+    const viaDom = await js('(function(){var el=document.querySelector(' + JSON.stringify(sel) + ');if(!el)return false;el.click();return true})()');
+    if (!viaDom) {
+      await js('(function(){var f=TJ.ACT[' + JSON.stringify(name) + '];if(!f)throw new Error("未注册动作 ' + name + '");f(' + (arg == null ? 'undefined' : JSON.stringify(arg)) + ');return true})()');
+    }
+    await sleep(220);
+    const bad = await js('(function(){var t=document.getElementById("toast");return t&&!t.hidden&&/操作失败|未注册/.test(t.textContent)?t.textContent:""})()');
+    if (bad) failedToasts.push(name + ' → ' + bad);
+    return viaDom;
+  }
+  async function has(sel) { return !!(await js('!!document.querySelector(' + JSON.stringify(sel) + ')')); }
+  async function text() { return await js('document.body.innerText'); }
+  async function count(sel) { return await js('document.querySelectorAll(' + JSON.stringify(sel) + ').length'); }
 
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Log.enable');
 
-  console.log('\n[1] 打开种子数据');
-  await send('Page.navigate', { url: BASE + '/test/seed.html?to=today' });
-  await sleep(2500);
-  check('今天页渲染', await js("!!document.querySelector('.hero-date')"));
-  const n0 = await js("JSON.parse(localStorage.getItem('planbook.v2.plans')).length");
-  check('种子计划 8 条', n0 === 8, String(n0));
-  check('数据按分片存储', await js("!!localStorage.getItem('planbook.v2.meta') && localStorage.getItem('planbook.v2')===null"));
+  console.log('\n[0] 启动');
+  await send('Page.navigate', { url: BASE + '/index.html' });
+  await sleep(2600);
+  check('启动警告已隐藏', await js('document.getElementById("bootWarn").hidden === true'));
+  check('TJ 与数据已就绪', await js('!!window.TJ && !!TJ.db && TJ.state.bootReady === true'));
+  check('默认分类 16 个', (await js('TJ.db.categories.length')) === 16);
+  check('首次运行弹窗出现', await has('.dialog'));
+  await act('fr:skip');
+  check('首次运行弹窗可关闭', await js('document.getElementById("veil").hidden === true'));
+  check('底栏五个页签', (await count('.tab')) === 5);
+  check('底栏第一项是今天', (await js('document.querySelector("#tabbar .tab .tlabel").textContent')) === '今天');
+  check('默认在今天', (await js('TJ.state.tab')) === 'today');
+  check('今天页三块与统一已完成入口', (await js('Array.from(document.querySelectorAll(".tdy-card-t")).map(function(x){return x.textContent}).join("|")')).indexOf('今日计划|最近截止|长期计划') === 0);
+  check('今天页不再有快速添加行', !(await has('.tdy-quick')));
+  await shot('00-today-empty.png');
+  await act('tab:go', 'timeline');
+  check('切到时间线', (await js('TJ.state.tab')) === 'timeline');
+  await shot('01-timeline-empty.png');
 
-  console.log('\n[2] 新建计划');
-  await js("document.querySelector('[data-act=\"new\"]').click(); true");
-  await sleep(350);
-  check('详情浮层打开', await js("!document.getElementById('veil').hidden"));
-  await js("(function(){const el=document.querySelector('[data-field=\"title\"]');el.value='CDP 新建测试';el.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
-  await js("document.querySelector('[data-act=\"detail-save\"]').click(); true");
-  await sleep(600);
-  const n1 = await js("JSON.parse(localStorage.getItem('planbook.v2.plans')).length");
-  check('保存后多一条', n1 === n0 + 1, String(n1));
-  const np = await js("(function(){var a=JSON.parse(localStorage.getItem('planbook.v2.plans'));var p=a.find(function(x){return x.title==='CDP 新建测试'});if(!p)return null;var n=new Date();var t=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');return {kind:p.kind,startDay:p.startDay,today:t,remind:p.remind,deletedAt:p.deletedAt}})()");
-  check('新计划按今天形态落库', !!np && np.kind === 'day' && np.startDay === np.today && np.remind === true && !np.deletedAt, np ? np.kind + '/' + np.startDay : 'null');
-  check('列表出现新标题', await js("document.body.innerText.indexOf('CDP 新建测试')>=0"));
-  check('浮层已关闭', await js("document.getElementById('veil').hidden===true"));
+  console.log('\n[1] 时间线结构与视图');
+  check('顶栏与日期导航', await has('.topbar') && await has('.tlf-datenav') && await has('.tlf-datemain'));
+  check('时间线有摘要与记录下一段', await has('.tlf-sum') && await has('.tlf-now'));
+  await act('tl:viewbar');
+  check('视图栏展开五个视图', (await count('.vb')) === 5);
+  await act('tl:view', 'block');
+  check('块视图网格', await has('.blk-grid') && (await count('.blk-row')) === 24);
+  await shot('02-view-block.png');
+  await act('tl:view', 'day');
+  check('日视图小时刻度', (await count('.g-hour')) === 24);
+  await shot('03-view-day.png');
+  await act('tl:view', 'schedule');
+  check('日程视图有添加按钮', await has('[data-act="sched:add"]'));
+  await act('tl:view', 'week');
+  check('周视图七列', (await count('.g-col')) === 7);
+  await shot('04-view-week.png');
+  await act('tl:view', 'axis');
+  check('回到积木时间线', await has('.tlf-flow'));
 
-  console.log('\n[3] 勾选完成');
-  await js("document.querySelector('.check[data-id=\"smok-000004\"]').click(); true");
-  await sleep(700);
-  const done = await js("JSON.parse(localStorage.getItem('planbook.v2.plans')).find(function(p){return p.id==='smok-000004'})");
-  check('完成状态与完成时间写入', !!done && done.done === true && !!done.doneAt);
-  await js("document.querySelector('.check[data-id=\"smok-000004\"]').click(); true");
-  await sleep(700);
+  console.log('\n[2] 添加事件');
+  const tNow = await js('Date.now()');
+  await act('tl:add');
+  check('事件面板打开', await has('.ev-panel') && (await count('.wheel')) === 4);
+  const epNow = await js('({s:TJ.ep.start,e:TJ.ep.end})');
+  check('加号默认开始与结束都是当前时刻', Math.abs(epNow.s - tNow) < 5000 && Math.abs(epNow.e - tNow) < 5000, JSON.stringify(epNow));
+  check('分类芯片 16 个 + 管理', (await count('.cat-grid .cat-chip')) === 17);
+  await act('ep:cat:set', 'c_1');
+  check('选中分类高亮', await has('.cat-chip.on'));
+  await js('(function(){var ta=document.querySelector(\'[data-inp="ep:note"]\');ta.value="冒烟备注";ta.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await act('ep:dur');
+  check('时长选择器打开', await has('.dur-pick'));
+  await act('dur:add', '10');
+  await act('dur:ok');
+  check('时长选择器关闭并回到事件面板', await has('.ev-panel') && !(await has('.dur-pick')));
+  check('面板仍在', await has('.ev-panel'));
+  await act('ep:save');
+  check('面板已关闭', await js('document.getElementById("veil").hidden === true'));
+  const n1 = await js('TJ.db.events.length');
+  check('事件已落库', n1 === 1, String(n1));
+  check('事件行渲染', await has('.tlf-item') && (await text()).indexOf('冒烟备注') >= 0);
+  check('事件带分类标签', await has('.tlf-tag'));
+  await shot('05-timeline-one.png');
 
-  console.log('\n[4] 计时');
-  await js("document.querySelector('.row-play[data-id=\"smok-000004\"]').click(); true");
-  await sleep(1700);
-  check('计时条出现', await js("!document.getElementById('timerbar').hidden"));
-  await js("document.querySelector('.tb-stop').click(); true");
-  await sleep(500);
-  const logs = await js("(function(){var n=new Date();var m=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');return JSON.parse(localStorage.getItem('planbook.v2.log.'+m)||'[]')})()");
-  const total = Array.isArray(logs) ? logs.length : 0;
-  check('计时落日志', total >= 3, String(total));
-  const rec = Array.isArray(logs) ? logs.find((r) => r.planId === 'smok-000004' && r.durationMs >= 1000) : null;
-  check('计时日志关联到当前计划', !!rec, rec ? String(rec.durationMs) : 'none');
-  check('停止后计时指针清空', await js("JSON.parse(localStorage.getItem('planbook.v2.settings')).activeTimerPlanId===null"));
-  check('计时条收起', await js("document.getElementById('timerbar').hidden===true"));
-
-  console.log('\n[5] 草稿：崩溃后恢复');
-  await js("document.querySelector('.row[data-id=\"smok-000004\"]').click(); true");
-  await sleep(350);
-  await shot('detail.png');
-  await js("(function(){const el=document.querySelector('[data-field=\"note\"]');el.value='崩溃前草稿';el.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
+  console.log('\n[3] 事件编辑 / 计时');
+  const id1 = await js('TJ.db.events[0].id');
+  await act('ev:edit', id1);
+  check('编辑面板显示状态', await has('.ep-status'));
+  await act('ep:save');
+  check('修改后仍是已完成', (await js('TJ.db.events[0].status')) === 'done');
+  await act('tl:add');
+  await js('(function(){var ta=document.querySelector(\'[data-inp="ep:note"]\');ta.value="待开始事件";ta.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await act('ep:dur');
+  await act('dur:range', '0');
+  await act('dur:ok');
+  await act('ep:save');
+  const ev2 = await js('TJ.db.events[TJ.db.events.length-1]');
+  check('零时长存为未开始', ev2.status === 'todo' && ev2.end === null, ev2.status);
+  check('未开始事件有开始按钮', await has('.tlf-act'));
+  check('时间线没有角标', (await js('!!document.querySelector(\'[data-act="tab:go"][data-arg="timeline"] .badge\')')) === false);
+  await act('ev:start', ev2.id);
+  if (await has('.cp-search')) await act('cp:none');
+  check('开始计时后状态为进行中', (await js('TJ.db.events.filter(function(e){return e.id===' + JSON.stringify(ev2.id) + '})[0].status')) === 'running');
   await sleep(1200);
-  const draft = await js("localStorage.getItem('planbook.v2.draft.smok-000004')");
-  if (!draft) console.log('       草稿键：' + JSON.stringify(await js("Object.keys(localStorage).filter(function(k){return k.indexOf('draft')>=0})")) + ' 输入框值=' + await js("document.querySelector('[data-field=\"note\"]').value"));
-  check('400ms 后草稿已写', !!draft && String(draft).indexOf('崩溃前草稿') >= 0);
+  check('进行中行有实时时长', await has('[data-live]'));
+  await shot('06-running.png');
+  await act('ev:finish', ev2.id);
+  const after = await js('TJ.db.events.length');
+  check('完成后自动生成下一条未开始', after === 3, String(after));
+  check('无进行中事件', (await js('TJ.db.events.filter(function(e){return e.status==="running"}).length')) === 0);
+
+  console.log('\n[4] 更多菜单');
+  await act('tl:more');
+  check('更多菜单打开', await has('.sheet.menu') || await has('.sheet'));
+  const moreTxt = await text();
+  check('菜单含视图与开关项', moreTxt.indexOf('倒序') >= 0 && moreTxt.indexOf('无间隙') >= 0, '');
+  await act('more:toggle', 'reverse');
+  await act('tl:more');
+  await act('more:interact');
+  check('交互方式可切换', await has('.sheet'));
+  await act('more:interact:set', 'edit');
+  await act('tl:more');
+  await act('more:datefmt');
+  await act('more:datefmt:set', 'ymd');
+  check('日期格式已改', (await js('TJ.db.settings.dateFormat')) === 'ymd');
+  await act('tl:more');
+  await act('more:export');
+  check('导出全天有反馈', await js('(function(){var t=document.getElementById("toast");return !!t})()'));
+  await act('sheet:close');
+
+  console.log('\n[5] 晨间日志 / 夜晚总结');
+  await act('tl:journal', 'morning');
+  check('日志页打开', (await js('TJ.state.page')) === 'journal' && await has('#jrText'));
+  await js('(function(){var t=document.getElementById("jrText");t.value="今天把复刻做完";t.dispatchEvent(new Event("input",{bubbles:true}));var ti=document.getElementById("jrTitle");ti.value="早晨";return true})()');
+  await act('journal:save');
+  check('日志保存后回到时间线', (await js('TJ.state.page')) === null);
+  check('日志不再显示在时间线', (await text()).indexOf('今天把复刻做完') < 0);
+  await act('tl:journal', 'night');
+  await js('(function(){var t=document.getElementById("jrText");t.value="晚上复盘";return true})()');
+  await act('journal:save');
+  check('两条日志落库', (await js('TJ.db.journals.length')) === 2);
+
+  console.log('\n[6] 搜索');
+  await act('tl:search');
+  check('搜索页打开', (await js('TJ.state.page')) === 'search');
+  await js('(function(){var i=document.querySelector(".srch-in");i.value="冒烟";i.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await act('srch:go');
+  check('搜索到结果', (await text()).indexOf('冒烟备注') >= 0);
+  check('结果汇总行', (await text()).indexOf('共搜索到') >= 0);
+  await shot('07-search.png');
+  await act('page:back');
+  check('返回时间线', (await js('TJ.state.page')) === null);
+
+  console.log('\n[7] 待办');
+  await act('tab:go', 'todo');
+  check('切到待办页', (await js('TJ.state.tab')) === 'todo');
+  check('FAB 动作切换为新建待办', (await js('document.getElementById("fab").dataset.act')) === 'td:new');
+  check('三个内置分组', (await text()).indexOf('未分组') >= 0 && (await text()).indexOf('已完成') >= 0 && (await text()).indexOf('已放弃') >= 0);
+  await act('td:new');
+  check('待办面板打开', await has('.td-panel'));
+  await js('(function(){var i=document.querySelector(".td-in.title");i.value="冒烟待办";i.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await act('td:save');
+  check('待办已落库', (await js('TJ.db.todos.length')) === 1);
+  check('待办行渲染', (await text()).indexOf('冒烟待办') >= 0);
+  await act('td:prio');
+  check('优先级选择器', await has('.sheet'));
+  await act('sheet:close');
+  const tid = await js('TJ.db.todos[0].id');
+  await act('td:toggle', tid);
+  check('勾选后进入已完成', (await js('TJ.db.todos[0].status')) === 'done');
+  await act('td:toggle', tid);
+  await act('td:menu');
+  const menuTxt = await text();
+  check('待办菜单含三视图与排序', menuTxt.indexOf('看板') >= 0 && menuTxt.indexOf('四象限') >= 0 && menuTxt.indexOf('排序') >= 0);
+  await js('(function(){var b=document.querySelector(\'[data-act="td:view"][data-arg="board"]\');if(b)b.click();return true})()');
+  await sleep(300);
+  check('看板视图', await has('.td-board'));
+  await shot('08-todo-board.png');
+  await act('td:menu');
+  await js('(function(){var b=document.querySelector(\'[data-act="td:view"][data-arg="quad"]\');if(b)b.click();return true})()');
+  await sleep(300);
+  check('四象限视图', await has('.td-quad') && (await count('.td-q')) === 4);
+  await shot('09-todo-quad.png');
+  await act('td:menu');
+  await js('(function(){var b=document.querySelector(\'[data-act="td:view"][data-arg="list"]\');if(b)b.click();return true})()');
+  await sleep(300);
+  check('回到列表视图', await has('.td-list'));
+  await act('td:all');
+  check('多选出现勾选框', (await js('document.querySelectorAll(".td-selbox").length')) > 0);
+  await act('td:batch', 'clear');
+  check('退出多选后勾选框消失', (await js('document.querySelectorAll(".td-selbox").length')) === 0);
+  await act('td:group');
+  check('分组选择器', await has('.sheet'));
+  await act('sheet:close');
+
+  console.log('\n[7.1] 待办添加与子待办');
+  await act('tab:go', 'todo');
+  await act('td:new');
+  check('添加面板标题自动聚焦', (await js('document.activeElement && document.activeElement.id')) === 'tdTitle');
+  check('日期只有三个直白选项', (await js('Array.from(document.querySelectorAll(".td-datechip")).map(function(x){return x.textContent}).join("|")')) === '今天|无日期|截止日期');
+  await act('td:date', 'due');
+  check('截止日期有时间可选', await has('#tdDue') && await has('#tdDueTime'));
+  check('不选时间默认显示 24:00', (await js('(document.getElementById("tdTimeBtn")||{}).textContent || ""')) === '24:00');
+  await js('(function(){var i=document.getElementById("tdDueTime");i.value="18:30";i.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+  check('截止时间可保存到草稿', (await js('TJ.td.dueTime')) === '18:30');
+  check('选择后时间按钮同步', (await js('document.getElementById("tdTimeBtn").textContent')) === '18:30');
+  await js('(function(){var i=document.getElementById("tdDueTime");i.value="";i.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+  check('清空时间回到 24:00', (await js('TJ.td.dueTime')) === null && (await js('document.getElementById("tdTimeBtn").textContent')) === '24:00');
+  await act('td:date', 'today');
+  check('添加面板底部左继续右添加', (await js('Array.from(document.querySelectorAll(".sheet-foot .btn")).map(function(x){return x.textContent}).join("|")')) === '继续添加|添加');
+  await shot('08a-todo-add.png');
+  const beforeContinue = await js('TJ.db.todos.length');
+  await js('(function(){var i=document.getElementById("tdTitle");i.value="继续添加测试";i.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await act('td:save:continue');
+  check('继续添加后不关面板', await has('.tdsheet') && (await js('document.getElementById("tdTitle").value')) === '');
+  check('继续添加已落库', (await js('TJ.db.todos.length')) === beforeContinue + 1);
+  await act('sheet:close');
+
+  await act('td:new');
+  await js('(function(){var i=document.getElementById("tdTitle");i.value="父任务";i.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await act('td:save');
+  const parentId = await js('(function(){var t=TJ.db.todos.filter(function(x){return x.title==="父任务"&&!x.parentId});return t.length?t[t.length-1].id:null})()');
+  check('父任务已创建', !!parentId);
+  await act('td:child:new', parentId);
+  check('子待办面板打开', (await text()).indexOf('添加子待办') >= 0);
+  await js('(function(){var i=document.getElementById("tdTitle");i.value="子任务一";i.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await act('td:save');
+  const childId = await js('(function(){var t=TJ.db.todos.filter(function(x){return x.parentId===' + JSON.stringify(parentId) + '});return t.length?t[0].id:null})()');
+  check('子任务已创建', !!childId);
+  await act('td:imenu', parentId);
+  check('长按菜单含添加子待办', (await text()).indexOf('添加子待办') >= 0);
+  check('长按菜单含上下移动与分组', (await text()).indexOf('上移') >= 0 && (await text()).indexOf('下移') >= 0 && (await text()).indexOf('移动到分组') >= 0);
+  await act('sheet:close');
+  await act('td:imenu', parentId);
+  await act('td:menu:edit');
+  check('点开后编辑面板显示添加子待办', (await text()).indexOf('添加子待办') >= 0);
+  await act('sheet:close');
+  check('父级没有勾选框', (await js('!!document.querySelector(\'[data-act="td:parent"][data-arg="' + parentId + '"] .td-check\')')) === false);
+  check('子项默认展开', await has('.td-children'));
+  await act('td:parent', parentId);
+  check('收起后子待办区消失', !(await has('.td-children')));
+  await act('td:parent', parentId);
+  check('展开后出现子待办区', await has('.td-children'));
+  check('父级进度 0/1', (await text()).indexOf('0/1') >= 0);
+  check('只有子级有勾选框', (await js('document.querySelectorAll(\'[data-act="td:parent"][data-arg="' + parentId + '"] .td-check\').length')) === 0 && (await js('!!document.querySelector(\'[data-act="td:toggle"][data-arg="' + childId + '"]\')')));
+  await shot('08b-todo-parent.png');
+  await act('td:toggle', childId);
+  check('子级完成后父级完成', (await js('TJ.db.todos.filter(function(x){return x.id===' + JSON.stringify(parentId) + '})[0].status')) === 'done');
+  await act('td:child:batch', parentId);
+  check('子待办批量面板有编辑删除', (await text()).indexOf('编辑') >= 0 && (await text()).indexOf('删除') >= 0);
+  await act('sheet:close');
+
+  console.log('\n[7.2] 今天页三块与默认今天');
+  const todayKey = await js('TJ.M.dayKey(Date.now())');
+  await js('(function(){var d=TJ.state.day;TJ.M.addTodo(TJ.db,{title:"今日计划A",planDay:d});var dd=TJ.M.dayKey(TJ.M.addDays(TJ.M.parseDay(d),2));TJ.M.addTodo(TJ.db,{title:"截止B",due:dd});TJ.render();return true})()');
+  await act('tab:go', 'today');
+  check('今天页四块（含统一已完成）', (await count('.tdy-card')) === 4);
+  check('今日计划进入第一块', (await text()).indexOf('今日计划A') >= 0);
+  check('最近截止进入第二块', (await text()).indexOf('截止B') >= 0);
+  check('统一已完成包含完成项', (await text()).indexOf('父任务') >= 0);
+  await shot('08c-today-data.png');
+  await act('td:new:today');
+  check('今天页添加默认选中今天', (await js('(document.querySelector(".td-datechip.on")||{}).textContent || ""')) === '今天');
+  await js('(function(){var i=document.getElementById("tdTitle");i.value="今天默认日期";i.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await act('td:save');
+  const todayNew = await js('(function(){var t=TJ.db.todos.filter(function(x){return x.title==="今天默认日期"});return t.length?t[t.length-1]:null})()');
+  check('今天页新建默认今天', todayNew && todayNew.planDay === todayKey, todayNew && todayNew.planDay);
+  check('今天页签显示未完成红点', await js('!!document.querySelector(\'[data-act="tab:go"][data-arg="today"] .badge\')'));
+  await act('tab:go', 'todo');
+  await act('sheet:close');
+  await act('tab:go', 'timeline');
+  await act('tab:go', 'timer');
+  check('计时页签落到时间线', (await js('TJ.state.tab')) === 'timeline');
+  check('不再渲染表盘', !(await has('.tm-dial')));
+  check('底栏共五项', (await js('document.querySelectorAll("#tabbar .tab").length')) === 5);
+  check('底栏没有计时入口', (await js('!!document.querySelector(\'[data-arg="timer"]\')')) === false);
+  const smokeEv = await js('(function(){var ev=TJ.M.addEvent(TJ.db,{start:Date.now()-65000,note:"计时冒烟"});TJ.M.startEvent(TJ.db,ev.id);TJ.render();return ev.id})()');
+  check('时间线可直接开始计时', (await js('TJ.db.events.filter(function(e){return e.status==="running"}).length')) === 1);
+  check('进行中条目显示实时时长', await has('[data-live="' + smokeEv + '"]'));
+  await act('ev:finish', smokeEv);
+  check('时间线完成计时', (await js('TJ.db.events.filter(function(e){return e.status==="running"}).length')) === 0);
+  const backRet = await js('window.__back()');
+  check('返回键在时间线不误退', backRet === false);
+
+  console.log('\n[9] 统计');
+  await act('tab:go', 'stats');
+  check('统计日常页签', (await js('TJ.state.statsTab')) === 'daily');
+  check('时钟图', await has('.clock') && await has('.clock-wrap'));
+  check('总时长环形图', await has('.donut'));
+  await shot('11-stats-daily.png');
+  await act('st:range', 'week');
+  check('切到周范围', (await js('TJ.db.settings.statsRange')) === 'week');
+  await act('st:prev');
+  await act('st:next');
+  await act('st:half', '1');
+  check('下午模式', (await js('TJ.db.settings.clockHalf')) === 1);
+  await act('st:tab', 'analysis');
+  check('分析页签介绍卡', (await text()).indexOf('分析') >= 0);
+  await act('an:new');
+  check('新建分析面板', await has('.sheet'));
+  await act('an:save', '');
+  check('分析卡片已建', (await js('TJ.db.analyses.length')) === 1);
+  await shot('12-stats-analysis.png');
+  await act('st:tab', 'tag');
+  check('标签页签空态', (await text()).indexOf('空空如也') >= 0);
+  await shot('13-stats-tag.png');
+  await act('st:tab', 'daily');
+
+  console.log('\n[10] 我的与子页');
+  await act('tab:go', 'profile');
+  check('我的页头像与数据卡', await has('.pf-user') && await has('.pf-data'));
+  check('七宫格入口', (await count('.pf-cell')) >= 7);
+  check('快捷计时只剩三项', (await count('[data-act="pf:quick"]')) === 3 && (await text()).indexOf('小部件') < 0 && (await text()).indexOf('NFC') < 0);
+  check('没有会员入口', !(await has('[data-act="pf:vip"]')) && (await text()).indexOf('会员') < 0);
+  await shot('14-profile.png');
+  check('我的页有导出快捷入口', (await js('!!document.querySelector(\'[data-act="dm:export"]\')')));
+  await act('pf:go', 'lanSync');
+  check('局域网同步页接回', (await js('TJ.state.page')) === 'lanSync' && await has('[data-act="lan:toggle"]'));
+  check('局域网页有配对码与附近设备', (await text()).indexOf('配对码') >= 0 && (await text()).indexOf('附近设备') >= 0);
+  await act('page:back');
+  await act('pf:go', 'catManage');
+  check('分类管理页', (await js('TJ.state.page')) === 'catManage' && await has('.cm-row'));
+  await act('cm:new');
+  await act('cm:save', '');
+  check('新增分类', (await js('TJ.db.categories.length')) === 17);
+  await act('cm:sort');
+  await act('cm:fold');
+  await act('page:back');
+  await act('pf:go', 'tagManage');
+  check('标签管理空态', (await text()).indexOf('标签') >= 0);
+  await act('tm:new');
+  await js('(function(){var i=document.querySelector("#sheet input");if(i)i.value="冒烟标签";return true})()');
+  await act('tm:save', '');
+  check('新增标签', (await js('TJ.db.tags.length')) === 1);
+  await act('page:back');
+  await act('pf:go', 'dataManage');
+  check('数据管理页', (await text()).indexOf('本地(内部)') >= 0);
+  check('数据管理没有云端区', (await text()).indexOf('云端') < 0 && (await text()).indexOf('多端共享') < 0);
+  await act('dm:backup');
+  check('内部归档写入成功', (await js('PlanPlatform.archList().length')) >= 1);
+  await shot('15-data-manage.png');
+  await act('page:back');
+  await act('pf:go', 'summaryManage');
+  check('总结管理有内容', (await text()).indexOf('早晨') >= 0 || (await text()).indexOf('今天把复刻做完') >= 0);
+  await act('page:back');
+  await act('pf:go', 'personal');
+  check('个性化页', (await text()).indexOf('夜间模式') >= 0);
+  await act('ps:theme');
+  check('切到深色', (await js('document.documentElement.getAttribute("data-theme")')) === 'dark');
+  await shot('16-personal-dark.png');
+  await act('ps:theme');
+  check('切回浅色', (await js('document.documentElement.getAttribute("data-theme")')) === 'light');
+  await act('ps:durfmt');
+  await act('ps:durfmt:set', 'ms');
+  check('时长格式已改', (await js('TJ.db.settings.durationFormat')) === 'ms');
+  await act('page:back');
+  await act('pf:go', 'plan');
+  check('计划空态', (await text()).indexOf('计划') >= 0);
+  await act('pl:new');
+  await act('pl:save', '');
+  check('新增计划', (await js('TJ.db.plans.length')) === 1);
+  await act('page:back');
+  await act('pf:go', 'chain');
+  await act('ch:help');
+  check('行为链内置帮助', (await text()).indexOf('行为链') >= 0);
+  await act('dlg:close');
+  await act('ch:new');
+  await js('(function(){var i=document.getElementById("chName");if(i)i.value="晨间流程";return true})()');
+  await act('ch:save', '');
+  check('新增行为链', (await js('TJ.db.chains.length')) === 1);
+  await act('page:back');
+  await act('pf:go', 'notice');
+  check('通知页', (await js('TJ.state.page')) === 'notice');
+  await act('page:back');
+  await act('pf:go', 'about');
+  check('关于页', (await text()).indexOf('关于') >= 0);
+  await act('page:back');
+  await act('pf:go', 'help');
+  check('帮助页', (await js('TJ.state.page')) === 'help');
+  await act('page:back');
+  await act('pf:go', 'feedback');
+  check('意见反馈页', await has('.fb-text'));
+  await act('page:back');
+
+  console.log('\n[11] 返回键与持久化');
+  await act('tab:go', 'timeline');
+  await act('tl:add');
+  const sheetBack = await js('window.__back()');
+  check('返回键先关弹层', sheetBack === true && (await js('document.getElementById("veil").hidden === true')));
+  await act('tl:search');
+  const pageBack = await js('window.__back()');
+  check('返回键再退子页', pageBack === true && (await js('TJ.state.page')) === null);
+  const rootBack = await js('window.__back()');
+  check('根页返回键交给系统', rootBack === false);
+  const before = await js('({ev:TJ.db.events.length,todo:TJ.db.todos.length,jr:TJ.db.journals.length,cat:TJ.db.categories.length})');
+  await js('PlanStore.flush()');
   await send('Page.reload', {});
-  await sleep(1800);
-  await js("document.querySelector('.row[data-id=\"smok-000004\"]').click(); true");
-  await sleep(400);
-  check('重开后提示恢复', await js("!!document.querySelector('.banner')"));
-  await js("document.querySelector('[data-act=\"draft-drop\"]').click(); true");
-  await sleep(300);
-  check('放弃草稿后提示消失', await js("!document.querySelector('.banner')"));
-  await js("document.querySelector('[data-act=\"detail-cancel\"]').click(); true");
-  await sleep(300);
+  await sleep(2600);
+  const afterReload = await js('({ev:TJ.db.events.length,todo:TJ.db.todos.length,jr:TJ.db.journals.length,cat:TJ.db.categories.length})');
+  check('重载后数据仍在', JSON.stringify(before) === JSON.stringify(afterReload), JSON.stringify(before) + ' → ' + JSON.stringify(afterReload));
+  check('重载后默认分类仍在', (await js('TJ.db.categories.length')) === before.cat, String(before.cat));
+  check('重载后不再弹首次运行', await js('document.getElementById("veil").hidden === true'));
 
-  console.log('\n[6] 卡片皮肤');
-  await send('Page.navigate', { url: BASE + '/test/seed.html?to=today&skin=card' });
-  await sleep(2200);
-  check('皮肤属性为 card', await js("document.documentElement.dataset.skin") === 'card');
-  await shot('_p_card.png');
+  console.log('\n[12] 平板横屏布局');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1152, height: 720, deviceScaleFactor: 1, mobile: false });
+  await sleep(500);
+  const geo = await js('(function(){var a=document.querySelector(".app").getBoundingClientRect();return {w:Math.round(a.width),l:Math.round(a.left),r:Math.round(window.innerWidth-a.right)}})()');
+  check('内容列最大 540 且居中', geo.w <= 541 && Math.abs(geo.l - geo.r) <= 2, JSON.stringify(geo));
+  await act('tab:go', 'timeline');
+  await shot('17-tablet-timeline.png');
+  await act('tab:go', 'stats');
+  await shot('18-tablet-stats.png');
+  await send('Emulation.clearDeviceMetricsOverride', {});
 
-  console.log('\n[7] 五页导航与设置落库');
-  const pages = [['today', '今天'], ['tasks', '任务'], ['record', '记录'], ['stats', '统计'], ['settings', '设置']];
-  for (const [view, label] of pages) {
-    await js("document.querySelector('.tab[data-view=\"" + view + "\"]').click(); true");
-    await sleep(300);
-    check('切到' + label, (await js("document.querySelector('.tab.on').dataset.view")) === view);
-  }
-  check('设置页标题', (await js("document.querySelector('.page h1').textContent")) === '设置');
-  check('设置页显示版本 2.0.1', await js("document.body.innerText.indexOf('2.0.1')>=0"));
+  console.log('\n[12.5] 2.0.x 旧库自动迁移');
+  await js(`(function(){
+    localStorage.clear();
+    localStorage.setItem('planbook.v2.meta', JSON.stringify({ deviceCode: 'abcd', seq: 3 }));
+    localStorage.setItem('planbook.v2.plans', JSON.stringify([
+      { id: 'p1', kind: 'project', title: '旧项目', ord: 0 },
+      { id: 'd1', kind: 'day', title: '旧今天任务', startDay: '2026-12-07', ord: 1 },
+      { id: 'u1', kind: 'due', title: '旧截止任务', due: '2026-12-10T18:30', ord: 2 }
+    ]));
+    localStorage.setItem('planbook.v2.log.2026-12', JSON.stringify([
+      { id: 'l1', planId: 'd1', startAt: '2026-12-07T09:00:00Z', endAt: '2026-12-07T10:00:00Z', durationMs: 3600000, feeling: '专注' }
+    ]));
+    localStorage.setItem('planbook.v2.daily', JSON.stringify([{ day: '2026-12-07', text: '旧版小结' }]));
+    return true;
+  })()`);
+  await send('Page.reload', {});
+  await sleep(2600);
+  const mig = await js('({todo:TJ.db.todos.length, ev:TJ.db.events.length, jr:TJ.db.journals.length, groups:TJ.db.todoGroups.length, at:TJ.db.meta.legacyMigratedAt || 0, seeded:!!TJ.db.meta.seeded, old:!!localStorage.getItem("planbook.v2.plans"), neu:!!localStorage.getItem("tj.v1.meta")})');
+  check('旧待办自动进入新库', mig.todo === 2 && mig.groups === 1, JSON.stringify(mig));
+  check('旧计时变事件', mig.ev === 1 && mig.jr === 1, JSON.stringify(mig));
+  check('迁移后写新库且保留旧键', mig.at > 0 && mig.seeded && mig.old && mig.neu, JSON.stringify(mig));
 
-  await js("document.querySelector('.tab[data-view=\"stats\"]').click(); true");
-  await sleep(300);
-  check('统计页四张卡', (await js("document.querySelectorAll('.stat-grid .stat').length")) === 4);
-
-  await js("document.querySelector('.tab[data-view=\"settings\"]').click(); true");
-  await sleep(300);
-  await js("document.querySelector('[data-act=\"skin\"]').click(); true");
-  await sleep(400);
-  const sk1 = await js("JSON.parse(localStorage.getItem('planbook.v2.settings')).skin");
-  const attr1 = await js("document.documentElement.dataset.skin");
-  check('切皮肤同时写库与写属性', sk1 === 'flat' && attr1 === 'flat', sk1 + '/' + attr1);
-  await js("document.querySelector('[data-act=\"skin\"]').click(); true");
-  await sleep(400);
-  const sk2 = await js("JSON.parse(localStorage.getItem('planbook.v2.settings')).skin");
-  check('再切回 card', sk2 === 'card' && (await js("document.documentElement.dataset.skin")) === 'card');
-
-  await js("location.hash='#tasks'; true");
-  await sleep(400);
-  check('hash 深链切到任务', (await js("document.querySelector('.tab.on').dataset.view")) === 'tasks');
-  await js("location.hash='#today'; true");
-  await sleep(300);
-
-  console.log('\n[8] 控制台错误');
-  check('没有未捕获异常', errors.length === 0, errors.slice(0, 3).join(' | '));
+  console.log('\n[13] 错误');
+  const appErrors = errors.filter((e) => e.indexOf('chrome-extension://') < 0);
+  check('没有未捕获异常', appErrors.length === 0, appErrors.slice(0, 4).join(' | '));
+  check('没有操作失败提示', failedToasts.length === 0, failedToasts.slice(0, 4).join(' | '));
 
   const failed = results.filter((r) => !r.ok);
   console.log('\n----------------------------------------');
   console.log('通过 ' + (results.length - failed.length) + ' 项，失败 ' + failed.length + ' 项');
   ws.close();
+  server.close();
   try { execSync('taskkill /PID ' + proc.pid + ' /T /F', { stdio: 'ignore' }); } catch (e) { }
   process.exit(failed.length ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
-

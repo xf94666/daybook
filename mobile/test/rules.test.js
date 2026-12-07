@@ -1,219 +1,248 @@
-/* 规则边界测试：node test/rules.test.js
- * 只测「模型承诺过的规则」，不测实现细节；每条都能从文档或界面行为反推。
+/* 规则边界 + 旧版迁移测试：node test/rules.test.js
+ * 只测模型承诺过的规则、2.0.x → 当前库的自动导入，不测实现细节。
  */
 'use strict';
 
 const assert = require('assert');
-const M = require('../model.js');
+const path = require('path');
+const M = require(path.join(__dirname, '..', 'model.js'));
+const S = require(path.join(__dirname, '..', 'store.js'));
+const L = require(path.join(__dirname, '..', 'legacy.js'));
 
-let pass = 0;
-let fail = 0;
+function memStorage() {
+  const map = new Map();
+  return {
+    get length() { return map.size; },
+    key: (i) => Array.from(map.keys())[i] || null,
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => { map.set(k, String(v)); },
+    removeItem: (k) => { map.delete(k); },
+    _map: map,
+  };
+}
+const mem = memStorage();
+S.use(mem);
+
+let pass = 0, fail = 0;
 function t(name, fn) {
   try { fn(); pass++; console.log('  ok   ' + name); }
-  catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + e.message); }
+  catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + (e && e.message)); }
+}
+async function ta(name, fn) {
+  try { await fn(); pass++; console.log('  ok   ' + name); }
+  catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + (e && e.message)); }
+}
+function fresh() { return M.normalize(M.createDb()); }
+const D = '2026-12-07';
+const T = M.parseDay(D);
+
+async function main() {
+console.log('\n[1] 归一化与规则边界');
+t('空库补默认分类、五页签和默认设置', () => {
+  const db = M.normalize({ v: 1, events: [] });
+  assert.strictEqual(db.categories.length, 16);
+  assert.deepStrictEqual(db.settings.tabbar, ['today', 'timeline', 'todo', 'stats', 'profile']);
+  assert.strictEqual(db.settings.longPressMs, 420);
+  assert.strictEqual(db.settings.todoSort, 'manual');
+});
+t('底栏去重、补齐且今天永远存在', () => {
+  const db = M.normalize({ settings: { tabbar: ['todo', 'todo', 'stats'] } });
+  assert.deepStrictEqual(db.settings.tabbar, ['today', 'todo', 'stats', 'timeline', 'profile']);
+});
+t('非法 dueTime 被清空，合法值保留', () => {
+  const db = fresh();
+  const a = M.addTodo(db, { title: 'x', dueTime: '99:99' });
+  const b = M.addTodo(db, { title: 'y', dueTime: '18:30' });
+  M.normalize(db);
+  assert.strictEqual(a.dueTime, null);
+  assert.strictEqual(b.dueTime, '18:30');
+});
+t('父子待办只允许一层，孙子会被拒绝', () => {
+  const db = fresh();
+  const p = M.addTodo(db, { title: '父' });
+  const c = M.addTodo(db, { title: '子', parentId: p.id });
+  const g = M.addTodo(db, { title: '孙', parentId: c.id });
+  assert.strictEqual(g, null);
+  assert.strictEqual(c.parentId, p.id);
+});
+t('父级不能直接完成，子项完成后父级自动完成', () => {
+  const db = fresh();
+  const p = M.addTodo(db, { title: '父' });
+  const c = M.addTodo(db, { title: '子', parentId: p.id });
+  M.toggleTodo(db, p.id);
+  assert.strictEqual(p.status, 'open');
+  M.toggleTodo(db, c.id);
+  assert.strictEqual(c.status, 'done');
+  assert.strictEqual(p.status, 'done');
+});
+t('手动排序上移会交换同级 ord', () => {
+  const db = fresh();
+  const g = M.addTodoGroup(db, '甲组');
+  const a = M.addTodo(db, { title: 'a', groupId: g.id });
+  const b = M.addTodo(db, { title: 'b', groupId: g.id });
+  assert.strictEqual(M.moveTodo(db, b.id, -1, 'todo'), true);
+  assert.deepStrictEqual(M.sortTodos(M.todosOfGroup(db, g.id), 'manual').map((x) => x.title), ['b', 'a']);
+  assert.ok(a.ord > b.ord);
+});
+t('归档项不进入普通分组列表', () => {
+  const db = fresh();
+  const a = M.addTodo(db, { title: 'a' });
+  M.updateTodo(db, a.id, { archived: true });
+  assert.strictEqual(M.todosOfGroup(db, 'none').length, 0);
+});
+t('事件有结束时间才算完成，区间空档合并', () => {
+  const db = fresh();
+  const a = M.addEvent(db, { start: T + 8 * 3600000, end: T + 9 * 3600000 });
+  const b = M.addEvent(db, { start: T + 11 * 3600000 });
+  assert.strictEqual(a.status, 'done');
+  assert.strictEqual(b.status, 'todo');
+  const gaps = M.gapsOfRange(db, T, T + 12 * 3600000, T + 12 * 3600000);
+  assert.strictEqual(gaps.length, 2, '0-8、9-12；未开始事件不占空档');
+  assert.strictEqual(gaps[0].ms, 8 * 3600000);
+  assert.strictEqual(gaps[1].ms, 3 * 3600000);
+});
+
+console.log('\n[2] 2.0.x 旧库迁移');
+function seedOld() {
+  S.clear();
+  mem._map.clear();
+  const oldPlans = [
+    { id: 'p1', kind: 'project', title: '项目', ord: 0, createdAt: '2026-12-01T00:00:00Z' },
+    { id: 'g1', kind: 'inbox', title: '项目里的任务', parentId: 'p1', ord: 0, createdAt: '2026-12-01T01:00:00Z' },
+    { id: 'd1', kind: 'day', title: '今天任务', startDay: D, done: true, doneAt: '2026-12-07T10:00:00Z', ord: 1, createdAt: '2026-12-07T00:00:00Z' },
+    { id: 'c1', kind: 'inbox', title: '今天的子任务', parentId: 'd1', ord: 0, createdAt: '2026-12-07T00:10:00Z' },
+    { id: 'u1', kind: 'due', title: '截止任务', due: '2026-12-10T18:30', note: '带备注', ord: 2, createdAt: '2026-12-02T00:00:00Z' },
+    { id: 'l1', kind: 'long', title: '长期任务', startDay: '2026-12-01', endDay: '2026-12-31', ord: 3, createdAt: '2026-12-03T00:00:00Z' },
+    { id: 'i1', kind: 'inbox', title: '普通待办', ord: 4, createdAt: '2026-12-04T00:00:00Z' },
+    { id: 'g2', kind: 'inbox', title: '分组里的任务', groupId: 'grp1', ord: 5, createdAt: '2026-12-05T00:00:00Z' },
+    { id: 'x1', kind: 'inbox', title: '已删除', deletedAt: '2026-12-06T00:00:00Z', ord: 6 },
+  ];
+  mem.setItem('planbook.v2.meta', JSON.stringify({ deviceCode: 'abcd', seq: 9 }));
+  mem.setItem('planbook.v2.settings', JSON.stringify({ skin: 'flat', capacity: 0 }));
+  mem.setItem('planbook.v2.plans', JSON.stringify(oldPlans));
+  mem.setItem('planbook.v2.groups', JSON.stringify([{ id: 'grp1', name: '分组A', projectId: 'p1', ord: 0 }]));
+  mem.setItem('planbook.v2.progress', JSON.stringify([{ id: 'pr1', planId: 'd1', content: '做了一半', createdAt: '2026-12-07T12:00:00Z' }]));
+  mem.setItem('planbook.v2.notes', JSON.stringify([{ id: 'n1', at: '2026-12-07T21:00:00Z', text: '随笔', detail: '细节' }]));
+  mem.setItem('planbook.v2.daily', JSON.stringify([{ day: D, text: '今天不错' }]));
+  mem.setItem('planbook.v2.log.2026-12', JSON.stringify([
+    { id: 'tl1', planId: 'd1', startAt: '2026-12-07T09:00:00Z', endAt: '2026-12-07T10:00:00Z', durationMs: 3600000, feeling: '专注' },
+  ]));
+  mem.setItem('planbook.v2.log.2026-11', JSON.stringify([
+    { id: 'tl2', planId: 'p1', startAt: '2026-11-30T23:00:00Z', endAt: '2026-12-01T00:00:00Z', durationMs: 3600000 },
+  ]));
 }
 
-console.log('\n[1] 归一化：脏数据要收敛，不是原样放行');
-t('未知形态回落到待办', () => {
-  const db = M.normalizeDb({ plans: [{ id: 'a-000001', kind: 'weird', title: 'x' }] });
-  assert.strictEqual(db.plans[0].kind, 'inbox');
+t('旧库存在时 hasData 为真，空库为假', () => {
+  mem._map.clear();
+  assert.strictEqual(L.hasData(mem), false);
+  seedOld();
+  assert.strictEqual(L.hasData(mem), true);
 });
-t('今天形态的结束日强制等于开始日', () => {
-  const db = M.normalizeDb({ plans: [{ id: 'a-000001', kind: 'day', title: 'x', startDay: '2026-12-06', endDay: '2026-12-09' }] });
-  assert.strictEqual(db.plans[0].endDay, '2026-12-06');
+t('project 变分组，直属子项归组，旧分组保留', () => {
+  seedOld();
+  const db = L.migrate(L.read(mem), T);
+  assert.strictEqual(db.todoGroups.length, 2);
+  const pg = db.todoGroups.find((g) => g.name === '项目');
+  const gg = db.todoGroups.find((g) => g.name === '分组A');
+  assert.ok(pg && gg);
+  assert.strictEqual(db.todos.find((x) => x.legacyId === 'g1').groupId, pg.id);
+  assert.strictEqual(db.todos.find((x) => x.legacyId === 'g2').groupId, gg.id);
 });
-t('截止形态清掉 todayAt 与日程', () => {
-  const db = M.normalizeDb({ plans: [{ id: 'a-000001', kind: 'due', title: 'x', due: '2026-12-10T18:00', todayAt: '2026-12-06', startDay: '2026-12-01' }] });
-  assert.strictEqual(db.plans[0].todayAt, null);
-  assert.strictEqual(db.plans[0].startDay, null);
+t('day / due / long / inbox 四种日期落到正确字段', () => {
+  seedOld();
+  const db = L.migrate(L.read(mem), T);
+  const day = db.todos.find((x) => x.legacyId === 'd1');
+  const due = db.todos.find((x) => x.legacyId === 'u1');
+  const long = db.todos.find((x) => x.legacyId === 'l1');
+  const inbox = db.todos.find((x) => x.legacyId === 'i1');
+  assert.strictEqual(day.planDay, D);
+  assert.strictEqual(due.planDay, null);
+  assert.strictEqual(due.due, '2026-12-10');
+  assert.strictEqual(due.dueTime, '18:30');
+  assert.ok(long.desc.indexOf('长期：2026-12-01 ~ 2026-12-31') >= 0);
+  assert.strictEqual(inbox.planDay, null);
+  assert.strictEqual(inbox.due, null);
 });
-t('待办集不能带父级和日程', () => {
-  const db = M.normalizeDb({
-    plans: [
-      { id: 'a-000001', kind: 'project', title: '集', parentId: 'a-000002', startDay: '2026-12-01' },
-      { id: 'a-000002', kind: 'inbox', title: '父' },
-    ],
-  });
-  assert.strictEqual(db.plans[0].parentId, null);
-  assert.strictEqual(db.plans[0].startDay, null);
+t('旧父子保留一层，父级按子项重算状态', () => {
+  seedOld();
+  const db = L.migrate(L.read(mem), T);
+  const parent = db.todos.find((x) => x.legacyId === 'd1');
+  const child = db.todos.find((x) => x.legacyId === 'c1');
+  assert.strictEqual(child.parentId, parent.id);
+  assert.strictEqual(parent.status, 'open', '子项未完成，父级不能是完成');
 });
-t('超过三层的第四层被抬到顶层', () => {
-  const db = M.normalizeDb({
-    plans: [
-      { id: 'a-000001', kind: 'project', title: '一' },
-      { id: 'a-000002', kind: 'inbox', title: '二', parentId: 'a-000001' },
-      { id: 'a-000003', kind: 'inbox', title: '三', parentId: 'a-000002' },
-      { id: 'a-000004', kind: 'inbox', title: '四', parentId: 'a-000003' },
-    ],
-  });
-  const four = db.plans.find((p) => p.id === 'a-000004');
-  assert.strictEqual(four.parentId, null);
-  assert.strictEqual(M.depthOf(db, db.plans[2]), 2, '第三层保留');
+t('已删除项归档，不进入普通列表', () => {
+  seedOld();
+  const db = M.normalize(L.migrate(L.read(mem), T));
+  const gone = db.todos.find((x) => x.legacyId === 'x1');
+  assert.strictEqual(gone.archived, true);
+  assert.strictEqual(M.todosOfGroup(db, 'none').some((x) => x.legacyId === 'x1'), false);
 });
-t('多个计时指针只保留第一个', () => {
-  const db = M.normalizeDb({
-    plans: [
-      { id: 'a-000001', kind: 'inbox', title: 'A', timer: { startedAt: '2026-12-06T09:00:00' } },
-      { id: 'a-000002', kind: 'inbox', title: 'B', timer: { startedAt: '2026-12-06T09:05:00' } },
-    ],
-    settings: { activeTimerPlanId: 'a-000002' },
-  });
-  assert.strictEqual(db.plans[0].timer.startedAt, '2026-12-06T09:00:00');
-  assert.strictEqual(db.plans[1].timer, null);
-  assert.strictEqual(db.settings.activeTimerPlanId, 'a-000001');
-});
-
-console.log('\n[2] 迁移：旧数据可以少，但不能炸');
-t('空对象迁出空库与合法元信息', () => {
-  const db = M.migrateV1({});
-  assert.deepStrictEqual(db.plans, []);
-  assert.ok(/^[0-9a-f]{4}$/.test(db.meta.deviceCode));
-  assert.ok(/^\d{6}$/.test(db.meta.pairCode));
-});
-t('skip 的旧条目进待办且不带日期', () => {
-  const db = M.migrateV1({ items: [{ id: 1, day: '2026-12-01', content: '待排期', skip: true }] });
-  assert.strictEqual(db.plans[0].kind, 'inbox');
-  assert.strictEqual(db.plans[0].startDay, null);
-});
-t('空标题的旧条目被丢弃', () => {
-  const db = M.migrateV1({ items: [{ id: 1, day: '2026-12-01', content: '   ' }] });
-  assert.strictEqual(db.plans.length, 0);
-});
-t('空记录的旧回顾不建条目', () => {
-  const db = M.migrateV1({ notes: { '2026-12-01': '   ', 'bad-key': 'x' } });
-  assert.strictEqual(db.daily.length, 0);
+t('timelogs 变已完成事件，daily/notes/progress 变日志', () => {
+  seedOld();
+  const db = L.migrate(L.read(mem), T);
+  assert.strictEqual(db.events.length, 2);
+  const ev = db.events.find((x) => x.legacyId === 'tl1');
+  assert.strictEqual(ev.status, 'done');
+  assert.strictEqual(ev.note, '今天任务 · 专注');
+  assert.strictEqual(db.journals.length, 3);
+  assert.ok(db.journals.some((j) => j.body === '今天不错'));
+  assert.ok(db.journals.some((j) => j.body.indexOf('随笔') >= 0));
+  assert.ok(db.journals.some((j) => j.body === '做了一半'));
 });
 
-console.log('\n[3] 日期工具：跨月、跨年、闰年');
-t('addDays 跨年', () => {
-  assert.strictEqual(M.addDays('2026-12-31', 1), '2027-01-01');
+console.log('\n[3] 自动加载与落盘');
+await ta('没有新库时 load 自动迁移，旧键保留', async () => {
+  seedOld();
+  const raw = await S.load();
+  assert.ok(raw.meta.legacyMigratedAt > 0);
+  assert.strictEqual(raw.todos.length, 8);
+  assert.strictEqual(raw.events.length, 2);
+  assert.ok(mem.getItem('planbook.v2.plans'), '旧键不能被吞掉');
 });
-t('addDays 走进闰日', () => {
-  assert.strictEqual(M.addDays('2028-02-28', 1), '2028-02-29');
-  assert.strictEqual(M.addDays('2028-02-29', 1), '2028-03-01');
+await ta('迁移后 saveAll 写入新库，第二次 load 不再迁移', async () => {
+  seedOld();
+  const raw = await S.load();
+  const db = M.normalize(raw);
+  await S.saveAll(db);
+  const again = await S.load();
+  assert.strictEqual(again.meta.seeded, true);
+  assert.strictEqual(again.meta.legacyMigratedAt > 0, true);
+  assert.strictEqual(again.todos.length, 8);
+  assert.strictEqual(again.events.length, 2);
+  assert.ok(mem.getItem('tj.v1.meta'));
+  assert.ok(mem.getItem('tj.v1.ev.2026-12'));
 });
-t('firstOfWeek 按周一/周日两种口径', () => {
-  assert.strictEqual(M.firstOfWeek('2026-12-06', 1), '2026-11-30');
-  assert.strictEqual(M.firstOfWeek('2026-12-06', 0), '2026-12-06');
+await ta('新库已存在时不再碰旧库', async () => {
+  mem._map.clear();
+  mem.setItem('tj.v1.meta', JSON.stringify({ seeded: true }));
+  mem.setItem('planbook.v2.meta', JSON.stringify({ deviceCode: 'abcd' }));
+  const raw = await S.load();
+  assert.strictEqual(raw.meta.legacyMigratedAt, undefined);
+  assert.strictEqual(raw.todos.length, 0);
 });
-t('rangeDays 的月按真实天数走', () => {
-  const feb = M.rangeDays('month', '2028-02-15', 1);
-  assert.strictEqual(feb.length, 29);
-  assert.strictEqual(feb[0], '2028-02-01');
-  assert.strictEqual(feb[28], '2028-02-29');
+await ta('清空会同时删掉新旧键，旧数据不会复活', async () => {
+  seedOld();
+  mem.setItem('tj.v1.meta', JSON.stringify({ seeded: true }));
+  S.clear();
+  assert.strictEqual(L.hasData(mem), false);
+  assert.strictEqual(mem.getItem('tj.v1.meta'), null);
 });
-t('rangeDays 的年是 12 个月', () => {
-  const y = M.rangeDays('year', '2026-12-06', 1);
-  assert.strictEqual(y.length, 12);
-  assert.strictEqual(y[0], '2026-01');
-  assert.strictEqual(y[11], '2026-12');
-});
-t('diffDays 跨年方向正确', () => {
-  assert.strictEqual(M.diffDays('2026-12-31', '2027-01-01'), -1);
-  assert.strictEqual(M.diffDays('2027-01-01', '2026-12-31'), 1);
-});
-
-console.log('\n[4] 统计口径：只算活着的、只算有记录的');
-t('今天没完成但昨天完成，连续天数仍算 1', () => {
-  const db = M.newDb();
-  const today = M.todayStr();
-  const mk = (day, done) => {
-    const p = M.createPlan(db, { kind: 'day', title: day, startDay: day });
-    if (done) M.setDone(db, p.id, true);
-  };
-  mk(M.addDays(today, -1), true);
-  mk(M.addDays(today, -3), true);
-  const s = M.streak(db, today);
-  assert.strictEqual(s.cur, 1);
-  assert.strictEqual(s.best, 1);
-});
-t('连续三天完成，cur 与 best 都是 3', () => {
-  const db = M.newDb();
-  const today = M.todayStr();
-  for (let i = 0; i < 3; i++) {
-    const p = M.createPlan(db, { kind: 'day', title: 'd' + i, startDay: M.addDays(today, -i) });
-    M.setDone(db, p.id, true);
-  }
-  assert.strictEqual(M.streak(db, today).cur, 3);
-  assert.strictEqual(M.streak(db, today).best, 3);
-});
-t('月度柱状按本地月份分桶', () => {
-  const db = M.newDb();
-  const a = M.createPlan(db, { kind: 'inbox', title: 'A' });
-  db.timelogs.push(
-    { id: 'x-000001', planId: a.id, startAt: '2026-11-30T23:00:00', endAt: '2026-11-30T23:10:00', durationMs: 10 * 60000, createdAt: '', deletedAt: null },
-    { id: 'x-000002', planId: a.id, startAt: '2026-12-01T00:10:00', endAt: '2026-12-01T00:30:00', durationMs: 20 * 60000, createdAt: '', deletedAt: null },
-  );
-  const b = M.minutesByBucket(db, ['2026-11', '2026-12'], 'month');
-  assert.strictEqual(b[0].ms, 10 * 60000);
-  assert.strictEqual(b[1].ms, 20 * 60000);
-});
-t('热力固定 12 周 84 天，最后一天是本周周日', () => {
-  const today = '2026-12-06';
-  const h = M.heat(M.newDb(), today, 12);
-  assert.strictEqual(h.length, 84);
-  assert.strictEqual(h[83].day, '2026-12-06');
-  assert.strictEqual(h[0].day, '2026-09-14');
-});
-t('删掉的计划不进完成率分母', () => {
-  const db = M.newDb();
-  const today = M.todayStr();
-  const a = M.createPlan(db, { kind: 'day', title: 'A', startDay: today });
-  M.createPlan(db, { kind: 'day', title: 'B', startDay: today });
-  M.softDelete(db, a.id);
-  assert.strictEqual(M.completion(db, [today]).total, 1);
-});
-
-console.log('\n[5] 变更规则：入口挡住比事后修便宜');
-t('不能把自己设成自己的父级', () => {
-  const db = M.newDb();
-  const p = M.createPlan(db, { kind: 'inbox', title: 'A' });
-  const q = M.updatePlan(db, p.id, { parentId: p.id });
-  assert.strictEqual(q.parentId, null);
-});
-t('删计划会连带标记它的进度', () => {
-  const db = M.newDb();
-  const p = M.createPlan(db, { kind: 'inbox', title: 'A' });
-  M.addProgress(db, p.id, '一半');
-  assert.strictEqual(M.softDelete(db, p.id), 1);
-  assert.ok(db.progress[0].deletedAt);
-});
-t('撤销父完成，叶子全部恢复', () => {
-  const db = M.newDb();
-  const a = M.createPlan(db, { kind: 'day', title: '父', startDay: M.todayStr() });
-  const b = M.createPlan(db, { kind: 'inbox', title: '子一', parentId: a.id });
-  const c = M.createPlan(db, { kind: 'inbox', title: '子二', parentId: a.id });
-  M.setDone(db, a.id, true);
-  M.setDone(db, a.id, false);
-  assert.strictEqual(b.done, false);
-  assert.strictEqual(c.done, false);
-  assert.strictEqual(b.doneAt, null);
-});
-t('空白进度与空白随笔都不落库', () => {
-  const db = M.newDb();
-  const p = M.createPlan(db, { kind: 'inbox', title: 'A' });
-  assert.strictEqual(M.addProgress(db, p.id, '   '), null);
-  assert.strictEqual(M.addNote(db, '   '), null);
-  assert.strictEqual(db.progress.length, 0);
-  assert.strictEqual(db.notes.length, 0);
-});
-t('每日小结同一天只保留一条', () => {
-  const db = M.newDb();
-  const day = M.todayStr();
-  M.setDaily(db, day, '第一版');
-  M.setDaily(db, day, '第二版');
-  assert.strictEqual(db.daily.length, 1);
-  assert.strictEqual(M.getDaily(db, day), '第二版');
-});
-t('子任务再挂子任务会被校验拦住', () => {
-  const db = M.newDb();
-  const a = M.createPlan(db, { kind: 'project', title: '集' });
-  const b = M.createPlan(db, { kind: 'inbox', title: '任务', parentId: a.id });
-  const c = M.createPlan(db, { kind: 'inbox', title: '子任务', parentId: b.id });
-  M.createPlan(db, { kind: 'inbox', title: '孙任务', parentId: c.id });
-  assert.ok(M.validate(db, c).indexOf('子任务不能再拆') >= 0);
+await ta('2.0.x 导出的 JSON 备份可直接导入', async () => {
+  seedOld();
+  const old = L.read(mem);
+  const db = M.importJSON(JSON.stringify(old));
+  assert.strictEqual(db.todos.length, 8);
+  assert.strictEqual(db.events.length, 2);
+  assert.strictEqual(db.meta.legacyMigratedAt > 0, true);
 });
 
 console.log('\n----------------------------------------');
 console.log('通过 ' + pass + ' 项，失败 ' + fail + ' 项');
 process.exit(fail ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error(e && e.stack || e);
+  process.exit(1);
+});

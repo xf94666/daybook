@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -56,12 +57,9 @@ public class MainActivity extends Activity {
     private static final String HOST = "app.local";
     private static final String START = "https://" + HOST + "/index.html";
     private static final int REQ_PICK = 1001;
-    private static final int REQ_VPN = 501;
-
-    /** 系统 VPN 授权回来后要不要立刻接管：只有「现在就要断网」才是 true */
-    boolean vpnStartAfterConsent = true;
     private static final int REQ_NOTIFY = 1002;
     private static final int REQ_CAM = 1003;
+    private static final int REQ_OVERLAY = 1004;
     private static final int READY_TIMEOUT = 9000;
     private static final String PREF_BOOT = "planbook.boot";
     private static final String PREF_RENDER = "planbook.render";
@@ -86,6 +84,8 @@ public class MainActivity extends Activity {
     };
     private boolean pageReady;
     private long launchedAt;
+    /** 外部用 planbook:// 唤起来的路由，冷启动时留给页面 takeRoute() 取走 */
+    private String pendingUri;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -128,6 +128,7 @@ public class MainActivity extends Activity {
 
         buildWeb();
         // 进程被杀后系统恢复 Activity 时也是全新 WebView，所以这里始终重新加载（数据在 localStorage 里不会丢）
+        captureRoute(getIntent());
         load();
     }
 
@@ -294,6 +295,34 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             showMask("加载失败 · 点这里重试", true);
         }
+    }
+
+    /** 记下外部链接带来的路由；冷启动由页面 takeRoute() 取走 */
+    private void captureRoute(Intent it) {
+        if (it == null) return;
+        Uri data = it.getData();
+        if (data == null) return;
+        if (!"planbook".equals(data.getScheme())) return;
+        pendingUri = data.toString();
+        try { it.setData(null); } catch (Exception ignored) {}
+    }
+
+    /** 页面已经跑起来时，直接把路由推给它；没跑起来就留着等 takeRoute() */
+    private void flushRoute() {
+        if (pendingUri == null || web == null) return;
+        final String u = pendingUri;
+        pendingUri = null;
+        try {
+            web.evaluateJavascript("window.__route && window.__route('" + u.replace("'", "%27") + "')", null);
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        captureRoute(intent);
+        flushRoute();
     }
 
     /** 页面脚本跑通后由 JS 调 PlanApp.ready() 撤掉遮罩 */
@@ -567,8 +596,7 @@ public class MainActivity extends Activity {
             LanSync.saveName(act, n);
         }
 
-        /** 夜间守卫 */
-        /** 可断网的应用清单：桌面上能点开的那些，包名 + 名字 */
+        /** 已安装应用清单：行为链里选「打开某个应用」用，包名 + 名字 */
         @JavascriptInterface
         public String appList() {
             try {
@@ -592,77 +620,6 @@ public class MainActivity extends Activity {
                 return arr.toString();
             } catch (Throwable t) {
                 return "[]";
-            }
-        }
-
-        @JavascriptInterface
-        public String guardInfo() {
-            return NightGuard.infoJson(act);
-        }
-
-        @JavascriptInterface
-        public String guardSave(String json) {
-            try { ((MainActivity) act).askNotify(); } catch (Exception ignored) {}
-            return NightGuard.save(act, json);
-        }
-
-        /** 开断网：没授权过就先弹系统的「允许 VPN」，授权回来后 onActivityResult 接着开 */
-        @JavascriptInterface
-        public String guardStart() {
-            try { ((MainActivity) act).askNotify(); } catch (Exception ignored) {}
-            try {
-                Intent v = android.net.VpnService.prepare(act);
-                if (v != null) {
-                    ((MainActivity) act).vpnStartAfterConsent = true;
-                    ((MainActivity) act).startActivityForResult(v, 501);
-                    return "consent";
-                }
-            } catch (Throwable t) {
-                return "err";
-            }
-            NightGuard.startNow(act);
-            return "on";
-        }
-
-        /** 只申请「允许 VPN」，不立刻接管：开守卫时先把授权拿到手 */
-        @JavascriptInterface
-        public String guardAsk() {
-            try {
-                Intent v = android.net.VpnService.prepare(act);
-                if (v == null) return "ok";
-                ((MainActivity) act).vpnStartAfterConsent = false;
-                ((MainActivity) act).startActivityForResult(v, 501);
-                return "consent";
-            } catch (Throwable t) {
-                return "err";
-            }
-        }
-
-        /** 精准闹钟权限有没有：没有的话断网可能晚到一小时 */
-        @JavascriptInterface
-        public boolean guardExactOk() {
-            try {
-                if (Build.VERSION.SDK_INT < 31) return true;
-                android.app.AlarmManager am = (android.app.AlarmManager) act.getSystemService(android.content.Context.ALARM_SERVICE);
-                return am != null && am.canScheduleExactAlarms();
-            } catch (Throwable t) {
-                return true;
-            }
-        }
-
-        @JavascriptInterface
-        public void guardExactAsk() {
-            try {
-                Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                        android.net.Uri.parse("package:" + act.getPackageName()));
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                act.startActivity(i);
-            } catch (Throwable t) {
-                try {
-                    Intent i = new Intent(android.provider.Settings.ACTION_SETTINGS);
-                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    act.startActivity(i);
-                } catch (Throwable ignored) {}
             }
         }
 
@@ -723,19 +680,74 @@ public class MainActivity extends Activity {
             return false;
         }
 
+        /** 冷启动时取走外部路由（planbook://...），取一次就清掉 */
         @JavascriptInterface
-        public void guardStop() {
-            NightGuard.stopService(act);
+        public String takeRoute() {
+            if (!(act instanceof MainActivity)) return "";
+            MainActivity m = (MainActivity) act;
+            String u = m.pendingUri;
+            m.pendingUri = null;
+            return u == null ? "" : u;
+        }
+
+        /** 计时进行中：发一条带秒表的前台通知，点按回到计时页 */
+        @JavascriptInterface
+        public void noticeStart(String json) {
+            TimerNotice.start(act, json);
         }
 
         @JavascriptInterface
-        public void guardRelease(int minutes) {
-            NightGuard.release(act, minutes);
+        public void noticeStop() {
+            TimerNotice.stop(act);
         }
 
         @JavascriptInterface
-        public void guardOff() {
-            NightGuard.off(act);
+        public boolean noticeAllowed() {
+            try {
+                android.app.NotificationManager nm = (android.app.NotificationManager)
+                        act.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+                return nm != null && nm.areNotificationsEnabled();
+            } catch (Throwable t) { return false; }
+        }
+
+        /** 悬浮窗权限有没有 */
+        @JavascriptInterface
+        public boolean floatCan() {
+            try {
+                return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(act);
+            } catch (Throwable t) { return false; }
+        }
+
+        /** 跳到系统「显示在其他应用上层」授权页 */
+        @JavascriptInterface
+        public void floatAsk() {
+            try {
+                Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + act.getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                act.startActivityForResult(i, REQ_OVERLAY);
+            } catch (Throwable t) {
+                try {
+                    Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    act.startActivityForResult(i, REQ_OVERLAY);
+                } catch (Throwable ignored) {}
+            }
+        }
+
+        @JavascriptInterface
+        public void floatShow(String json) {
+            FloatTimer.show(act, json);
+        }
+
+        @JavascriptInterface
+        public void floatHide() {
+            FloatTimer.hide(act);
+        }
+
+        @JavascriptInterface
+        public boolean floatActive() {
+            return FloatTimer.isRunning();
         }
 
         private WebView wv() {
@@ -1025,6 +1037,88 @@ public class MainActivity extends Activity {
             }
         }
 
+        // ── 应用内部归档（files/archive）：数据管理页的「本地内部」与自动备份 ──
+        private File archDir() {
+            File d = new File(act.getFilesDir(), "archive");
+            if (!d.exists()) d.mkdirs();
+            return d;
+        }
+
+        /** 归档文件名只允许字母数字与 ._-，防止越出目录 */
+        private File archFile(String name) {
+            if (name == null) return null;
+            String n = name.trim();
+            if (n.isEmpty() || n.length() > 120) return null;
+            if (!n.matches("[A-Za-z0-9._\\-]+")) return null;
+            if (n.contains("..")) return null;
+            return new File(archDir(), n);
+        }
+
+        @JavascriptInterface
+        public String archDirPath() { return archDir().getAbsolutePath(); }
+
+        @JavascriptInterface
+        public boolean archWrite(String name, String content) {
+            try {
+                File f = archFile(name);
+                if (f == null) return false;
+                FileOutputStream fos = new FileOutputStream(f);
+                fos.write((content == null ? "" : content).getBytes("UTF-8"));
+                fos.close();
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public String archList() {
+            org.json.JSONArray arr = new org.json.JSONArray();
+            try {
+                File[] fs = archDir().listFiles();
+                if (fs != null) {
+                    for (File f : fs) {
+                        if (!f.isFile()) continue;
+                        JSONObject o = new JSONObject();
+                        o.put("name", f.getName());
+                        o.put("size", f.length());
+                        o.put("mtime", f.lastModified());
+                        arr.put(o);
+                    }
+                }
+            } catch (Exception e) {
+                // 返回空数组
+            }
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public String archRead(String name) {
+            try {
+                File f = archFile(name);
+                if (f == null || !f.exists()) return "";
+                java.io.FileInputStream fis = new java.io.FileInputStream(f);
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = fis.read(buf)) > 0) bos.write(buf, 0, n);
+                fis.close();
+                return new String(bos.toByteArray(), "UTF-8");
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean archDelete(String name) {
+            try {
+                File f = archFile(name);
+                return f != null && f.exists() && f.delete();
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
         // ── 局域网同步（页面侧 API）──
         @JavascriptInterface
         public void lanSetSnapshot(String json) {
@@ -1181,6 +1275,15 @@ public class MainActivity extends Activity {
         } catch (Exception ignore) {}
     }
 
+    private void notifyOverlay() {
+        if (web == null) return;
+        boolean ok = false;
+        try { ok = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this); } catch (Throwable ignored) {}
+        try {
+            web.evaluateJavascript("window.__overlayPerm && window.__overlayPerm('" + (ok ? "granted" : "denied") + "')", null);
+        } catch (Exception ignore) {}
+    }
+
     @Override
     public void onRequestPermissionsResult(int req, String[] perm, int[] res) {
         if (req == REQ_NOTIFY) {
@@ -1235,10 +1338,8 @@ public class MainActivity extends Activity {
             fileCb = null;
             return;
         }
-        if (req == 501) {
-            // 系统 VPN 授权回来：这次是要立刻接管才接上，只是预先授权就不动
-            if (res == Activity.RESULT_OK && vpnStartAfterConsent) NightGuard.startNow(this);
-            vpnStartAfterConsent = true;
+        if (req == REQ_OVERLAY) {
+            notifyOverlay();
             return;
         }
         super.onActivityResult(req, res, data);
