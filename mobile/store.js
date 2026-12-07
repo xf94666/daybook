@@ -4,12 +4,13 @@
  *  node 测试时用 use() 注入内存版 storage。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.PlanStore = factory();
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(root);
+  else root.PlanStore = factory(root);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
 
   const PREFIX = 'tj.v1.';
+  const LEGACY_PREFIX = 'planbook.v2.';
   const EV_PREFIX = PREFIX + 'ev.';
   const SHARDS = ['meta', 'settings', 'categories', 'tags', 'journals', 'todos',
     'todoGroups', 'plans', 'chains', 'analyses', 'noteHistory'];
@@ -24,6 +25,13 @@
   function ls() {
     if (storage) return storage;
     try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch (e) { return null; }
+  }
+  function legacyApi() {
+    if (root.PlanLegacy) return root.PlanLegacy;
+    if (typeof require === 'function') {
+      try { return require('./legacy.js'); } catch (e) { return null; }
+    }
+    return null;
   }
   function readJSON(key, fallback) {
     const s = ls();
@@ -61,10 +69,26 @@
 
   async function load() {
     const out = { v: 1, events: [] };
+    const s = ls();
+    let legacyError = '';
+    // 新库还没有 meta 时，尝试自动接上 2.0.x 的旧库。
+    // 旧键只读不删，方便回退；写入由 core 迁移完成后统一做。
+    if (s && readJSON(PREFIX + 'meta', null) == null) {
+      const L = legacyApi();
+      if (L && L.hasData(s)) {
+        try {
+          return L.migrate(L.read(s));
+        } catch (e) {
+          legacyError = String(e && e.message || e);
+          if (errorHandler) errorHandler('旧版数据迁移失败', e);
+        }
+      }
+    }
     SHARDS.forEach((k) => {
       const def = (k === 'meta' || k === 'settings') ? {} : [];
       out[k] = readJSON(PREFIX + k, def);
     });
+    if (legacyError) out.meta = Object.assign({}, out.meta || {}, { legacyMigrationError: legacyError });
     evKeys().forEach((m) => {
       const arr = readJSON(EV_PREFIX + m, []);
       if (Array.isArray(arr)) out.events = out.events.concat(arr);
@@ -112,6 +136,21 @@
     return flush();
   }
 
+  /** 整库写入，包含事件月份分片；迁移和导入后使用。 */
+  async function saveAll(db) {
+    if (!db) return false;
+    current = db;
+    queue.clear();
+    SHARDS.forEach((k) => queue.add(k));
+    const months = {};
+    (db.events || []).forEach((e) => {
+      const m = monthOf(e.start);
+      if (m) months[m] = 1;
+    });
+    Object.keys(months).forEach((m) => queue.add('ev:' + m));
+    return flush();
+  }
+
   function usage() {
     const s = ls();
     if (!s) return 0;
@@ -140,7 +179,7 @@
     const keys = [];
     for (let i = 0; i < s.length; i++) {
       const k = s.key(i);
-      if (k && k.indexOf(PREFIX) === 0) keys.push(k);
+      if (k && (k.indexOf(PREFIX) === 0 || k.indexOf(LEGACY_PREFIX) === 0)) keys.push(k);
     }
     keys.forEach((k) => s.removeItem(k));
     queue.clear();
@@ -153,6 +192,11 @@
   /** 导入：整体替换。返回新 db（调用方负责落盘） */
   function importText(text) {
     const raw = JSON.parse(text);
+    // 2.0.x 导出的 JSON 备份也能直接导入
+    if (raw && raw.v === 2 && Array.isArray(raw.plans) && !Array.isArray(raw.todos)) {
+      const L = legacyApi();
+      if (L) return L.migrate(raw);
+    }
     const out = { v: 1, events: [] };
     SHARDS.forEach((k) => {
       const def = (k === 'meta' || k === 'settings') ? {} : [];
@@ -164,11 +208,13 @@
 
   return {
     PREFIX: PREFIX,
+    LEGACY_PREFIX: LEGACY_PREFIX,
     SHARDS: SHARDS,
     WRITE_DELAY: WRITE_DELAY,
     use: function (s) { storage = s; },
     load: load,
     save: save,
+    saveAll: saveAll,
     flush: flush,
     now: now,
     usage: usage,

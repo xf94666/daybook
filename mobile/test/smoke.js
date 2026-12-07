@@ -8,12 +8,24 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const EDGE_CANDIDATES = [
+  process.env.EDGE_PATH,
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+].filter(Boolean);
+const EDGE = EDGE_CANDIDATES.find((p) => fs.existsSync(p));
 const PORT = 9333;
 const HTTP_PORT = 8099;
 const BASE = 'http://127.0.0.1:' + HTTP_PORT;
 const ROOT = path.join(__dirname, '..');
 const PROFILE = path.join(__dirname, '_cdp_profile');
+
+if (!EDGE) {
+  console.log('找不到 Edge/Chrome。可设置 EDGE_PATH 指向浏览器可执行文件。');
+  process.exit(1);
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -525,6 +537,28 @@ function startStatic() {
   await act('tab:go', 'stats');
   await shot('18-tablet-stats.png');
   await send('Emulation.clearDeviceMetricsOverride', {});
+
+  console.log('\n[12.5] 2.0.x 旧库自动迁移');
+  await js(`(function(){
+    localStorage.clear();
+    localStorage.setItem('planbook.v2.meta', JSON.stringify({ deviceCode: 'abcd', seq: 3 }));
+    localStorage.setItem('planbook.v2.plans', JSON.stringify([
+      { id: 'p1', kind: 'project', title: '旧项目', ord: 0 },
+      { id: 'd1', kind: 'day', title: '旧今天任务', startDay: '2026-12-07', ord: 1 },
+      { id: 'u1', kind: 'due', title: '旧截止任务', due: '2026-12-10T18:30', ord: 2 }
+    ]));
+    localStorage.setItem('planbook.v2.log.2026-12', JSON.stringify([
+      { id: 'l1', planId: 'd1', startAt: '2026-12-07T09:00:00Z', endAt: '2026-12-07T10:00:00Z', durationMs: 3600000, feeling: '专注' }
+    ]));
+    localStorage.setItem('planbook.v2.daily', JSON.stringify([{ day: '2026-12-07', text: '旧版小结' }]));
+    return true;
+  })()`);
+  await send('Page.reload', {});
+  await sleep(2600);
+  const mig = await js('({todo:TJ.db.todos.length, ev:TJ.db.events.length, jr:TJ.db.journals.length, groups:TJ.db.todoGroups.length, at:TJ.db.meta.legacyMigratedAt || 0, seeded:!!TJ.db.meta.seeded, old:!!localStorage.getItem("planbook.v2.plans"), neu:!!localStorage.getItem("tj.v1.meta")})');
+  check('旧待办自动进入新库', mig.todo === 2 && mig.groups === 1, JSON.stringify(mig));
+  check('旧计时变事件', mig.ev === 1 && mig.jr === 1, JSON.stringify(mig));
+  check('迁移后写新库且保留旧键', mig.at > 0 && mig.seeded && mig.old && mig.neu, JSON.stringify(mig));
 
   console.log('\n[13] 错误');
   const appErrors = errors.filter((e) => e.indexOf('chrome-extension://') < 0);

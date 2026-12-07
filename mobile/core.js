@@ -453,11 +453,16 @@
   TJ.boot = async function () {
     const S = root.PlanStore;
     let fresh = false;
+    let migrated = false;
+    let legacyError = '';
     try {
       const raw = await S.load();
+      migrated = !!(raw && raw.meta && raw.meta.legacyMigratedAt && !raw.meta.seeded);
+      legacyError = (raw && raw.meta && raw.meta.legacyMigrationError) || '';
       fresh = !(raw && raw.meta && raw.meta.seeded);
       TJ.db = M.normalize(raw);
-      if (fresh) M.commit(TJ.db);
+      if (migrated) await S.saveAll(TJ.db);
+      else if (fresh) M.commit(TJ.db);
     } catch (e) {
       TJ.db = M.createDb();
       M.normalize(TJ.db);
@@ -472,6 +477,8 @@
     TJ.startTicker();
     TJ.render();
     TJ.state.bootReady = true;
+    if (migrated) TJ.toast('已自动导入 2.0.x 旧数据');
+    if (legacyError) TJ.toast('旧数据导入失败：' + legacyError);
     if (TJ.lanBoot) { try { TJ.lanBoot(); } catch (e) { } }
     if (P && P.on) {
       P.on('back', () => {
