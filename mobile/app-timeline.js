@@ -1,0 +1,473 @@
+/*! 时间日志复刻版 · 时间线（五种视图、周条、更多菜单、日历） */
+(function () {
+  'use strict';
+  const TJ = window.TJ, M = TJ.M;
+  const VIEWS = [
+    { id: 'axis', name: '轴' }, { id: 'block', name: '块' }, { id: 'day', name: '日' },
+    { id: 'schedule', name: '日程' }, { id: 'week', name: '周' },
+  ];
+  TJ.VIEWS = VIEWS;
+
+  function viewName(id) { const v = VIEWS.find((x) => x.id === id); return v ? v.name : '轴'; }
+  TJ.viewName = viewName;
+
+  function catTag(ev) {
+    const s = TJ.db.settings;
+    const name = ev.catId ? M.catName(TJ.db, ev.catId) : '无分类';
+    const color = ev.catId ? M.catColor(TJ.db, ev.catId) : '#C9CED6';
+    const fc = s.fontColor === 'black' ? '#1b1d21' : '#fff';
+    return '<span class="cat-tag" style="background:' + color + ';color:' + fc + '">' + TJ.esc(name) + '</span>';
+  }
+  TJ.catTag = catTag;
+
+  function catRibbon(ev) {
+    const s = TJ.db.settings;
+    const name = ev.catId ? M.catName(TJ.db, ev.catId) : '无分类';
+    const color = ev.catId ? M.catColor(TJ.db, ev.catId) : '#C9CED6';
+    const fc = s.fontColor === 'black' ? '#1b1d21' : '#fff';
+    return '<span class="cat-ribbon" style="background:' + color + ';color:' + fc + '">' + TJ.esc(name) + '</span>';
+  }
+  TJ.catRibbon = catRibbon;
+
+  function tagChips(ev) {
+    return (ev.tagIds || []).map((id) => {
+      const t = M.tagById(TJ.db, id);
+      if (!t) return '';
+      return '<span class="cat-tag sm" style="' + TJ.catStyle(t.color) + '">' + TJ.esc(t.name) + '</span>';
+    }).join('');
+  }
+
+  function evRow(ev) {
+    const s = TJ.db.settings;
+    const now = Date.now();
+    const st = ev.status;
+    const title = st === 'running'
+      ? '<span class="ev-title" data-live="' + ev.id + '">' + TJ.durShort(Math.max(0, M.evEnd(ev, now) - ev.start)) + '</span>'
+      : (st === 'done'
+        ? '<span class="ev-title">' + TJ.durShort(M.evDuration(ev, now)) + '</span>'
+        : '<span class="ev-title">' + M.fmtClockSec(ev.start) + '</span>');
+    const status = st === 'todo' ? '<span class="st-tag todo">未开始</span>'
+      : (st === 'running' ? '<span class="st-tag run">进行中</span>' : '');
+    const note = ev.note ? '<div class="ev-note">' + TJ.esc(ev.note) + '</div>' : '';
+    const btn = st === 'todo' ? '<button class="ev-btn go" data-act="ev:start" data-arg="' + ev.id + '">开始</button>'
+      : (st === 'running' ? '<button class="ev-btn stop" data-act="ev:finish" data-arg="' + ev.id + '">完成</button>' : '');
+    return '<div class="ev' + (st === 'running' ? ' running' : '') + (s.compact ? ' compact' : '') + '">' +
+      '<div class="ev-time"><b>' + M.fmtClock(ev.start) + '</b><i>' + M.fmtClock(ev.end || ev.start) + '</i></div>' +
+      '<div class="ev-dot"></div>' +
+      '<div class="ev-card" data-act="ev:edit" data-arg="' + ev.id + '">' + catRibbon(ev) +
+      '<div class="ev-main">' + title + status + (s.compact ? '' : tagChips(ev)) + note + '</div>' +
+      '</div>' + btn + '</div>';
+  }
+  TJ.evRow = evRow;
+
+  function gapRow(g) {
+    return '<div class="ev gap' + (TJ.db.settings.compact ? ' compact' : '') + '">' +
+      '<div class="ev-time"><b>' + M.fmtClock(g.start) + '</b><i>' + M.fmtClock(g.end) + '</i></div>' +
+      '<div class="ev-dot hollow"></div>' +
+      '<div class="ev-card"><div class="ev-main"><span class="ev-title dim">未记录</span>' +
+      '<span class="st-tag none">' + TJ.durShort(g.ms) + '</span></div></div></div>';
+  }
+
+  function journalCard(kind) {
+    const j = M.getJournal(TJ.db, TJ.state.day, kind);
+    const title = kind === 'morning' ? '晨间日志' : '夜晚总结';
+    const has = j && (j.title || j.body);
+    const body = has ? (j.title ? '<b>' + TJ.esc(j.title) + '</b> ' : '') + TJ.esc(j.body).slice(0, 80) : '点击输入' + title;
+    return '<div class="jr" data-act="tl:journal" data-arg="' + kind + '">' +
+      '<span class="jr-ico">' + TJ.icon(kind === 'morning' ? 'sun' : 'moon', 22) + '</span>' +
+      '<div class="card journal"><div class="jc-t">' + title + '</div>' +
+      '<div class="jc-b' + (has ? '' : ' dim') + '">' + body + '</div></div></div>';
+  }
+
+  function planCard() {
+    const list = M.planToday(TJ.db, TJ.state.day);
+    if (!list.length) return '';
+    return '<div class="card plans"><div class="jc-t">' + TJ.icon('flag', 18) + '<span>计划打卡</span></div>' +
+      list.map((x) => '<div class="plan-row"><span class="dot" style="background:' + x.plan.color + '"></span>' +
+        '<span class="pn">' + TJ.esc(x.plan.title) + '</span>' +
+        '<span class="pv">' + x.value + ' / ' + x.plan.target + (x.plan.type === 'duration' ? ' 分钟' : ' 次') + '</span>' +
+        '<button class="btn-mini" data-act="plan:check" data-arg="' + x.plan.id + '">打卡</button></div>').join('') + '</div>';
+  }
+
+  // ── 轴视图 ──
+  function axisHtml() {
+    const s = TJ.db.settings;
+    const evs = M.eventsOfDay(TJ.db, TJ.state.day);
+    const rows = [];
+    const gaps = s.showUnrecorded ? M.gapsOfRange(TJ.db, M.parseDay(TJ.state.day), M.parseDay(TJ.state.day) + M.DAY) : [];
+    const merged = evs.map((e) => ({ t: e.start, html: evRow(e) }))
+      .concat(gaps.map((g) => ({ t: g.start, html: gapRow(g) })))
+      .sort((a, b) => a.t - b.t);
+    if (s.reverse) merged.reverse();
+    merged.forEach((m) => rows.push(m.html));
+    let html = '';
+    if (s.showDailySummary) html += journalCard('morning');
+    html += planCard();
+    html += rows.length ? '<div class="ev-list">' + rows.join('') + '</div>'
+      : '<div class="empty"><div class="empty-ico">' + TJ.icon('gift', 56) + '</div><div class="empty-t">还没有记录</div><div class="empty-s">点右下角的 + 添加一条</div></div>';
+    if (s.showDailySummary) html += journalCard('night');
+    return html;
+  }
+
+  // ── 块视图 ──
+  function blockHtml() {
+    const s = TJ.db.settings;
+    const from = M.parseDay(TJ.state.day), to = from + M.DAY;
+    const evs = M.eventsInRange(TJ.db, from, to).map((e) => M.clip(e, from, to)).filter(Boolean);
+    const slot = 300000;
+    const cells = [];
+    for (let i = 0; i < 288; i++) {
+      const t0 = from + i * slot, t1 = t0 + slot;
+      let hit = null;
+      for (let k = 0; k < evs.length; k++) { if (evs[k].start < t1 && evs[k].end > t0) { hit = evs[k]; break; } }
+      cells.push({ i: i, ev: hit ? hit.ev : null, color: hit ? M.catColor(TJ.db, hit.ev.catId) : '' });
+    }
+    const rows = [];
+    for (let h = 0; h < 24; h++) {
+      const rowCells = cells.slice(h * 12, h * 12 + 12);
+      const has = rowCells.some((c) => c.ev);
+      if (s.blockCollapsed && !has) continue;
+      rows.push('<div class="blk-row"><span class="blk-h">' + M.pad(h) + '</span>' +
+        rowCells.map((c) => '<i class="bc' + (c.ev ? '' : ' void') + '" style="' + (c.color ? 'background:' + c.color : '') + '"' +
+          (c.ev ? ' data-act="blk:cell" data-arg="' + c.ev.id + '"' : ' data-act="blk:empty" data-arg="' + c.i + '"') + '></i>').join('') + '</div>');
+    }
+    const catMs = {};
+    evs.forEach((c) => { const k = c.ev.catId || '__none__'; catMs[k] = (catMs[k] || 0) + c.ms; });
+    const open = TJ.state.blkOpen || (TJ.state.blkOpen = {});
+    let chips = '';
+    M.catRoots(TJ.db).forEach((r) => {
+      const kids = M.catChildren(TJ.db, r.id);
+      const ms = (catMs[r.id] || 0) + kids.reduce((a, k) => a + (catMs[k.id] || 0), 0);
+      chips += '<div class="lg-chip" style="' + TJ.catStyle(r.color) + '"><span>' + TJ.esc(r.name) + '</span>' +
+        (ms ? '<i>' + TJ.durShort(ms) + '</i>' : '') +
+        (kids.length ? '<button class="lg-x" data-act="blk:open" data-arg="' + r.id + '">' + TJ.icon(open[r.id] ? 'up' : 'down', 14) + '</button>' : '') + '</div>';
+      if (kids.length && open[r.id]) {
+        kids.forEach((k) => {
+          chips += '<div class="lg-chip sub" style="' + TJ.catStyle(k.color) + '"><span>' + TJ.esc(k.name) + '</span>' +
+            (catMs[k.id] ? '<i>' + TJ.durShort(catMs[k.id]) + '</i>' : '') + '</div>';
+        });
+      }
+    });
+    if (catMs.__none__) {
+      chips += '<div class="lg-chip" style="' + TJ.catStyle('#B8BDC7') + '"><span>无分类</span><i>' + TJ.durShort(catMs.__none__) + '</i></div>';
+    }
+    return '<div class="blk-wrap"><div class="blk-grid">' + rows.join('') + '</div>' +
+      '<div class="blk-side">' +
+      '<div class="blk-tools">' +
+      '<button class="tb-btn' + (s.blockCollapsed ? ' on' : '') + '" data-act="blk:collapse" title="折叠全部">' + TJ.icon('collapse', 18) + '</button>' +
+      '<button class="tb-btn" data-act="blk:setting" title="设置">' + TJ.icon('gear', 18) + '</button>' +
+      '<button class="tb-btn" data-act="tl:add" title="编辑">' + TJ.icon('edit', 18) + '</button>' +
+      '<button class="tb-btn' + (s.blockLocked ? ' on' : '') + '" data-act="blk:lock" title="锁定">' + TJ.icon('lock', 18) + '</button>' +
+      '</div>' +
+      '<button class="blk-leg-t" data-act="blk:legend">' + TJ.icon(s.blockShowLegend ? 'up' : 'down', 18) + '</button>' +
+      (s.blockShowLegend ? '<div class="blk-legend">' + (chips || '<div class="dim">暂无分类</div>') + '</div>' : '') +
+      '</div></div>';
+  }
+
+  // ── 日 / 周 / 日程 网格 ──
+  const HOUR_H = 56;
+  function gridHtml(mode) {
+    const s = TJ.db.settings;
+    const dayMs = M.parseDay(TJ.state.day);
+    const cols = mode === 'day' ? 1 : 7;
+    const from = mode === 'day' ? dayMs : M.weekStart(dayMs);
+    const to = from + cols * M.DAY;
+    const now = Date.now();
+    const evs = M.eventsInRange(TJ.db, from, to, now).map((e) => M.clip(e, from, to, now)).filter(Boolean);
+    const useEvs = mode === 'schedule' ? evs.filter((c) => c.ev.planned) : evs;
+    let head = '';
+    if (cols === 7) {
+      head = '<div class="g-head"><span class="g-corner"></span>' +
+        Array.from({ length: 7 }, (_, i) => {
+          const d = from + i * M.DAY;
+          const on = M.dayKey(d) === TJ.state.day;
+          return '<span class="g-day' + (on ? ' on' : '') + '" data-act="tl:pickday" data-arg="' + M.dayKey(d) + '">' +
+            M.fmtWeekday(d).replace('周', '') + '<b>' + new Date(d).getDate() + '</b></span>';
+        }).join('') + '</div>';
+    }
+    const hours = Array.from({ length: 24 }, (_, h) =>
+      '<div class="g-hour"><span class="g-h">' + M.pad(h) + ':00</span><div class="g-line"></div><div class="g-line half"></div></div>').join('');
+    const colW = 100 / cols;
+    let blocks = '';
+    useEvs.forEach((c) => {
+      const d = new Date(c.start);
+      const dayIdx = cols === 7 ? Math.floor((M.startOfDay(c.start) - from) / M.DAY) : 0;
+      const top = (d.getHours() * 60 + d.getMinutes()) / 60 * HOUR_H;
+      const hgt = Math.max(18, c.ms / 3600000 * HOUR_H);
+      const color = M.catColor(TJ.db, c.ev.catId);
+      blocks += '<div class="g-ev" data-act="ev:edit" data-arg="' + c.ev.id + '" style="top:' + top + 'px;height:' + hgt + 'px;left:calc(' +
+        (dayIdx * colW) + '% + 44px);width:calc(' + colW + '% - 48px);background:' + color + '">' +
+        '<span class="g-ev-t">' + M.fmtClock(c.start) + ' ' + TJ.esc(c.ev.catId ? M.catName(TJ.db, c.ev.catId) : '无分类') + '</span>' +
+        (c.ev.note ? '<span class="g-ev-n">' + TJ.esc(c.ev.note) + '</span>' : '') + '</div>';
+    });
+    let nowLine = '';
+    if (now >= from && now < to) {
+      const d = new Date(now);
+      const top = (d.getHours() * 60 + d.getMinutes()) / 60 * HOUR_H;
+      const idx = cols === 7 ? Math.floor((M.startOfDay(now) - from) / M.DAY) : 0;
+      nowLine = '<div class="g-now" style="top:' + top + 'px;left:calc(' + (idx * colW) + '% + 44px);width:calc(' + colW + '% - 44px)">' +
+        '<span class="g-now-t">' + M.fmtClock(now) + '</span></div>';
+    }
+    const extra = mode === 'schedule'
+      ? '<div class="sched-bar"><button class="btn primary" data-act="sched:add">' + TJ.icon('plus', 16) + '添加时间段日程</button></div>'
+      : '';
+    return '<div class="grid-wrap ' + mode + '">' + head +
+      '<div class="g-body" style="height:' + (24 * HOUR_H) + 'px">' + hours +
+      '<div class="g-cols">' + Array.from({ length: cols }, (_, i) =>
+        '<div class="g-col" data-act="grid:empty" data-arg="' + (mode + '|' + i) + '" style="width:' + colW + '%"></div>').join('') + '</div>' +
+      blocks + nowLine + '</div></div>' + extra;
+  }
+
+  const WK_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  function weekBarHtml() {
+    const today = M.dayKey(Date.now());
+    const ws = M.weekStart(M.parseDay(TJ.state.day));
+    const todo = {};
+    TJ.db.events.forEach((e) => { if (e.status === 'todo') { const k = M.dayKey(e.start); todo[k] = (todo[k] || 0) + 1; } });
+    return '<div class="weekbar">' + Array.from({ length: 7 }, (_, i) => {
+      const d = ws + i * M.DAY;
+      const k = M.dayKey(d);
+      const isToday = k === today;
+      const on = k === TJ.state.day;
+      return '<button class="wb-day' + (isToday ? ' today' : '') + (on ? ' on' : '') + '" data-act="tl:pickday" data-arg="' + k + '">' +
+        '<span class="wb-w">' + WK_EN[(new Date(d).getDay() + 6) % 7] + '</span>' +
+        (isToday ? '<span class="wb-today">今' + (todo[k] ? '<i>' + todo[k] + '</i>' : '') + '</span>'
+          : '<span class="wb-d">' + new Date(d).getDate() + '</span>') + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function viewBarHtml() {
+    const cur = TJ.db.settings.view;
+    return '<div class="viewbar">' + VIEWS.map((v) =>
+      '<button class="vb' + (v.id === cur ? ' on' : '') + '" data-act="tl:view" data-arg="' + v.id + '">' + v.name + '</button>').join('') + '</div>';
+  }
+
+  function topbarHtml() {
+    const s = TJ.db.settings;
+    const today = M.dayKey(Date.now());
+    const notToday = TJ.state.day !== today;
+    return '<div class="topbar"><div class="tb-l">' +
+      '<button class="tb-date" data-act="tl:date">' + M.fmtDateTitle(TJ.state.day, s.dateFormat) + TJ.icon('right', 16) + '</button>' +
+      (s.showSunIcon ? '<span class="tb-sun">' + TJ.icon('sun', 18) + '</span>' : '') +
+      (notToday ? '<button class="tb-today" data-act="tl:today">今</button>' : '') +
+      '</div><div class="tb-r">' +
+      '<button class="tb-btn tint-red" data-act="tl:viewbar" title="视图">' + TJ.icon('sort') + '</button>' +
+      '<button class="tb-btn tint-blue" data-act="tl:search" title="搜索">' + TJ.icon('search') + '</button>' +
+      '<button class="tb-btn tint-blue" data-act="tl:more" title="更多">' + TJ.icon('more') + '</button>' +
+      '</div></div>';
+  }
+
+  TJ.views.timeline = {
+    fab: true,
+    fabAct: 'tl:add',
+    render: function () {
+      const v = TJ.db.settings.view;
+      let body = '';
+      if (v === 'block') body = blockHtml();
+      else if (v === 'day') body = gridHtml('day');
+      else if (v === 'week') body = gridHtml('week');
+      else if (v === 'schedule') body = gridHtml('schedule');
+      else body = axisHtml();
+      return topbarHtml() + (TJ.state.viewBar ? viewBarHtml() : weekBarHtml()) + '<div class="tl-body">' + body + '</div>';
+    },
+    after: function () {
+      const v = TJ.db.settings.view;
+      if (v === 'axis') {
+        const run = M.runningEvent(TJ.db);
+        if (run && M.dayKey(run.start) === TJ.state.day) {
+          const el = TJ.$('.ev.running');
+          if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
+        }
+      } else if (v === 'day' || v === 'week' || v === 'schedule') {
+        const body = TJ.$('.g-body');
+        if (body) {
+          const now = new Date();
+          const top = (now.getHours() * 60 + now.getMinutes()) / 60 * HOUR_H;
+          const scroller = TJ.$('#main');
+          if (scroller) scroller.scrollTop = Math.max(0, top - 160);
+        }
+      }
+    },
+  };
+
+  // ── 更多菜单 ──
+  function moreSheet() {
+    const s = TJ.db.settings;
+    const views = VIEWS.map((v) => '<button class="vb' + (v.id === s.view ? ' on' : '') + '" data-act="tl:view" data-arg="' + v.id + '">' + v.name + '</button>').join('');
+    const item = (title, key, sub) => TJ.rowHtml({ title: title, sub: sub, right: TJ.switchHtml(!!s[key], 'more:toggle', key) });
+    TJ.openSheet('<div class="sheet-head"><span>更多</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
+      '<div class="sheet-body"><div class="more-views">' + views + '</div>' +
+      TJ.rowHtml({ title: '倒序', right: TJ.switchHtml(!!s.reverse, 'more:toggle', 'reverse') }) +
+      TJ.rowHtml({ title: '交互方式', value: s.interact === 'edit' ? '编辑' : '详情', act: 'more:interact' }) +
+      item('未记录', 'showUnrecorded') +
+      item('简略视图', 'compact') +
+      item('每日总结', 'showDailySummary') +
+      item('太阳图标', 'showSunIcon') +
+      item('无间隙计时', 'gapless', '完成一项计时后直接开始下一次') +
+      TJ.rowHtml({ title: '自定义日期显示', value: s.dateFormat === 'md' ? '12月07日' : (s.dateFormat === 'ymd' ? '2026-12-07' : '周一 12月7日'), act: 'more:datefmt' }) +
+      TJ.rowHtml({ title: '开始语音播报', act: 'more:speak' }) +
+      TJ.rowHtml({ title: '复制全天事件', act: 'more:copy' }) +
+      TJ.rowHtml({ title: '粘贴覆盖全天', act: 'more:paste' }) +
+      TJ.rowHtml({ title: '导出全天到剪贴板', act: 'more:export' }) +
+      '</div>', { cls: 'menu' });
+  }
+
+  // ── 日历选择 ──
+  function dateSheet() {
+    const cur = M.parseDay(TJ.state.day);
+    const m0 = M.monthStart(cur);
+    const first = new Date(m0);
+    const lead = (first.getDay() + 6) % 7;
+    const days = [];
+    const m1 = M.monthEnd(cur);
+    for (let d = m0; d < m1; d = M.addDays(d, 1)) days.push(d);
+    let cells = '';
+    for (let i = 0; i < lead; i++) cells += '<span class="cal-x"></span>';
+    const today = M.dayKey(Date.now());
+    days.forEach((d) => {
+      const k = M.dayKey(d);
+      cells += '<button class="cal-d' + (k === TJ.state.day ? ' on' : '') + (k === today ? ' today' : '') + '" data-act="date:pick" data-arg="' + k + '">' + new Date(d).getDate() + '</button>';
+    });
+    TJ.openSheet('<div class="sheet-head"><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button>' +
+      '<span>选择日期</span><span class="w40"></span></div><div class="sheet-body cal">' +
+      '<div class="cal-bar"><button class="tb-btn" data-act="cal:prev">' + TJ.icon('left', 18) + '</button>' +
+      '<span class="cal-t">' + first.getFullYear() + '年' + (first.getMonth() + 1) + '月</span>' +
+      '<button class="tb-btn" data-act="cal:next">' + TJ.icon('right', 18) + '</button></div>' +
+      '<div class="cal-w">' + ['一', '二', '三', '四', '五', '六', '日'].map((x) => '<span>' + x + '</span>').join('') + '</div>' +
+      '<div class="cal-g">' + cells + '</div>' +
+      '<div class="cal-f"><button class="btn ghost" data-act="tl:today">回到今天</button></div></div>', { cls: 'center' });
+    TJ.state.calMonth = m0;
+  }
+
+  // ── 动作 ──
+  TJ.ACT['tl:date'] = dateSheet;
+  TJ.ACT['cal:prev'] = () => { TJ.state.day = M.dayKey(M.addDays(TJ.state.calMonth || M.parseDay(TJ.state.day), -1)); dateSheet(); };
+  TJ.ACT['cal:next'] = () => { TJ.state.day = M.dayKey(M.addDays(TJ.state.calMonth || M.parseDay(TJ.state.day), 32)); dateSheet(); };
+  TJ.ACT['date:pick'] = (arg) => { TJ.state.day = arg; TJ.closeSheet(); TJ.render(); };
+  TJ.ACT['tl:today'] = () => { TJ.state.day = M.dayKey(Date.now()); TJ.closeSheet(); TJ.render(); };
+  TJ.ACT['tl:pickday'] = (arg) => { TJ.state.day = arg; TJ.render(); };
+  TJ.ACT['tl:viewbar'] = () => { TJ.state.viewBar = !TJ.state.viewBar; TJ.render(); };
+  TJ.ACT['tl:view'] = (arg) => {
+    TJ.db.settings.view = arg;
+    M.commit(TJ.db, ['settings']);
+    TJ.state.viewBar = false;
+    TJ.closeSheet();
+    TJ.render();
+  };
+  TJ.ACT['tl:search'] = () => TJ.pushPage('search');
+  TJ.ACT['tl:more'] = moreSheet;
+  TJ.ACT['tl:add'] = () => TJ.openEventPanel(null, {});
+  TJ.ACT['tl:journal'] = (arg) => TJ.pushPage('journal', { kind: arg, day: TJ.state.day });
+  TJ.ACT['ev:edit'] = (arg) => TJ.openEventPanel(arg, {});
+  TJ.ACT['ev:start'] = (arg) => {
+    const cur = M.evById(TJ.db, arg);
+    // 事件已有分类时不再弹分类选择
+    if (TJ.db.settings.popupOnStart && !(cur && cur.catId)) {
+      TJ.openCatPicker(null, (catId) => {
+        M.updateEvent(TJ.db, arg, { catId: catId });
+        M.startEvent(TJ.db, arg);
+        TJ.vibrate(20); TJ.render();
+      }, true);
+      return;
+    }
+    M.startEvent(TJ.db, arg); TJ.vibrate(20); TJ.render();
+  };
+  TJ.ACT['ev:finish'] = (arg) => {
+    const ev = M.evById(TJ.db, arg);
+    const done = M.finishEvent(TJ.db, arg);
+    TJ.vibrate(30);
+    if (TJ.db.settings.speech && ev) TJ.speak('已完成 ' + (ev.catId ? M.catName(TJ.db, ev.catId) : '计时'));
+    TJ.render();
+    if (TJ.db.settings.popupAfterFinish && done) TJ.openEventPanel(done.id, {});
+  };
+  TJ.ACT['plan:check'] = (arg) => { M.checkInPlan(TJ.db, arg, 1, TJ.state.day); TJ.toast('已打卡'); TJ.render(); };
+  TJ.ACT['sched:add'] = () => TJ.openEventPanel(null, { planned: true, start: Date.now() });
+  TJ.ACT['grid:empty'] = (arg, el, ev) => {
+    const parts = String(arg).split('|');
+    const mode = parts[0], idx = +parts[1] || 0;
+    const base = mode === 'day' ? M.parseDay(TJ.state.day) : M.weekStart(M.parseDay(TJ.state.day)) + idx * M.DAY;
+    const rect = el.getBoundingClientRect();
+    const y = (ev && ev.clientY != null ? ev.clientY : rect.top) - rect.top;
+    const mins = Math.max(0, Math.min(1439, Math.round(y / HOUR_H * 60)));
+    const start = base + mins * 60000;
+    TJ.openEventPanel(null, { start: start, planned: mode === 'schedule' });
+  };
+  TJ.ACT['blk:cell'] = (arg) => {
+    if (TJ.db.settings.blockLocked) { TJ.toast('已锁定，先解锁再编辑'); return; }
+    TJ.openEventPanel(arg, {});
+  };
+  TJ.ACT['blk:empty'] = (arg) => {
+    if (TJ.db.settings.blockLocked) { TJ.toast('已锁定，先解锁再编辑'); return; }
+    const from = M.parseDay(TJ.state.day);
+    TJ.openEventPanel(null, { start: from + (+arg) * 300000 });
+  };
+  TJ.ACT['blk:collapse'] = () => { TJ.db.settings.blockCollapsed = !TJ.db.settings.blockCollapsed; M.commit(TJ.db, ['settings']); TJ.render(); };
+  TJ.ACT['blk:lock'] = () => { TJ.db.settings.blockLocked = !TJ.db.settings.blockLocked; M.commit(TJ.db, ['settings']); TJ.render(); };
+  TJ.ACT['blk:setting'] = () => {
+    const s = TJ.db.settings;
+    TJ.openSheet('<div class="sheet-head"><span>块视图设置</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
+      '<div class="sheet-body">' +
+      TJ.rowHtml({ title: '显示分类图例', right: TJ.switchHtml(!!s.blockShowLegend, 'blk:legend') }) +
+      TJ.rowHtml({ title: '折叠空白小时', right: TJ.switchHtml(!!s.blockCollapsed, 'blk:collapse') }) +
+      TJ.rowHtml({ title: '锁定（防止误触）', right: TJ.switchHtml(!!s.blockLocked, 'blk:lock') }) +
+      '</div>', { cls: 'menu' });
+  };
+  TJ.ACT['blk:legend'] = () => { TJ.db.settings.blockShowLegend = !TJ.db.settings.blockShowLegend; M.commit(TJ.db, ['settings']); TJ.closeSheet(); TJ.render(); };
+  TJ.ACT['blk:open'] = (arg) => {
+    const open = TJ.state.blkOpen || (TJ.state.blkOpen = {});
+    open[arg] = !open[arg];
+    TJ.render();
+  };
+  TJ.ACT['more:toggle'] = (arg) => {
+    const s = TJ.db.settings;
+    s[arg] = !s[arg];
+    M.commit(TJ.db, ['settings']);
+    if (arg === 'gapless') TJ.toast(s.gapless ? '无间隙计时已开启' : '无间隙计时已关闭');
+    moreSheet();
+    TJ.render();
+  };
+  TJ.ACT['more:interact'] = () => {
+    const s = TJ.db.settings;
+    TJ.openSheet('<div class="sheet-head"><span>交互方式</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
+      '<div class="sheet-body">' +
+      TJ.rowHtml({ title: '点击事件直接编辑', sub: '与原应用一致', right: s.interact === 'edit' ? TJ.icon('check', 18) : '', act: 'more:interact:set', arg: 'edit' }) +
+      TJ.rowHtml({ title: '点击事件看详情', sub: '再点一次才进入编辑', right: s.interact === 'detail' ? TJ.icon('check', 18) : '', act: 'more:interact:set', arg: 'detail' }) +
+      '</div>', { cls: 'menu' });
+  };
+  TJ.ACT['more:interact:set'] = (arg) => { TJ.db.settings.interact = arg; M.commit(TJ.db, ['settings']); TJ.closeSheet(); TJ.render(); };
+  TJ.ACT['more:datefmt'] = () => {
+    const s = TJ.db.settings;
+    const opt = (k, label) => TJ.rowHtml({ title: label, right: s.dateFormat === k ? TJ.icon('check', 18) : '', act: 'more:datefmt:set', arg: k });
+    TJ.openSheet('<div class="sheet-head"><span>自定义日期显示</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
+      '<div class="sheet-body">' + opt('md', '12月07日') + opt('ymd', '2026-12-07') + opt('weekday', '周一 12月7日') + '</div>', { cls: 'menu' });
+  };
+  TJ.ACT['more:datefmt:set'] = (arg) => { TJ.db.settings.dateFormat = arg; M.commit(TJ.db, ['settings']); TJ.closeSheet(); TJ.render(); };
+  TJ.ACT['more:speak'] = () => {
+    const s = TJ.db.settings;
+    s.speech = true; M.commit(TJ.db, ['settings']);
+    TJ.closeSheet();
+    TJ.speak('现在开始记录时间');
+  };
+  TJ.ACT['more:copy'] = () => {
+    const txt = M.dayToText(TJ.db, TJ.state.day);
+    if (!txt) { TJ.toast('当天没有事件'); return; }
+    TJ.closeSheet(); TJ.copyText(txt);
+  };
+  TJ.ACT['more:export'] = () => {
+    const txt = M.dayToText(TJ.db, TJ.state.day);
+    TJ.closeSheet(); TJ.copyText(txt || '');
+  };
+  TJ.ACT['more:paste'] = () => {
+    TJ.closeSheet();
+    TJ.readClipboard((txt) => {
+      if (!txt) { TJ.toast('剪贴板为空或无法读取'); return; }
+      const rows = M.parseDayText(TJ.db, txt, TJ.state.day);
+      if (!rows.length) { TJ.toast('未识别到「08:00-09:00 分类」格式的内容'); return; }
+      TJ.confirm('将覆盖 ' + TJ.state.day + ' 的 ' + M.eventsOfDay(TJ.db, TJ.state.day).length + ' 条事件，导入 ' + rows.length + ' 条', () => {
+        M.removeEventsOfDay(TJ.db, TJ.state.day);
+        rows.forEach((r) => M.addEvent(TJ.db, r));
+        TJ.toast('已覆盖导入 ' + rows.length + ' 条'); TJ.render();
+      }, '覆盖');
+    });
+  };
+})();

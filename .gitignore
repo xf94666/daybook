@@ -40,3 +40,8 @@ mobile/test/_cdp_profile/
 
 # 本地 Agent 记忆与工作文件，不入库
 .workbuddy/
+
+# 设计文档渲染中间产物
+docs/_build/
+docs/ui-audit-shots/
+docs/ci-tutorial/

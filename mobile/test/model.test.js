@@ -1,222 +1,341 @@
-/* 领域层测试：node test/model.test.js */
+/* 领域层测试（复刻版）：node mobile/test/model.test.js */
 'use strict';
 
 const assert = require('assert');
-const M = require('../model.js');
+const path = require('path');
+const M = require(path.join(__dirname, '..', 'model.js'));
+const S = require(path.join(__dirname, '..', 'store.js'));
 
-let pass = 0;
-let fail = 0;
+/* ── 内存版 localStorage ── */
+function memStorage() {
+  const map = new Map();
+  return {
+    get length() { return map.size; },
+    key: (i) => Array.from(map.keys())[i] || null,
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => { map.set(k, String(v)); },
+    removeItem: (k) => { map.delete(k); },
+    _map: map,
+  };
+}
+const mem = memStorage();
+S.use(mem);
+
+let pass = 0, fail = 0;
 function t(name, fn) {
   try { fn(); pass++; console.log('  ok   ' + name); }
-  catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + e.message); }
+  catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + (e && e.message)); }
 }
+async function ta(name, fn) {
+  try { await fn(); pass++; console.log('  ok   ' + name); }
+  catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + (e && e.message)); }
+}
+function fresh() { return M.normalize(M.createDb()); }
+const DAY = M.DAY;
+const D = '2026-12-07';
+const base = M.parseDay(D);
 
-console.log('\n[1] 迁移 v1 → v2');
-const old = {
-  items: [
-    { id: 1, day: '2026-12-01', content: '写报告', note: '先列提纲', done: false, createdAt: '2026-12-01T08:00:00.000Z' },
-    { id: 2, day: '2026-11-30', content: '没做完的', done: true, skip: false },
-  ],
-  countdowns: [{ id: 3, title: '交稿', due: '2026-12-10T18:00', done: false, remind: true }],
-  recs: [{ id: 4, day: '2026-12-01', at: '2026-12-01T10:00:00.000Z', text: '记一笔' }],
-  notes: { '2026-12-01': '今天还行', 'bad-key': '忽略' },
-  trash: [{ content: '删掉的', day: '2026-11-29', deletedAt: '2026-12-01T00:00:00.000Z' }],
-  settings: { skin: 'card', name: '我' },
-  pairCode: '123456',
-};
-const v2 = M.migrateV1(old);
-t('计划 2 条 + 截止 1 条 + 回收站 1 条 = 4', () => assert.strictEqual(v2.plans.length, 4));
-t('记录 1 条', () => assert.strictEqual(v2.notes.length, 1));
-t('每日回顾只收合法日期', () => assert.strictEqual(v2.daily.length, 1));
-t('皮肤保留 card', () => assert.strictEqual(v2.settings.skin, 'card'));
-t('配对码保留', () => assert.strictEqual(v2.meta.pairCode, '123456'));
-t('id 是设备码-序号', () => v2.plans.forEach((p) => assert.ok(/^[0-9a-f]{4}-\d{6}$/.test(p.id), p.id)));
-t('截止形态正确', () => assert.strictEqual(v2.plans.filter((p) => p.kind === 'due').length, 1));
-t('回收站进 deletedAt', () => assert.strictEqual(v2.plans.filter((p) => p.deletedAt).length, 1));
-t('迁移结果通过校验', () => v2.plans.forEach((p) => assert.deepStrictEqual(M.validate(v2, p), [], p.title)));
-
-console.log('\n[2] 归一化与层级');
-t('project 不能挂父级', () => {
-  const db = M.newDb();
-  const a = M.createPlan(db, { kind: 'project', title: '集' });
-  const b = M.createPlan(db, { kind: 'inbox', title: '任务', parentId: a.id });
-  const c = M.updatePlan(db, a.id, { parentId: b.id });
-  assert.strictEqual(c.parentId, null);
+console.log('\n[1] 默认数据');
+t('默认分类 16 个且父子挂好', () => {
+  const db = fresh();
+  assert.strictEqual(db.categories.length, 16);
+  const study = db.categories.find((c) => c.name === '学习');
+  const kids = M.catChildren(db, study.id);
+  assert.deepStrictEqual(kids.map((c) => c.name), ['学编程', '学英语', '学剪辑']);
 });
-t('三层是上限', () => {
-  const db = M.newDb();
-  const a = M.createPlan(db, { kind: 'project', title: '集' });
-  const b = M.createPlan(db, { kind: 'inbox', title: '任务', parentId: a.id });
-  const c = M.createPlan(db, { kind: 'inbox', title: '子任务', parentId: b.id });
-  assert.strictEqual(M.depthOf(db, c), 2);
-  assert.strictEqual(M.canAddChild(db, c), false);
-  const d = M.updatePlan(db, b.id, { parentId: c.id });
-  assert.strictEqual(d.parentId, null, '不能挂到自己的后代下');
+t('normalize 不重复播种', () => {
+  const db = fresh();
+  db.categories = db.categories.filter((c) => c.name !== '吃饭');
+  M.normalize(db);
+  assert.strictEqual(db.categories.length, 15);
 });
-t('父删除级联', () => {
-  const db = M.newDb();
-  const a = M.createPlan(db, { kind: 'project', title: '集' });
-  const b = M.createPlan(db, { kind: 'inbox', title: '任务', parentId: a.id });
-  M.createPlan(db, { kind: 'inbox', title: '子任务', parentId: b.id });
-  assert.strictEqual(M.softDelete(db, a.id), 3);
-  assert.strictEqual(M.plansOf(db).length, 0);
-});
-t('父被删，子跟着标删', () => {
-  const db = M.normalizeDb({
-    plans: [
-      { id: 'a-000001', kind: 'inbox', title: '父', deletedAt: '2026-01-01T00:00:00.000Z' },
-      { id: 'a-000002', kind: 'inbox', title: '子', parentId: 'a-000001' },
-      { id: 'a-000003', kind: 'inbox', title: '孤儿', parentId: 'missing' },
-    ],
-  });
-  assert.strictEqual(db.plans[1].deletedAt, '2026-01-01T00:00:00.000Z');
-  assert.strictEqual(db.plans[2].parentId, null);
+t('缺失设置补默认值', () => {
+  const db = M.normalize({ v: 1, events: [] });
+  assert.strictEqual(db.settings.theme, 'light');
+  assert.deepStrictEqual(db.settings.visibleViews, ['axis', 'block', 'day', 'schedule', 'week']);
 });
 
-console.log('\n[3] 完成与进度');
-t('父完成时叶子全完成', () => {
-  const db = M.newDb();
-  const a = M.createPlan(db, { kind: 'project', title: '集' });
-  const b = M.createPlan(db, { kind: 'inbox', title: '任务', parentId: a.id });
-  const c = M.createPlan(db, { kind: 'inbox', title: '子任务', parentId: b.id });
-  M.setDone(db, a.id, true);
-  assert.strictEqual(c.done, true);
-  assert.strictEqual(M.progressOf(db, a).rate, 1);
+console.log('\n[2] 事件生命周期');
+t('添加未开始事件', () => {
+  const db = fresh();
+  const e = M.addEvent(db, { start: base + 8 * 3600000, catId: null });
+  assert.strictEqual(e.status, 'todo');
+  assert.strictEqual(e.end, null);
+  assert.strictEqual(M.eventsOfDay(db, D).length, 1);
 });
-t('有子项的计划不能写进度', () => {
-  const db = M.newDb();
-  const a = M.createPlan(db, { kind: 'project', title: '集' });
-  M.createPlan(db, { kind: 'inbox', title: '任务', parentId: a.id });
-  assert.strictEqual(M.addProgress(db, a.id, '不该写进去'), null);
+t('带结束时间直接是已完成', () => {
+  const db = fresh();
+  const e = M.addEvent(db, { start: base + 8 * 3600000, end: base + 9 * 3600000 });
+  assert.strictEqual(e.status, 'done');
+  assert.strictEqual(M.evDuration(e), 3600000);
 });
-t('叶子可以写进度', () => {
-  const db = M.newDb();
-  const a = M.createPlan(db, { kind: 'inbox', title: '任务' });
-  assert.ok(M.addProgress(db, a.id, '完成一半'));
-  assert.strictEqual(db.progress.length, 1);
+t('完成计时后自动生成下一条未开始事件', () => {
+  const db = fresh();
+  const e = M.addEvent(db, { start: base + 8 * 3600000 });
+  M.startEvent(db, e.id);
+  const now = Date.now() + 60000;
+  const done = M.finishEvent(db, e.id, now);
+  assert.strictEqual(done.status, 'done');
+  assert.strictEqual(done.end, now);
+  const next = M.eventsOfDay(db, M.dayKey(now)).find((x) => x.id !== e.id);
+  assert.ok(next, '应生成下一条');
+  assert.strictEqual(next.status, 'todo');
+  assert.strictEqual(next.start, now);
 });
-
-console.log('\n[4] 计时');
-t('只有叶子能计时', () => {
-  const db = M.newDb();
-  const a = M.createPlan(db, { kind: 'project', title: '集' });
-  M.createPlan(db, { kind: 'inbox', title: '任务', parentId: a.id });
-  assert.strictEqual(M.startTimer(db, a.id), false);
+t('无间隙计时：下一条直接进入计时中', () => {
+  const db = fresh();
+  db.settings.gapless = true;
+  const e = M.addEvent(db, { start: base + 8 * 3600000 });
+  M.startEvent(db, e.id);
+  const now = Date.now() + 60000;
+  M.finishEvent(db, e.id, now);
+  assert.ok(M.runningEvent(db), '应有计时中事件');
 });
-t('全局同时只有一个计时', () => {
-  const db = M.newDb();
-  const a = M.createPlan(db, { kind: 'inbox', title: 'A' });
-  const b = M.createPlan(db, { kind: 'inbox', title: 'B' });
-  M.startTimer(db, a.id);
-  M.startTimer(db, b.id);
-  const running = db.plans.filter((p) => p.timer);
-  assert.strictEqual(running.length, 1);
-  assert.strictEqual(running[0].id, b.id);
-  assert.strictEqual(a.timer, null, '旧的计时被顶掉');
-  assert.strictEqual(db.timelogs.length, 0, '不足 1 秒不落日志');
+t('事件过滤：短于阈值直接丢弃', () => {
+  const db = fresh();
+  db.settings.filterMinSeconds = 30;
+  const e = M.addEvent(db, { start: Date.now() });
+  M.startEvent(db, e.id);
+  const r = M.finishEvent(db, e.id, Date.now() + 5000);
+  assert.strictEqual(r, null);
+  assert.strictEqual(db.events.filter((x) => x.id === e.id).length, 0);
 });
-t('停止计时写入 durationMs', () => {
-  const db = M.newDb();
-  const a = M.createPlan(db, { kind: 'inbox', title: 'A' });
-  M.startTimer(db, a.id);
-  a.timer.startedAt = new Date(Date.now() - 5000).toISOString();
-  const rec = M.stopTimer(db, a.id);
-  assert.ok(rec && rec.durationMs >= 4000, '时长应 >= 4000');
-  assert.strictEqual(db.settings.activeTimerPlanId, null);
-  assert.strictEqual(M.activeTimer(db), null);
+t('修改事件时间会重算状态', () => {
+  const db = fresh();
+  const e = M.addEvent(db, { start: base + 8 * 3600000, end: base + 9 * 3600000 });
+  M.updateEvent(db, e.id, { end: null });
+  assert.strictEqual(e.status, 'todo');
+  M.updateEvent(db, e.id, { end: base + 10 * 3600000 });
+  assert.strictEqual(e.status, 'done');
 });
-t('不足 1 秒不计', () => {
-  const db = M.newDb();
-  const a = M.createPlan(db, { kind: 'inbox', title: 'A' });
-  M.startTimer(db, a.id);
-  assert.strictEqual(M.stopTimer(db, a.id), null);
-  assert.strictEqual(db.timelogs.length, 0);
-});
-
-console.log('\n[5] 时间与时区');
-t('本地 00:30 的 ISO 仍算当天', () => {
-  const d = new Date(2026, 11, 6, 0, 30, 0);
-  assert.strictEqual(M.dayOf(d.toISOString()), M.ymd(d));
-});
-t('hhmm 按本地时区显示', () => {
-  const d = new Date(2026, 11, 6, 23, 5, 0);
-  assert.strictEqual(M.hhmm(d.toISOString()), '23:05');
-});
-t('本地无时区字符串直接切', () => {
-  assert.strictEqual(M.dayOf('2026-12-06T23:30'), '2026-12-06');
-  assert.strictEqual(M.hhmm('2026-12-06T23:30'), '23:30');
-});
-t('今日口径', () => {
-  const db = M.newDb();
-  const today = M.todayStr();
-  const p = M.createPlan(db, { kind: 'day', title: '今天', startDay: today });
-  assert.strictEqual(M.dayPlans(db, today).length, 1);
-  assert.strictEqual(M.dailyStats(db, today).total, 1);
-  void p;
-});
-t('长期计划跨天', () => {
-  const db = M.newDb();
-  const p = M.createPlan(db, { kind: 'long', title: '长期', startDay: '2026-12-01', endDay: '2026-12-31' });
-  assert.strictEqual(M.longPlans(db).length, 1);
-  assert.strictEqual(p.startDay, '2026-12-01');
-});
-t('倒计时按截止日排序', () => {
-  const db = M.newDb();
-  M.createPlan(db, { kind: 'due', title: '晚', due: '2026-12-20T10:00' });
-  M.createPlan(db, { kind: 'due', title: '早', due: '2026-12-08T10:00' });
-  assert.strictEqual(M.duePlans(db)[0].title, '早');
-  assert.strictEqual(M.nearestDue(db, 1)[0].plan.title, '早');
+t('删除整日事件', () => {
+  const db = fresh();
+  M.addEvent(db, { start: base + 8 * 3600000 });
+  M.addEvent(db, { start: base + 9 * 3600000 });
+  M.addEvent(db, { start: base + DAY + 3600000 });
+  assert.strictEqual(M.removeEventsOfDay(db, D), 2);
+  assert.strictEqual(db.events.length, 1);
 });
 
-console.log('\n[6] 统计');
-t('按天聚合时长', () => {
-  const db = M.newDb();
-  const today = M.todayStr();
-  const a = M.createPlan(db, { kind: 'inbox', title: 'A' });
-  db.timelogs.push({ id: 'x-000001', planId: a.id, startAt: today + 'T09:00:00', endAt: today + 'T09:30:00', durationMs: 30 * 60000, createdAt: today + 'T09:30:00', deletedAt: null });
-  assert.strictEqual(M.minutesOn(db, today), 30 * 60000);
-  assert.strictEqual(M.dailyStats(db, today).ms, 30 * 60000);
+console.log('\n[3] 统计与未记录');
+t('区间统计：按父分类汇总 + 占比 + 未记录', () => {
+  const db = fresh();
+  const study = db.categories.find((c) => c.name === '学习');
+  const kid = M.catChildren(db, study.id)[0];
+  M.addEvent(db, { start: base + 8 * 3600000, end: base + 9 * 3600000, catId: kid.id });
+  M.addEvent(db, { start: base + 9 * 3600000, end: base + 10 * 3600000, catId: study.id });
+  const now = base + 12 * 3600000;
+  const st = M.statsRange(db, base, base + DAY, now);
+  assert.strictEqual(st.recorded, 2 * 3600000);
+  assert.strictEqual(st.unrecorded, 10 * 3600000, '0-8 点与 10-12 点未记录');
+  assert.strictEqual(st.remaining, 12 * 3600000);
+  assert.strictEqual(st.items.length, 1);
+  assert.strictEqual(st.items[0].name, '学习');
+  assert.strictEqual(st.items[0].ms, 2 * 3600000);
+  assert.strictEqual(st.items[0].subs.length, 1);
+  assert.strictEqual(st.items[0].pct, 1);
 });
-t('按分类汇总', () => {
-  const db = M.newDb();
-  const g = { id: 'g-000001', name: '工作', projectId: null, ord: 0, createdAt: '', updatedAt: '', deletedAt: null };
-  db.groups.push(g);
-  const a = M.createPlan(db, { kind: 'inbox', title: 'A', groupId: g.id });
-  const today = M.todayStr();
-  db.timelogs.push({ id: 'x-000001', planId: a.id, startAt: today + 'T09:00:00', endAt: today + 'T10:00:00', durationMs: 60 * 60000, createdAt: '', deletedAt: null });
-  const cats = M.categoryTotals(db, [today]);
-  assert.strictEqual(cats[0].name, '工作');
-  assert.strictEqual(cats[0].ms, 60 * 60000);
+t('无分类事件单列一行', () => {
+  const db = fresh();
+  M.addEvent(db, { start: base + 8 * 3600000, end: base + 9 * 3600000, catId: null });
+  const st = M.statsRange(db, base, base + DAY, base + 10 * 3600000);
+  assert.strictEqual(st.items[0].name, '无分类');
 });
-t('完成率与活跃天数', () => {
-  const db = M.newDb();
-  const today = M.todayStr();
-  const a = M.createPlan(db, { kind: 'day', title: 'A', startDay: today });
-  M.createPlan(db, { kind: 'day', title: 'B', startDay: today });
-  M.setDone(db, a.id, true);
-  const c = M.completion(db, [today]);
-  assert.strictEqual(c.total, 2);
-  assert.strictEqual(c.done, 1);
-  assert.strictEqual(M.activeDays(db, [today]), 1);
-  assert.strictEqual(M.streak(db, today).cur, 1);
+t('跨天事件按区间裁剪', () => {
+  const db = fresh();
+  M.addEvent(db, { start: base + 23 * 3600000, end: base + DAY + 3600000 });
+  const st = M.statsRange(db, base, base + DAY, base + DAY);
+  assert.strictEqual(st.recorded, 3600000);
+});
+t('时钟图 12 个桶，跨小时拆分', () => {
+  const db = fresh();
+  M.addEvent(db, { start: base + 8 * 3600000 + 1800000, end: base + 10 * 3600000 });
+  const b = M.clockStats(db, base, base + DAY, 0, base + 12 * 3600000);
+  assert.strictEqual(b.length, 12);
+  assert.strictEqual(b[8].ms, 1800000);
+  assert.strictEqual(b[9].ms, 3600000);
+  assert.strictEqual(b[8].unrecorded, 1800000, '8:00-8:30 未记录');
+  assert.strictEqual(b[9].unrecorded, 0);
+});
+t('下午模式从 12 点起算', () => {
+  const db = fresh();
+  M.addEvent(db, { start: base + 13 * 3600000, end: base + 14 * 3600000 });
+  const b = M.clockStats(db, base, base + DAY, 1, base + 18 * 3600000);
+  assert.strictEqual(b[1].ms, 3600000);
+});
+t('昨日同期未记录', () => {
+  const db = fresh();
+  const now = base + 6 * 3600000;
+  assert.strictEqual(M.yesterdayUnrecorded(db, D, now), 6 * 3600000);
+});
+t('区间范围：日/周/月/年', () => {
+  const db = fresh();
+  assert.deepStrictEqual(M.rangeOf(db, 'day', D), [base, base + DAY]);
+  const w = M.rangeOf(db, 'week', D);
+  assert.strictEqual(w[1] - w[0], 7 * DAY);
+  assert.strictEqual(M.dayKey(w[0]), '2026-12-07', '周一为周起点');
+  const m = M.rangeOf(db, 'month', D);
+  assert.strictEqual(M.dayKey(m[0]), '2026-12-01');
+  const y = M.rangeOf(db, 'year', D);
+  assert.strictEqual(M.dayKey(y[0]), '2026-01-01');
 });
 
-console.log('\n[7] 校验');
-t('空标题被拒', () => {
-  const db = M.newDb();
-  assert.strictEqual(M.createPlan(db, { kind: 'inbox', title: '   ' }), null);
+console.log('\n[4] 待办');
+t('内置分组 + 自定义分组', () => {
+  const db = fresh();
+  const g = M.addTodoGroup(db, '购物');
+  assert.deepStrictEqual(M.todoGroupsAll(db).map((x) => x.name), ['未分组', '购物', '已完成', '已放弃']);
+  assert.strictEqual(g.ord, 0);
 });
-t('validate 报未知形态', () => {
-  const db = M.newDb();
-  const p = M.createPlan(db, { kind: 'inbox', title: 'A' });
-  p.kind = 'xxx';
-  assert.ok(M.validate(db, p).indexOf('未知形态') >= 0);
+t('完成 / 放弃 / 归档', () => {
+  const db = fresh();
+  const a = M.addTodo(db, { title: '甲' });
+  M.toggleTodo(db, a.id);
+  assert.strictEqual(a.status, 'done');
+  assert.ok(a.doneAt > 0);
+  assert.strictEqual(M.todosOfGroup(db, 'done').length, 1);
+  assert.strictEqual(M.todosOfGroup(db, 'none').length, 0);
+  M.toggleTodo(db, a.id);
+  assert.strictEqual(a.status, 'open');
+  M.abandonTodo(db, a.id);
+  assert.strictEqual(M.todosOfGroup(db, 'abandon').length, 1);
+  M.updateTodo(db, a.id, { archived: true });
+  assert.strictEqual(M.todosOfGroup(db, 'abandon').length, 0);
 });
-t('计时指针失效会被清理', () => {
-  const db = M.normalizeDb({ settings: { activeTimerPlanId: 'nope' }, plans: [] });
-  assert.strictEqual(db.settings.activeTimerPlanId, null);
+t('排序：截止 / 优先级 / 创建时间', () => {
+  const db = fresh();
+  const a = M.addTodo(db, { title: 'a', due: '2026-12-20', priority: 1 });
+  const b = M.addTodo(db, { title: 'b', due: '2026-12-10', priority: 3 });
+  const c = M.addTodo(db, { title: 'c', priority: 2 });
+  assert.deepStrictEqual(M.sortTodos([a, b, c], 'due').map((x) => x.title), ['b', 'a', 'c']);
+  assert.deepStrictEqual(M.sortTodos([a, b, c], 'priority').map((x) => x.title), ['b', 'c', 'a']);
+  assert.deepStrictEqual(M.sortTodos([a, b, c], 'created').map((x) => x.title), ['a', 'b', 'c']);
+});
+t('四象限：重要且紧急 / 重要 / 紧急 / 其他', () => {
+  const today = M.dayKey(Date.now());
+  assert.strictEqual(M.quadrantOf({ priority: 3, due: today }), 1);
+  assert.strictEqual(M.quadrantOf({ priority: 2, due: '2099-01-01' }), 2);
+  assert.strictEqual(M.quadrantOf({ priority: 0, due: today }), 3);
+  assert.strictEqual(M.quadrantOf({ priority: 1, due: null }), 4);
+});
+t('删除分组后条目回到未分组', () => {
+  const db = fresh();
+  const g = M.addTodoGroup(db, '购物');
+  const a = M.addTodo(db, { title: '牛奶', groupId: g.id });
+  M.removeTodoGroup(db, g.id);
+  assert.strictEqual(a.groupId, null);
+  assert.strictEqual(M.todosOfGroup(db, 'none').length, 1);
 });
 
-console.log('\n----------------------------------------');
-console.log('通过 ' + pass + ' 项，失败 ' + fail + ' 项');
+console.log('\n[5] 计划 / 行为链 / 分析');
+t('计划打卡按天累加', () => {
+  const db = fresh();
+  const p = M.addPlan(db, { title: '喝水', type: 'count', target: 8 });
+  M.checkInPlan(db, p.id, 1, D);
+  M.checkInPlan(db, p.id, 2, D);
+  M.checkInPlan(db, p.id, 1, '2026-12-08');
+  assert.strictEqual(p.records.length, 2);
+  assert.strictEqual(M.planToday(db, D)[0].value, 3);
+});
+t('行为链按步骤开计时', () => {
+  const db = fresh();
+  const c = M.addChain(db, { name: '晨间', steps: [{ catId: null, note: '喝水' }, { catId: null, note: '拉伸' }] });
+  const r = M.startChain(db, c.id, 1);
+  assert.strictEqual(r.index, 1);
+  assert.strictEqual(r.event.note, '拉伸');
+  assert.strictEqual(db.events.length, 1);
+});
+t('分析卡片：一天起始时间会平移归属', () => {
+  const db = fresh();
+  const cat = db.categories[0];
+  M.addEvent(db, { start: base + 2 * 3600000, end: base + 3 * 3600000, catId: cat.id });
+  const card = M.addAnalysis(db, { name: '睡眠', catId: cat.id, dayStart: '12:00', metric: 'duration' });
+  const s = M.analysisSeries(db, card, D);
+  assert.strictEqual(s.kind, 'week');
+  const pick = (ser, day) => (ser.days.find((d) => d.day === day) || { value: 0 }).value;
+  assert.strictEqual(pick(s, '2026-12-06'), 3600000, '凌晨 2 点应归到前一天');
+  assert.strictEqual(pick(s, '2026-12-07'), 0);
+  const s2 = M.analysisSeries(db, M.updateAnalysis(db, card.id, { dayStart: '00:00' }), D);
+  assert.strictEqual(pick(s2, '2026-12-07'), 3600000);
+});
+t('分析卡片：次数型按月网格', () => {
+  const db = fresh();
+  const cat = db.categories[0];
+  M.addEvent(db, { start: base + 2 * 3600000, end: base + 3 * 3600000, catId: cat.id });
+  M.addEvent(db, { start: base + 5 * 3600000, end: base + 5.5 * 3600000, catId: cat.id });
+  const card = M.addAnalysis(db, { name: '运动', catId: cat.id, metric: 'count' });
+  const s = M.analysisSeries(db, card, D);
+  assert.strictEqual(s.kind, 'month');
+  assert.strictEqual(s.days.length, 31);
+  assert.strictEqual(s.total, 2);
+});
+
+console.log('\n[6] 文本导出与粘贴');
+t('导出再解析能还原时间与分类', () => {
+  const db = fresh();
+  const cat = db.categories.find((c) => c.name === '吃饭');
+  M.addEvent(db, { start: base + 8 * 3600000, end: base + 8.5 * 3600000, catId: cat.id, note: '早饭' });
+  const txt = M.dayToText(db, D);
+  assert.strictEqual(txt, '08:00-08:30 吃饭 早饭');
+  const rows = M.parseDayText(db, txt, D);
+  assert.strictEqual(rows.length, 1);
+  assert.strictEqual(rows[0].catId, cat.id);
+  assert.strictEqual(rows[0].note, '早饭');
+  assert.strictEqual(rows[0].end - rows[0].start, 1800000);
+});
+t('跨零点解析到次日', () => {
+  const db = fresh();
+  const rows = M.parseDayText(db, '23:00-01:00 睡觉', D);
+  assert.strictEqual(rows[0].end, base + DAY + 3600000);
+});
+
+console.log('\n[7] 日志 / 备注历史');
+t('晨间日志与夜晚总结各一条', () => {
+  const db = fresh();
+  M.saveJournal(db, D, 'morning', { title: '早', body: '今天要写代码' });
+  M.saveJournal(db, D, 'night', { body: '还行' });
+  M.saveJournal(db, D, 'morning', { title: '早', body: '改一下' });
+  assert.strictEqual(db.journals.length, 2);
+  assert.strictEqual(M.getJournal(db, D, 'morning').body, '改一下');
+  assert.strictEqual(M.journalList(db).length, 2);
+});
+t('备注历史去重且限长', () => {
+  const db = fresh();
+  M.pushNote(db, 'a'); M.pushNote(db, 'b'); M.pushNote(db, 'a');
+  assert.deepStrictEqual(db.noteHistory, ['a', 'b']);
+});
+
+console.log('\n[8] 存储分片');
+ta('事件按月分片写入并能读回', async () => {
+  mem._map.clear();
+  const db = fresh();
+  M.addEvent(db, { start: base + 8 * 3600000, end: base + 9 * 3600000 });
+  M.addEvent(db, { start: base + 40 * DAY, end: base + 40 * DAY + 3600000 });
+  await S.flush();
+  assert.ok(mem._map.has('tj.v1.ev.2026-12'), '应有 12 月分片');
+  assert.ok(mem._map.has('tj.v1.ev.2027-01'), '应有 1 月分片');
+  const back = await S.load();
+  assert.strictEqual(back.events.length, 2);
+  assert.strictEqual(back.categories.length, 16);
+});
+ta('导入导出往返一致', async () => {
+  mem._map.clear();
+  const db = fresh();
+  M.addEvent(db, { start: base + 8 * 3600000, end: base + 9 * 3600000, note: 'x' });
+  M.addTodo(db, { title: '待办' });
+  await S.flush();
+  const text = M.exportJSON(db);
+  const back = M.importJSON(text);
+  assert.strictEqual(back.events.length, 1);
+  assert.strictEqual(back.todos.length, 1);
+  assert.strictEqual(back.events[0].note, 'x');
+});
+ta('清空后读回空库', async () => {
+  S.clear();
+  const back = await S.load();
+  assert.strictEqual(back.events.length, 0);
+  assert.strictEqual(S.count(), 0);
+});
+
+console.log('\n结果：' + pass + ' 通过，' + fail + ' 失败');
 process.exit(fail ? 1 : 0);

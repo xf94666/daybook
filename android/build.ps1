@@ -43,15 +43,13 @@ Write-Host '> 准备资源'
 if (Test-Path $gen) { Remove-Item $gen -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $gen, (Join-Path $gen 'assets'), (Join-Path $gen 'classes'), (Join-Path $gen 'dex'), $out | Out-Null
 
-Copy-Item (Join-Path $mobile 'index.html') $gen\assets -Force
-Copy-Item (Join-Path $mobile 'style.css') $gen\assets -Force
-Copy-Item (Join-Path $mobile 'skin-card.css') $gen\assets -Force
-Copy-Item (Join-Path $mobile 'model.js') $gen\assets -Force
-Copy-Item (Join-Path $mobile 'store.js') $gen\assets -Force
-Copy-Item (Join-Path $mobile 'platform.js') $gen\assets -Force
-Copy-Item (Join-Path $mobile 'app.js') $gen\assets -Force
-Copy-Item (Join-Path $mobile 'manifest.webmanifest') $gen\assets -Force
-Copy-Item (Join-Path $mobile 'icon-192.png'), (Join-Path $mobile 'icon-512.png') $gen\assets -Force
+# 前端资源：把 mobile/ 下的 html/css/js/webmanifest 与 icon-*.png 全部打进 assets（test/ 与预览图不进包）
+Get-ChildItem -LiteralPath $mobile -File |
+  Where-Object { $_.Extension -in @('.html', '.css', '.js', '.webmanifest') -or ($_.Extension -eq '.png' -and $_.Name -like 'icon-*') } |
+  ForEach-Object { Copy-Item $_.FullName (Join-Path $gen 'assets') -Force }
+if (-not (Test-Path (Join-Path $gen 'assets\index.html'))) { throw 'mobile/index.html 缺失' }
+$assetNames = (Get-ChildItem (Join-Path $gen 'assets') -File | Measure-Object).Count
+Write-Host "> 前端资源 $assetNames 个"
 
 Write-Host '> aapt2 compile'
 & $aapt2 compile --dir (Join-Path $root 'res') -o (Join-Path $gen 'res.zip')
