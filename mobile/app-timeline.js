@@ -89,24 +89,73 @@
         '<button class="btn-mini" data-act="plan:check" data-arg="' + x.plan.id + '">打卡</button></div>').join('') + '</div>';
   }
 
-  // ── 轴视图 ──
-  function axisHtml() {
+  // ── 轴视图 · 积木式 ──
+  function flowTitle(ev) {
+    const raw = String(ev.note || '').trim();
+    const lines = raw ? raw.split(/\n+/) : [];
+    return { title: lines[0] || (ev.catId ? M.catName(TJ.db, ev.catId) : '未命名'), note: lines.slice(1).join('\n') };
+  }
+
+  function flowEvent(ev) {
+    const now = Date.now();
+    const st = ev.status;
+    const tt = flowTitle(ev);
+    const cat = ev.catId ? M.catName(TJ.db, ev.catId) : '';
+    const color = ev.catId ? M.catColor(TJ.db, ev.catId) : '#A9AFBA';
+    const tag = cat ? '<span class="tlf-tag" style="' + TJ.catStyle(color) + '">' + TJ.esc(cat) + '</span>' : '';
+    const range = M.fmtClock(ev.start) + (ev.end ? ' – ' + M.fmtClock(ev.end) : '');
+    let dur = '';
+    if (st === 'running') dur = '<span class="tlf-live" data-live="' + ev.id + '">' + TJ.prettyDur(Math.max(0, M.evEnd(ev, now) - ev.start)) + '</span>';
+    else if (st === 'done') dur = TJ.prettyDur(M.evDuration(ev, now));
+    const act = st === 'todo'
+      ? '<button class="tlf-act" data-act="ev:start" data-arg="' + ev.id + '">开始</button>'
+      : (st === 'running' ? '<button class="tlf-act" data-act="ev:finish" data-arg="' + ev.id + '">完成</button>' : '');
+    return '<div class="tlf-item' + (st === 'running' ? ' running' : '') + '">' +
+      '<div class="tlf-time"><b>' + M.fmtClock(ev.start) + '</b><i>' + (ev.end ? M.fmtClock(ev.end) : '') + '</i></div>' +
+      '<div class="tlf-rail"><span class="tlf-dot' + (st === 'todo' ? ' hollow' : '') + '"' + (st === 'todo' ? '' : ' style="background:' + color + '"') + '></span></div>' +
+      '<div class="tlf-card" data-act="ev:edit" data-arg="' + ev.id + '">' +
+      '<div class="tlf-head"><span class="tlf-title">' + TJ.esc(tt.title) + '</span><span class="tlf-right">' + dur + act + '</span></div>' +
+      '<div class="tlf-meta">' + tag + '<span>' + range + '</span></div>' +
+      (tt.note ? '<div class="tlf-note">' + TJ.esc(tt.note) + '</div>' : '') +
+      '</div></div>';
+  }
+
+  function flowGap(g) {
+    return '<div class="tlf-item tlf-gap"><div class="tlf-time"><b>' + M.fmtClock(g.start) + '</b><i>' + M.fmtClock(g.end) + '</i></div>' +
+      '<div class="tlf-rail"><span class="tlf-dot hollow"></span></div>' +
+      '<div class="tlf-card"><span>空档 ' + TJ.prettyDur(g.ms) + '</span>' +
+      '<button class="tlf-gap-add" data-act="tl:gap:add" data-arg="' + g.start + '|' + g.end + '">＋ 补一段</button></div></div>';
+  }
+
+  function flowNow() {
+    const now = Date.now();
+    return '<div class="tlf-item tlf-now"><div class="tlf-time"><b>' + M.fmtClock(now) + '</b><i>现在</i></div>' +
+      '<div class="tlf-rail"><span class="tlf-dot"></span></div>' +
+      '<div class="tlf-card"><span class="tlf-now-ico">' + TJ.icon('plus', 16) + '</span>' +
+      '<div class="tlf-now-main"><div class="tlf-now-t">记录下一段</div><div class="tlf-now-s">从 ' + M.fmtClock(now) + ' 开始</div></div>' +
+      '<button class="tlf-now-add" data-act="tl:add">添加</button></div></div>';
+  }
+
+  function flowHtml() {
     const s = TJ.db.settings;
-    const evs = M.eventsOfDay(TJ.db, TJ.state.day);
-    const rows = [];
-    const gaps = s.showUnrecorded ? M.gapsOfRange(TJ.db, M.parseDay(TJ.state.day), M.parseDay(TJ.state.day) + M.DAY) : [];
-    const merged = evs.map((e) => ({ t: e.start, html: evRow(e) }))
-      .concat(gaps.map((g) => ({ t: g.start, html: gapRow(g) })))
+    const day = TJ.state.day;
+    const today = M.dayKey(Date.now());
+    const evs = M.eventsOfDay(TJ.db, day);
+    const first = evs.length ? Math.min.apply(null, evs.map((e) => e.start)) : null;
+    const last = evs.length ? Math.max.apply(null, evs.map((e) => M.evEnd(e, Date.now()))) : null;
+    const gaps = s.showUnrecorded && evs.length
+      ? M.gapsOfRange(TJ.db, M.parseDay(day), M.parseDay(day) + M.DAY)
+        .filter((g) => g.start >= first && g.end <= last) : [];
+    const merged = evs.map((e) => ({ t: e.start, html: flowEvent(e) }))
+      .concat(gaps.map((g) => ({ t: g.start, html: flowGap(g) })))
       .sort((a, b) => a.t - b.t);
     if (s.reverse) merged.reverse();
-    merged.forEach((m) => rows.push(m.html));
-    let html = '';
-    if (s.showDailySummary) html += journalCard('morning');
-    html += planCard();
-    html += rows.length ? '<div class="ev-list">' + rows.join('') + '</div>'
-      : '<div class="empty"><div class="empty-ico">' + TJ.icon('gift', 56) + '</div><div class="empty-t">还没有记录</div><div class="empty-s">点右下角的 + 添加一条</div></div>';
-    if (s.showDailySummary) html += journalCard('night');
-    return html;
+    let rows = merged.map((m) => m.html).join('');
+    if (!evs.length && !gaps.length) rows = '<div class="tlf-empty">这天还没有记录</div>';
+    const focus = evs.reduce((sum, ev) => (ev.status === 'done' || ev.status === 'running'
+      ? sum + Math.max(0, M.evEnd(ev, Date.now()) - ev.start) : sum), 0);
+    return '<div class="tlf-sum"><b>' + evs.length + '</b> 段记录 <i>·</i> 专注 <b class="focus">' + TJ.prettyDur(focus) + '</b></div>' +
+      '<div class="tlf-flow">' + rows + (day === today ? flowNow() : '') + '</div>';
   }
 
   // ── 块视图 ──
@@ -242,17 +291,20 @@
       '<button class="vb' + (v.id === cur ? ' on' : '') + '" data-act="tl:view" data-arg="' + v.id + '">' + v.name + '</button>').join('') + '</div>';
   }
 
-  function topbarHtml() {
-    const s = TJ.db.settings;
+  function dateNavHtml() {
+    const day = TJ.state.day;
     const today = M.dayKey(Date.now());
-    const notToday = TJ.state.day !== today;
-    return '<div class="topbar"><div class="tb-l">' +
-      '<button class="tb-date" data-act="tl:date">' + M.fmtDateTitle(TJ.state.day, s.dateFormat) + TJ.icon('right', 16) + '</button>' +
-      (s.showSunIcon ? '<span class="tb-sun">' + TJ.icon('sun', 18) + '</span>' : '') +
-      (notToday ? '<button class="tb-today" data-act="tl:today">今</button>' : '') +
-      '</div><div class="tb-r">' +
-      '<button class="tb-btn tint-red" data-act="tl:viewbar" title="视图">' + TJ.icon('sort') + '</button>' +
+    return '<div class="tlf-datenav"><button class="tlf-arrow" data-act="tl:prevday">' + TJ.icon('left', 18) + '</button>' +
+      '<button class="tlf-datemain" data-act="tl:date"><b>' + M.fmtDateTitle(day, 'md') + '</b><span>' + M.fmtWeekday(M.parseDay(day)) + '</span>' +
+      (day === today ? '<span class="tlf-pill">今天</span>' : '<span class="tlf-pill" data-act="tl:today">今天</span>') + '</button>' +
+      '<button class="tlf-arrow" data-act="tl:nextday">' + TJ.icon('right', 18) + '</button></div>';
+  }
+
+  function topbarHtml() {
+    return '<div class="topbar"><div class="tb-l"><span class="tb-title">时间线</span></div><div class="tb-r">' +
+      '<button class="tb-btn" data-act="tl:date" title="日期">' + TJ.icon('calendar') + '</button>' +
       '<button class="tb-btn tint-blue" data-act="tl:search" title="搜索">' + TJ.icon('search') + '</button>' +
+      '<button class="tb-btn tint-red" data-act="tl:viewbar" title="视图">' + TJ.icon('sort') + '</button>' +
       '<button class="tb-btn tint-blue" data-act="tl:more" title="更多">' + TJ.icon('more') + '</button>' +
       '</div></div>';
   }
@@ -267,15 +319,16 @@
       else if (v === 'day') body = gridHtml('day');
       else if (v === 'week') body = gridHtml('week');
       else if (v === 'schedule') body = gridHtml('schedule');
-      else body = axisHtml();
-      return topbarHtml() + (TJ.state.viewBar ? viewBarHtml() : weekBarHtml()) + '<div class="tl-body">' + body + '</div>';
+      else body = flowHtml();
+      const sub = TJ.state.viewBar ? viewBarHtml() : (v === 'axis' ? '' : weekBarHtml());
+      return topbarHtml() + dateNavHtml() + sub + '<div class="tl-body">' + body + '</div>';
     },
     after: function () {
       const v = TJ.db.settings.view;
       if (v === 'axis') {
         const run = M.runningEvent(TJ.db);
         if (run && M.dayKey(run.start) === TJ.state.day) {
-          const el = TJ.$('.ev.running');
+          const el = TJ.$('.tlf-item.running');
           if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
         }
       } else if (v === 'day' || v === 'week' || v === 'schedule') {
@@ -301,8 +354,6 @@
       TJ.rowHtml({ title: '交互方式', value: s.interact === 'edit' ? '编辑' : '详情', act: 'more:interact' }) +
       item('未记录', 'showUnrecorded') +
       item('简略视图', 'compact') +
-      item('每日总结', 'showDailySummary') +
-      item('太阳图标', 'showSunIcon') +
       item('无间隙计时', 'gapless', '完成一项计时后直接开始下一次') +
       TJ.rowHtml({ title: '自定义日期显示', value: s.dateFormat === 'md' ? '12月07日' : (s.dateFormat === 'ymd' ? '2026-12-07' : '周一 12月7日'), act: 'more:datefmt' }) +
       TJ.rowHtml({ title: '开始语音播报', act: 'more:speak' }) +
@@ -345,6 +396,12 @@
   TJ.ACT['cal:next'] = () => { TJ.state.day = M.dayKey(M.addDays(TJ.state.calMonth || M.parseDay(TJ.state.day), 32)); dateSheet(); };
   TJ.ACT['date:pick'] = (arg) => { TJ.state.day = arg; TJ.closeSheet(); TJ.render(); };
   TJ.ACT['tl:today'] = () => { TJ.state.day = M.dayKey(Date.now()); TJ.closeSheet(); TJ.render(); };
+  TJ.ACT['tl:prevday'] = () => { TJ.state.day = M.dayKey(M.addDays(M.parseDay(TJ.state.day), -1)); TJ.render(); };
+  TJ.ACT['tl:nextday'] = () => { TJ.state.day = M.dayKey(M.addDays(M.parseDay(TJ.state.day), 1)); TJ.render(); };
+  TJ.ACT['tl:gap:add'] = (arg) => {
+    const p = String(arg).split('|');
+    TJ.openEventPanel(null, { start: +p[0], end: +p[1] });
+  };
   TJ.ACT['tl:pickday'] = (arg) => { TJ.state.day = arg; TJ.render(); };
   TJ.ACT['tl:viewbar'] = () => { TJ.state.viewBar = !TJ.state.viewBar; TJ.render(); };
   TJ.ACT['tl:view'] = (arg) => {
@@ -356,7 +413,10 @@
   };
   TJ.ACT['tl:search'] = () => TJ.pushPage('search');
   TJ.ACT['tl:more'] = moreSheet;
-  TJ.ACT['tl:add'] = () => TJ.openEventPanel(null, {});
+  TJ.ACT['tl:add'] = () => {
+    const now = Date.now();
+    TJ.openEventPanel(null, { start: now, end: now });
+  };
   TJ.ACT['tl:journal'] = (arg) => TJ.pushPage('journal', { kind: arg, day: TJ.state.day });
   TJ.ACT['ev:edit'] = (arg) => TJ.openEventPanel(arg, {});
   TJ.ACT['ev:start'] = (arg) => {

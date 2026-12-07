@@ -16,8 +16,8 @@
     tickers: [],
     db: null,
     state: {
-      tab: 'timeline',
-      prevTab: 'timeline',
+      tab: 'today',
+      prevTab: 'today',
       page: null,
       pageParams: {},
       day: M.dayKey(Date.now()),
@@ -27,6 +27,11 @@
       statsDay: M.dayKey(Date.now()),
       analysisAnchor: null,
       todoSel: {},
+      todoBatchMode: false,
+      todoChildOpen: {},
+      todoChildPick: {},
+      todoBatchIds: [],
+      lanDevices: [],
       draft: {},
       blockPick: null,
       bootReady: false,
@@ -41,9 +46,17 @@
   TJ.now = function () { return Date.now(); };
   TJ.dur = function (ms) { return M.fmtDuration(ms, TJ.db.settings.durationFormat); };
   TJ.durShort = function (ms) { return M.fmtShort(ms); };
+  TJ.prettyDur = function (ms) {
+    const s = Math.max(0, Math.round((ms || 0) / 1000));
+    const h = Math.floor(s / 3600), mi = Math.floor((s % 3600) / 60), se = s % 60;
+    if (h) return h + '小时' + (mi ? mi + '分' : '');
+    if (mi) return mi + '分钟';
+    return se + '秒';
+  };
 
   const ICONS = {
     timeline: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    today: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18"/><path d="M8 14h3M8 17h6"/>',
     todo: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12l3 3 5-6"/>',
     timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>',
     stats: '<path d="M21 12a9 9 0 1 1-9-9v9z"/><path d="M21 12A9 9 0 0 0 12 3v9z" fill="currentColor" stroke="none" opacity=".25"/>',
@@ -156,17 +169,21 @@
   TJ.renderTabbar = function () {
     const bar = TJ.$('#tabbar');
     const s = TJ.db.settings;
-    const label = { timeline: '时间线', todo: '待办项', stats: '统计', profile: '我的' };
-    const ico = { timeline: 'timeline', todo: 'todo', stats: 'stats', profile: 'profile' };
+    const label = { today: '今天', timeline: '时间线', todo: '待办', stats: '统计', profile: '我的' };
+    const ico = { today: 'today', timeline: 'timeline', todo: 'todo', stats: 'stats', profile: 'profile' };
     let tabs = Array.isArray(s.tabbar) ? s.tabbar.filter((t) => label[t]) : [];
-    if (!tabs.length) tabs = ['timeline', 'todo', 'stats', 'profile'];
+    if (!tabs.length) tabs = ['today', 'timeline', 'todo', 'stats', 'profile'];
+    if (tabs.indexOf('today') < 0) tabs.unshift('today');
     let badge = 0;
-    if (tabs.indexOf('timeline') >= 0) {
-      badge = TJ.db.events.filter((e) => e.status === 'todo').length;
+    const today = M.dayKey(Date.now());
+    if (tabs.indexOf('today') >= 0) {
+      // 红点只说明“今天还有没做完的待办”，不再拿整库未开始事件当角标
+      badge = (TJ.db.todos || []).filter((t) => !t.parentId && !t.archived && t.status === 'open'
+        && (t.planDay === today || (t.due && t.due <= today))).length;
     }
     bar.innerHTML = tabs.map((t) => {
       const on = t === TJ.state.tab;
-      const b = (t === 'timeline' && badge) ? '<i class="badge">' + badge + '</i>' : '';
+      const b = (t === 'today' && badge) ? '<i class="badge">' + badge + '</i>' : '';
       return '<button class="tab' + (on ? ' on' : '') + '" data-act="tab:go" data-arg="' + t + '">' +
         '<span class="ticon">' + TJ.icon(ico[t], 24) + b + '</span><span class="tlabel">' + label[t] + '</span></button>';
     }).join('');
@@ -359,6 +376,7 @@
   // ── 事件委托 ──
   TJ.bind = function () {
     document.addEventListener('click', (e) => {
+      if (TJ._longFired) { TJ._longFired = false; return; }
       const el = e.target.closest('[data-act]');
       if (!el) {
         if (e.target.id === 'veil') TJ.closeSheet();
@@ -394,10 +412,11 @@
       const el = e.target.closest('[data-long]');
       if (!el) return;
       clearTimeout(pressTimer);
+      const ms = Math.max(260, Math.min(900, (TJ.db && TJ.db.settings && TJ.db.settings.longPressMs) || 420));
       pressTimer = setTimeout(() => {
         const fn = TJ.ACT[el.dataset.long];
         if (fn) { TJ._longFired = true; fn(el.dataset.arg, el, e); }
-      }, 520);
+      }, ms);
     });
     ['pointerup', 'pointercancel', 'pointermove'].forEach((ev) => {
       document.addEventListener(ev, () => { clearTimeout(pressTimer); });
@@ -425,7 +444,7 @@
         const id = el.dataset.live;
         const ev = M.evById(TJ.db, id);
         if (!ev) return;
-        el.textContent = TJ.durShort(Math.max(0, M.evEnd(ev, now) - ev.start));
+        el.textContent = TJ.prettyDur(Math.max(0, M.evEnd(ev, now) - ev.start));
       });
       TJ.$$('[data-live-clock]').forEach((el) => { el.textContent = M.fmtClockSec(now); });
     }, 1000);
@@ -445,14 +464,15 @@
     }
     const warn = TJ.$('#bootWarn');
     if (warn) warn.hidden = true;
-    TJ.state.tab = TJ.db.settings.lastTab || 'timeline';
-    if (!TJ.views[TJ.state.tab] || TJ.state.tab === 'timer') TJ.state.tab = 'timeline';
+    TJ.state.tab = TJ.db.settings.lastTab || 'today';
+    if (!TJ.views[TJ.state.tab] || TJ.state.tab === 'timer') TJ.state.tab = 'today';
     TJ.state.view = TJ.db.settings.view || 'axis';
     if (P && P.isApp && P.isApp()) { try { P.ready(); } catch (e) { } }
     TJ.bind();
     TJ.startTicker();
     TJ.render();
     TJ.state.bootReady = true;
+    if (TJ.lanBoot) { try { TJ.lanBoot(); } catch (e) { } }
     if (P && P.on) {
       P.on('back', () => {
         if (TJ.closeSheet()) return true;

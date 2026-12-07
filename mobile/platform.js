@@ -100,13 +100,13 @@
 
     lanSelf: function () { return json('lanSelf', null); },
     lanStatus: function () { return json('lanStatus', null); },
-    lanStart: function () { return call('lanStart'); },
+    lanStart: function (code) { return call('lanStart', code); },
     lanStop: function () { return call('lanStop'); },
     lanScan: function () { return call('lanScan'); },
     lanDevices: function () { return json('lanDevices', []); },
-    lanSync: function (id) { return call('lanSync', id); },
-    lanPreview: function (id) { return json('lanPreview', null); },
-    lanCommit: function (id) { return call('lanCommit', id); },
+    lanSync: function (host, port, code) { return call('lanSync', host, port, code); },
+    lanPreview: function (host, port, code) { return call('lanPreview', host, port, code); },
+    lanCommit: function () { return call('lanCommit'); },
     lanSetSnapshot: function (text) { return call('lanSetSnapshot', text); },
 
     cameraState: function () { return json('cameraState', null); },

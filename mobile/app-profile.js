@@ -27,7 +27,7 @@
       const cell = (g) => '<button class="pf-cell" data-act="pf:go" data-arg="' + g[0] + '">' + TJ.icon(g[2], 24) + '<span>' + g[1] + '</span></button>';
       return '<div class="topbar"><div class="tb-l"><span class="tb-title">我的</span></div><div class="tb-r">' +
         '<button class="tb-btn" data-act="pf:go" data-arg="personal">' + TJ.icon('gear') + '</button>' +
-        '<button class="tb-btn bell" data-act="pf:go" data-arg="notice">' + TJ.icon('bell') + '<i class="reddot"></i></button></div></div>' +
+        '<button class="tb-btn bell" data-act="pf:go" data-arg="notice">' + TJ.icon('bell') + '</button></div></div>' +
         '<div class="tl-body profile">' +
         '<div class="card pf-user" data-act="pf:name"><div class="avatar">' + TJ.icon('profile', 34) + '</div>' +
         '<div class="pf-u"><div class="pf-n">' + TJ.esc(db.meta.nickname || '未命名') + '</div>' +
@@ -35,6 +35,11 @@
         '<div class="card pf-data"><div class="pf-d"><b>' + db.events.length + '</b><span>事件个数</span></div>' +
         '<div class="pf-sep"></div><div class="pf-d"><b>' + days + '</b><span>使用天数</span></div></div>' +
         '<div class="card pf-grid">' + grid.map(cell).join('') + '</div>' +
+        '<div class="card"><div class="cd-h"><span>数据与同步</span></div>' +
+        TJ.rowHtml({ title: '局域网同步', sub: '同一 Wi-Fi 下和另一台设备互传', act: 'pf:go', arg: 'lanSync' }) +
+        TJ.rowHtml({ title: '导出备份', sub: '导出到下载目录', act: 'dm:export' }) +
+        TJ.rowHtml({ title: '导入 / 恢复', sub: '从备份文件恢复', act: 'pf:go', arg: 'dataManage' }) +
+        '</div>' +
         '<div class="card"><div class="cd-h"><span>快捷计时</span></div>' +
         quick.map((q) => '<div class="row tap" data-act="pf:quick" data-arg="' + q[2] + '"><div class="row-m"><div class="row-t">' + TJ.icon(q[0], 18) + ' ' + q[1] + '</div></div><div class="row-v"><span class="row-st">' + TJ.esc(qv(q[2])) + '</span>' + TJ.icon('right', 16) + '</div></div>').join('') + '</div>' +
         '<div class="card"><div class="cd-h"><span>其他</span></div>' +
@@ -150,10 +155,11 @@
         ? '<span class="cm-ops"><button class="tb-btn sm" data-act="cm:up" data-arg="' + c.id + '">' + TJ.icon('up', 16) + '</button>' +
           '<button class="tb-btn sm" data-act="cm:down" data-arg="' + c.id + '">' + TJ.icon('down', 16) + '</button></span>'
         : (n ? '<span class="cm-ops"><button class="tb-btn sm" data-act="cm:fold">' + TJ.icon(TJ.state.catCollapsedAll ? 'down' : 'up', 16) + '</button></span>' : '');
-      return '<div class="cm-row' + (sub ? ' sub' : '') + (on ? ' sel' : '') + '" data-act="cm:edit" data-arg="' + c.id + '">' +
+      const selBox = TJ.state.catBatch ? '<span class="cm-selbox' + (on ? ' on' : '') + '">' + (on ? TJ.icon('check', 13) : '') + '</span>' : '';
+      return '<div class="cm-row' + (sub ? ' sub' : '') + (on ? ' sel' : '') + '" data-act="cm:edit" data-arg="' + c.id + '" data-long="cm:imenu">' +
         '<span class="dot" style="background:' + c.color + '"></span><span class="cm-n">' + TJ.esc(c.name) + '</span>' +
         (n ? '<span class="cm-c">' + n + '</span>' : '') +
-        (c.archived ? '<span class="cm-arch">已归档</span>' : '') + ops + '</div>';
+        (c.archived ? '<span class="cm-arch">已归档</span>' : '') + selBox + ops + '</div>';
     }
   }
   TJ.pages.catManage = {
@@ -193,6 +199,18 @@
     const c = M.catById(TJ.db, arg);
     if (c) catSheet(c);
   };
+  TJ.ACT['cm:imenu'] = (arg) => {
+    const c = M.catById(TJ.db, arg);
+    if (!c) return;
+    TJ.openSheet('<div class="sheet-head"><span>' + TJ.esc(c.name) + '</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
+      '<div class="sheet-body">' +
+      TJ.rowHtml({ title: '上移', act: 'cm:up', arg: arg }) +
+      TJ.rowHtml({ title: '下移', act: 'cm:down', arg: arg }) +
+      TJ.rowHtml({ title: '编辑', act: 'cm:menu:edit', arg: arg }) +
+      TJ.rowHtml({ title: '删除', act: 'cm:del', arg: arg }) +
+      '</div>', { cls: 'menu' });
+  };
+  TJ.ACT['cm:menu:edit'] = (arg) => { TJ.closeSheet(); const c = M.catById(TJ.db, arg); if (c) catSheet(c); };
   TJ.ACT['cm:save'] = (arg) => {
     const p = { name: (TJ.$('#cmName') || {}).value || '新分类', parentId: (TJ.$('#cmParent') || {}).value || null, color: (TJ.$('#cmColor') || {}).value || '#2F7BF6' };
     if (arg) M.updateCat(TJ.db, arg, p); else M.addCat(TJ.db, p);
@@ -239,10 +257,13 @@
         '<button class="btn-mini" data-act="tm:batch:run" data-arg="restore">恢复</button>' +
         '<button class="btn-mini" data-act="tm:batch:run" data-arg="del">删除</button>' +
         '<button class="btn-mini" data-act="tm:batch:run" data-arg="clear">取消</button></div>' : '';
-      const body = tags.length ? '<div class="card">' + tags.map((t) =>
-        '<div class="cm-row' + (TJ.state.tagSel && TJ.state.tagSel[t.id] ? ' sel' : '') + '" data-act="tm:edit" data-arg="' + t.id + '">' +
-        '<span class="dot" style="background:' + t.color + '"></span><span class="cm-n">' + TJ.esc(t.name) + '</span>' +
-        (t.archived ? '<span class="cm-arch">已归档</span>' : '') + '</div>').join('') + '</div>'
+      const body = tags.length ? '<div class="card">' + tags.map((t) => {
+        const on = TJ.state.tagSel && TJ.state.tagSel[t.id];
+        return '<div class="cm-row' + (on ? ' sel' : '') + '" data-act="tm:edit" data-arg="' + t.id + '">' +
+          '<span class="dot" style="background:' + t.color + '"></span><span class="cm-n">' + TJ.esc(t.name) + '</span>' +
+          (t.archived ? '<span class="cm-arch">已归档</span>' : '') +
+          (TJ.state.tagBatch ? '<span class="cm-selbox' + (on ? ' on' : '') + '">' + (on ? TJ.icon('check', 13) : '') + '</span>' : '') + '</div>';
+      }).join('') + '</div>'
         : '<div class="empty"><div class="empty-ico">' + TJ.icon('tag', 56) + '</div><div class="empty-t">标签是空的！</div>' +
           '<div class="empty-s">标签可以从不同维度定义时间，例如给相同的「学习」分类打上「高效」「低效」标签，' +
           '之后可以在「统计 - 标签」页查看各标签的时长分布。</div>' +
@@ -476,6 +497,7 @@
         TJ.rowHtml({ title: '自定义主页底栏', act: 'ps:tabbar' }) +
         TJ.rowHtml({ title: '语音播报设置', act: 'ps:speech' }) +
         TJ.rowHtml({ title: '时长显示格式', value: s.durationFormat === 'dhms' ? '1天 2时 3分' : (s.durationFormat === 'hms' ? '2时 3分 4秒' : '3分 4秒'), act: 'ps:durfmt' }) +
+        TJ.rowHtml({ title: '长按反应时间', value: (s.longPressMs || 420) + '毫秒', act: 'ps:longpress' }) +
         '</div>' +
         '<div class="card"><div class="cd-h"><span>分类和标签</span></div>' +
         TJ.rowHtml({ title: '分类和标签的字体色', value: s.fontColor === 'black' ? '黑字' : '白字', act: 'ps:fontcolor' }) +
@@ -502,6 +524,8 @@
   TJ.ACT['ps:theme'] = () => { TJ.db.settings.theme = TJ.db.settings.theme === 'dark' ? 'light' : 'dark'; M.commit(TJ.db, ['settings']); TJ.render(); };
   TJ.ACT['ps:durfmt'] = () => optSheet('时长显示格式', [['dhms', '-天-时-分-秒'], ['hms', '-时-分-秒'], ['ms', '-分-秒']], TJ.db.settings.durationFormat, 'ps:durfmt:set');
   TJ.ACT['ps:durfmt:set'] = (arg) => { TJ.db.settings.durationFormat = arg; M.commit(TJ.db, ['settings']); TJ.closeSheet(); TJ.render(); };
+  TJ.ACT['ps:longpress'] = () => optSheet('长按反应时间', [['300', '300 毫秒（很快）'], ['420', '420 毫秒（默认）'], ['600', '600 毫秒（稳一点）']], String(TJ.db.settings.longPressMs || 420), 'ps:longpress:set');
+  TJ.ACT['ps:longpress:set'] = (arg) => { TJ.db.settings.longPressMs = +arg; M.commit(TJ.db, ['settings']); TJ.closeSheet(); TJ.render(); };
   TJ.ACT['ps:fontcolor'] = () => optSheet('分类和标签的字体色', [['white', '白字'], ['black', '黑字']], TJ.db.settings.fontColor, 'ps:fontcolor:set');
   TJ.ACT['ps:fontcolor:set'] = (arg) => { TJ.db.settings.fontColor = arg; M.commit(TJ.db, ['settings']); TJ.closeSheet(); TJ.render(); };
   TJ.ACT['ps:filter'] = () => {
@@ -523,10 +547,10 @@
   TJ.ACT['ps:speech:ok'] = () => { TJ.db.settings.speechRate = +((TJ.$('#psRate') || {}).value || 1); M.commit(TJ.db, ['settings']); TJ.closeSheet(); TJ.render(); };
   TJ.ACT['ps:tabbar'] = () => {
     const s = TJ.db.settings;
-    const all = ['timeline', 'todo', 'stats', 'profile'];
+    const all = ['today', 'timeline', 'todo', 'stats', 'profile'];
     let order = (s.tabbar || []).filter((t) => all.indexOf(t) >= 0);
     all.forEach((t) => { if (order.indexOf(t) < 0) order.push(t); });
-    const label = { timeline: '时间线', todo: '待办项', stats: '统计', profile: '我的' };
+    const label = { today: '今天', timeline: '时间线', todo: '待办', stats: '统计', profile: '我的' };
     TJ.openSheet('<div class="sheet-head"><span>自定义主页底栏</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
       '<div class="sheet-body">' + order.map((t, i) =>
         '<div class="row"><div class="row-m"><div class="row-t">' + label[t] + '</div></div><div class="row-v">' +
@@ -537,7 +561,7 @@
   TJ.ACT['ps:tabbar:move'] = (arg) => {
     const parts = String(arg).split('|');
     const s = TJ.db.settings;
-    const all = ['timeline', 'todo', 'stats', 'profile'];
+    const all = ['today', 'timeline', 'todo', 'stats', 'profile'];
     let order = (s.tabbar || []).filter((t) => all.indexOf(t) >= 0);
     all.forEach((t) => { if (order.indexOf(t) < 0) order.push(t); });
     const i = order.indexOf(parts[0]), j = i + (+parts[1]);

@@ -20,7 +20,7 @@
     visibleViews: ['axis', 'block', 'day', 'schedule', 'week'],
     tabSingleTap: true,
     reverse: false,
-    showUnrecorded: false,
+    showUnrecorded: true,
     compact: false,
     showDailySummary: true,
     showSunIcon: false,
@@ -41,7 +41,9 @@
     speech: false,
     speechRate: 1,
     todoView: 'list',
-    todoSort: 'created',
+    todoSort: 'manual',
+    longPressMs: 420,
+    discover: false,
     showCompleted: true,
     showAbandoned: true,
     todoCollapsed: {},
@@ -53,7 +55,10 @@
     clockHalf: 0,
     clockCollapsed: false,
     statsRange: 'day',
-    lastTab: 'timeline',
+    tabbar: ['today', 'timeline', 'todo', 'stats', 'profile'],
+    todayCollapsed: {},
+    todayDoneOpen: true,
+    lastTab: 'today',
   };
 
   function pad(n) { return String(n).padStart(2, '0'); }
@@ -138,6 +143,17 @@
     const base = createDb();
     Object.keys(base).forEach((k) => { if (db[k] == null) db[k] = base[k]; });
     db.settings = Object.assign({}, DEFAULT_SETTINGS, db.settings || {});
+    const tabIds = ['today', 'timeline', 'todo', 'stats', 'profile'];
+    let tabs = Array.isArray(db.settings.tabbar)
+      ? db.settings.tabbar.filter((t, i, a) => tabIds.indexOf(t) >= 0 && a.indexOf(t) === i) : [];
+    if (!tabs.length) tabs = tabIds.slice();
+    if (tabs.indexOf('today') < 0) tabs.unshift('today');
+    tabIds.forEach((t) => { if (tabs.indexOf(t) < 0) tabs.push(t); });
+    db.settings.tabbar = tabs;
+    if (!db.meta.tabbarV5) {
+      db.meta.tabbarV5 = 1;
+      db.settings.lastTab = 'today';
+    }
     if (!Array.isArray(db.settings.visibleViews) || !db.settings.visibleViews.length) {
       db.settings.visibleViews = DEFAULT_SETTINGS.visibleViews.slice();
     }
@@ -155,6 +171,31 @@
       db.meta.createdAt = db.meta.createdAt || Date.now();
     }
     db._dirty = db._dirty || [];
+    db.todos = (db.todos || []).filter((t) => t && typeof t === 'object');
+    db.todos.forEach((t, i) => {
+      if (!t.id) t.id = uid();
+      if (typeof t.title !== 'string') t.title = '';
+      if (typeof t.desc !== 'string') t.desc = '';
+      if (typeof t.planDay !== 'string' || !t.planDay) t.planDay = null;
+      if (typeof t.due !== 'string' || !t.due) t.due = null;
+      if (typeof t.dueTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(t.dueTime)) t.dueTime = null;
+      if (typeof t.parentId !== 'string' || !t.parentId) t.parentId = null;
+      if (typeof t.groupId !== 'string' || !t.groupId) t.groupId = null;
+      if (!t.status) t.status = 'open';
+      if (typeof t.archived !== 'boolean') t.archived = false;
+      if (typeof t.createdAt !== 'number') t.createdAt = Date.now();
+      if (typeof t.updatedAt !== 'number') t.updatedAt = t.createdAt;
+      if (typeof t.ord !== 'number') t.ord = i;
+    });
+    // 只允许一层：父级自己不能再是别人的子级
+    const byId = {};
+    db.todos.forEach((t) => { byId[t.id] = t; });
+    db.todos.forEach((t) => {
+      if (t.parentId) {
+        const p = byId[t.parentId];
+        if (!p || p.id === t.id || p.parentId) t.parentId = null;
+      }
+    });
     return db;
   }
 
@@ -364,38 +405,101 @@
     db.todos.forEach((t) => { if (t.groupId === id) t.groupId = null; });
     commit(db, ['todoGroups', 'todos']);
   }
+  function todoById(db, id) { return (db.todos || []).find((t) => t.id === id) || null; }
+  function todoChildren(db, id) {
+    return (db.todos || []).filter((t) => t.parentId === id && !t.archived)
+      .sort((a, b) => (a.ord || 0) - (b.ord || 0) || a.createdAt - b.createdAt);
+  }
+  function todoProgress(db, t) {
+    const kids = todoChildren(db, t.id);
+    const done = kids.filter((x) => x.status === 'done').length;
+    return { done: done, total: kids.length, pct: kids.length ? done / kids.length : 0 };
+  }
+  function isTodoParent(db, t) { return todoChildren(db, t.id).length > 0; }
+  function syncTodoParent(db, parentId) {
+    const p = todoById(db, parentId);
+    if (!p) return;
+    const kids = todoChildren(db, parentId);
+    if (!kids.length) {
+      if (p.status === 'done') { p.status = 'open'; p.doneAt = 0; }
+      return;
+    }
+    const done = kids.filter((x) => x.status === 'done').length;
+    p.status = done === kids.length ? 'done' : 'open';
+    p.doneAt = p.status === 'done' ? (p.doneAt || Date.now()) : 0;
+    p.updatedAt = Date.now();
+  }
   function todosOfGroup(db, gid) {
-    const list = db.todos || [];
+    const list = (db.todos || []).filter((t) => !t.parentId);
     if (gid === 'done') return list.filter((t) => t.status === 'done' && !t.archived);
     if (gid === 'abandon') return list.filter((t) => t.status === 'abandoned' && !t.archived);
     return list.filter((t) => t.status === 'open' && !t.archived && (gid === 'none' ? !t.groupId : t.groupId === gid));
   }
   function addTodo(db, p) {
-    const t = { id: uid(), title: p.title || '', desc: p.desc || '', due: p.due || null,
-      priority: p.priority || 0, groupId: p.groupId || null, status: 'open',
-      createdAt: Date.now(), doneAt: 0, ord: (db.todos || []).length, archived: false };
-    db.todos.push(t); commit(db, ['todos']); return t;
+    let parentId = p.parentId || null;
+    let groupId = p.groupId || null;
+    if (parentId) {
+      const parent = todoById(db, parentId);
+      if (!parent || parent.parentId) return null;
+      if (groupId == null) groupId = parent.groupId || null;
+    }
+    const t = { id: uid(), title: p.title || '', desc: p.desc || '', due: p.due || null, dueTime: p.dueTime || null,
+      planDay: p.planDay || null, priority: p.priority || 0, groupId: groupId, parentId: parentId, status: 'open',
+      createdAt: Date.now(), updatedAt: Date.now(), doneAt: 0, ord: (db.todos || []).length, archived: false };
+    db.todos.push(t);
+    if (parentId) syncTodoParent(db, parentId);
+    commit(db, ['todos']); return t;
   }
   function updateTodo(db, id, p) {
     const t = (db.todos || []).find((x) => x.id === id); if (!t) return null;
-    Object.assign(t, p); commit(db, ['todos']); return t;
+    if (p.parentId !== undefined && p.parentId) {
+      const parent = todoById(db, p.parentId);
+      if (!parent || parent.parentId || p.parentId === t.id) return null;
+    }
+    Object.assign(t, p); t.updatedAt = Date.now(); commit(db, ['todos']); return t;
   }
   function toggleTodo(db, id) {
-    const t = (db.todos || []).find((x) => x.id === id); if (!t) return;
+    const t = (db.todos || []).find((x) => x.id === id); if (!t) return null;
+    if (todoChildren(db, id).length) return t; // 父级只汇总，不能直接完成
     t.status = t.status === 'done' ? 'open' : 'done';
     t.doneAt = t.status === 'done' ? Date.now() : 0;
-    commit(db, ['todos']);
+    t.updatedAt = Date.now();
+    if (t.parentId) syncTodoParent(db, t.parentId);
+    commit(db, ['todos']); return t;
   }
   function abandonTodo(db, id) {
-    const t = (db.todos || []).find((x) => x.id === id); if (!t) return;
+    const t = (db.todos || []).find((x) => x.id === id); if (!t) return null;
+    if (todoChildren(db, id).length) return t;
     t.status = t.status === 'abandoned' ? 'open' : 'abandoned';
-    commit(db, ['todos']);
+    t.updatedAt = Date.now();
+    if (t.parentId) syncTodoParent(db, t.parentId);
+    commit(db, ['todos']); return t;
   }
-  function removeTodo(db, id) { db.todos = (db.todos || []).filter((t) => t.id !== id); commit(db, ['todos']); }
+  function removeTodo(db, id) {
+    const t = (db.todos || []).find((x) => x.id === id); if (!t) return 0;
+    const kids = (db.todos || []).filter((x) => x.parentId === id);
+    db.todos = (db.todos || []).filter((x) => x.id !== id && x.parentId !== id);
+    if (t.parentId) syncTodoParent(db, t.parentId);
+    commit(db, ['todos']); return 1 + kids.length;
+  }
+  function moveTodo(db, id, dir, scope) {
+    const t = todoById(db, id); if (!t) return false;
+    let sibs;
+    if (scope === 'today') sibs = (db.todos || []).filter((x) => !x.parentId && x.planDay === t.planDay && !x.archived && x.status !== 'done' && x.status !== 'abandoned');
+    else sibs = (db.todos || []).filter((x) => (x.parentId || null) === (t.parentId || null)
+      && (t.parentId ? true : x.groupId === t.groupId) && !x.archived);
+    sibs.sort((a, b) => (a.ord || 0) - (b.ord || 0) || a.createdAt - b.createdAt);
+    const i = sibs.indexOf(t), j = i + dir;
+    if (i < 0 || j < 0 || j >= sibs.length) return false;
+    const swap = sibs[i]; sibs[i] = sibs[j]; sibs[j] = swap;
+    sibs.forEach((x, k) => { x.ord = k; x.updatedAt = Date.now(); });
+    commit(db, ['todos']); return true;
+  }
   function sortTodos(list, by) {
     const arr = list.slice();
     if (by === 'due') arr.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || b.priority - a.priority);
     else if (by === 'priority') arr.sort((a, b) => b.priority - a.priority || (a.due || '9999').localeCompare(b.due || '9999'));
+    else if (by === 'manual') arr.sort((a, b) => (a.ord || 0) - (b.ord || 0) || a.createdAt - b.createdAt);
     else arr.sort((a, b) => a.createdAt - b.createdAt);
     return arr;
   }
@@ -661,8 +765,10 @@
     getJournal: getJournal, saveJournal: saveJournal, journalList: journalList,
     todoGroupsAll: todoGroupsAll, addTodoGroup: addTodoGroup, updateTodoGroup: updateTodoGroup,
     removeTodoGroup: removeTodoGroup, todosOfGroup: todosOfGroup,
+    todoById: todoById, todoChildren: todoChildren, todoProgress: todoProgress,
+    isTodoParent: isTodoParent, syncTodoParent: syncTodoParent,
     addTodo: addTodo, updateTodo: updateTodo, toggleTodo: toggleTodo, abandonTodo: abandonTodo,
-    removeTodo: removeTodo, sortTodos: sortTodos, quadrantOf: quadrantOf,
+    removeTodo: removeTodo, moveTodo: moveTodo, sortTodos: sortTodos, quadrantOf: quadrantOf,
     addPlan: addPlan, updatePlan: updatePlan, removePlan: removePlan,
     checkInPlan: checkInPlan, planToday: planToday,
     addChain: addChain, updateChain: updateChain, removeChain: removeChain, startChain: startChain,

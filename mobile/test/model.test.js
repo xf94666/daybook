@@ -211,6 +211,15 @@ t('排序：截止 / 优先级 / 创建时间', () => {
   assert.deepStrictEqual(M.sortTodos([a, b, c], 'priority').map((x) => x.title), ['b', 'c', 'a']);
   assert.deepStrictEqual(M.sortTodos([a, b, c], 'created').map((x) => x.title), ['a', 'b', 'c']);
 });
+t('截止时间可空，可单独设置', () => {
+  const db = fresh();
+  const a = M.addTodo(db, { title: 'x', due: '2026-12-20' });
+  assert.strictEqual(a.dueTime, null);
+  M.updateTodo(db, a.id, { dueTime: '18:30' });
+  assert.strictEqual(a.dueTime, '18:30');
+  M.updateTodo(db, a.id, { dueTime: null });
+  assert.strictEqual(a.dueTime, null);
+});
 t('四象限：重要且紧急 / 重要 / 紧急 / 其他', () => {
   const today = M.dayKey(Date.now());
   assert.strictEqual(M.quadrantOf({ priority: 3, due: today }), 1);
@@ -225,6 +234,46 @@ t('删除分组后条目回到未分组', () => {
   M.removeTodoGroup(db, g.id);
   assert.strictEqual(a.groupId, null);
   assert.strictEqual(M.todosOfGroup(db, 'none').length, 1);
+});
+t('父子待办：只允许一层，父级只汇总', () => {
+  const db = fresh();
+  const p = M.addTodo(db, { title: '父', planDay: D });
+  const a = M.addTodo(db, { title: '子一', parentId: p.id });
+  const b = M.addTodo(db, { title: '子二', parentId: p.id });
+  const bad = M.addTodo(db, { title: '孙', parentId: a.id });
+  assert.strictEqual(bad, null, '不能再嵌套一层');
+  assert.deepStrictEqual(M.todoChildren(db, p.id).map((x) => x.title), ['子一', '子二']);
+  assert.strictEqual(M.todosOfGroup(db, 'none').length, 1, '子项不单独进分组列表');
+  assert.deepStrictEqual(M.todoProgress(db, p), { done: 0, total: 2, pct: 0 });
+  M.toggleTodo(db, p.id);
+  assert.strictEqual(p.status, 'open', '父级不能直接完成');
+  M.toggleTodo(db, a.id);
+  assert.deepStrictEqual(M.todoProgress(db, p), { done: 1, total: 2, pct: 0.5 });
+  assert.strictEqual(p.status, 'open');
+  M.toggleTodo(db, b.id);
+  assert.strictEqual(p.status, 'done', '子项全部完成，父级完成');
+  M.toggleTodo(db, b.id);
+  assert.strictEqual(p.status, 'open', '子项撤回，父级回到未完成');
+});
+t('删除父级会连带子级', () => {
+  const db = fresh();
+  const p = M.addTodo(db, { title: '父' });
+  M.addTodo(db, { title: '子一', parentId: p.id });
+  M.addTodo(db, { title: '子二', parentId: p.id });
+  assert.strictEqual(M.removeTodo(db, p.id), 3);
+  assert.strictEqual(db.todos.length, 0);
+});
+t('待办日期字段：今天 / 无日期 / 截止日期', () => {
+  const db = fresh();
+  const a = M.addTodo(db, { title: '今天', planDay: D });
+  const b = M.addTodo(db, { title: '长期' });
+  const c = M.addTodo(db, { title: '截止', due: '2026-12-20' });
+  assert.strictEqual(a.planDay, D);
+  assert.strictEqual(a.due, null);
+  assert.strictEqual(b.planDay, null);
+  assert.strictEqual(b.due, null);
+  assert.strictEqual(c.planDay, null);
+  assert.strictEqual(c.due, '2026-12-20');
 });
 
 console.log('\n[5] 计划 / 行为链 / 分析');

@@ -77,6 +77,9 @@
     current = db;
     const list = keys && keys.length ? keys : SHARDS.slice();
     list.forEach((k) => queue.add(k));
+    if (typeof PlanLanPush === 'function') {
+      try { PlanLanPush(db); } catch (e) { }
+    }
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => { flush(); }, WRITE_DELAY);
   }
