@@ -377,6 +377,7 @@ function startStatic() {
   check('长按弹出操作条', await has('.qbar'));
   check('操作条含上移下移换分组', qbTxt.indexOf('上移') >= 0 && qbTxt.indexOf('下移') >= 0 && qbTxt.indexOf('换分组') >= 0);
   check('操作条含子待办入口', qbTxt.indexOf('子待办') >= 0);
+  await shot('08e-todo-qbar.png');
   await act('td:move', parentId + '|-1');
   check('长按后可直接上下交换', (await js('TJ.db.settings.todoSort')) === 'manual' && (await has('.qbar')));
   await act('sheet:close');
