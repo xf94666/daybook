@@ -256,7 +256,8 @@
   };
   TJ.rowHtml = function (o) {
     return '<div class="row' + (o.act ? ' tap' : '') + '"' + (o.act ? ' data-act="' + o.act + '" data-arg="' + TJ.esc(o.arg || '') + '"' : '') + '>' +
-      '<div class="row-m"><div class="row-t">' + TJ.esc(o.title) + '</div>' +
+      '<div class="row-m"><div class="row-t">' +
+      (o.icon ? '<span class="row-ico">' + o.icon + '</span>' : '') + TJ.esc(o.title) + '</div>' +
       (o.sub ? '<div class="row-s">' + TJ.esc(o.sub) + '</div>' : '') + '</div>' +
       '<div class="row-v">' + (o.value ? '<span class="row-val">' + TJ.esc(o.value) + '</span>' : '') +
       (o.right || (o.act ? TJ.icon('right', 18) : '')) + '</div></div>';
