@@ -408,19 +408,33 @@
       if (fn) fn(el.dataset.arg, el, e);
     });
     let pressTimer = null;
+    let pressXY = null;
     document.addEventListener('pointerdown', (e) => {
       const el = e.target.closest('[data-long]');
       if (!el) return;
       clearTimeout(pressTimer);
-      const ms = Math.max(260, Math.min(900, (TJ.db && TJ.db.settings && TJ.db.settings.longPressMs) || 420));
+      pressXY = { x: e.clientX, y: e.clientY };
+      const ms = Math.max(220, Math.min(900, (TJ.db && TJ.db.settings && TJ.db.settings.longPressMs) || 420));
       pressTimer = setTimeout(() => {
         const fn = TJ.ACT[el.dataset.long];
-        if (fn) { TJ._longFired = true; fn(el.dataset.arg, el, e); }
+        if (fn) {
+          TJ._longFired = true;
+          try { TJ.vibrate(15); } catch (err) { }
+          fn(el.dataset.arg, el, e);
+        }
       }, ms);
     });
-    ['pointerup', 'pointercancel', 'pointermove'].forEach((ev) => {
-      document.addEventListener(ev, () => { clearTimeout(pressTimer); });
+    ['pointerup', 'pointercancel'].forEach((ev) => {
+      document.addEventListener(ev, () => { clearTimeout(pressTimer); pressXY = null; });
     });
+    // 手指轻微抖动不算滑动，超过 12px 才取消长按（原来一动就取消，很难按出来）
+    document.addEventListener('pointermove', (e) => {
+      if (!pressXY) return;
+      if (Math.abs(e.clientX - pressXY.x) > 12 || Math.abs(e.clientY - pressXY.y) > 12) {
+        clearTimeout(pressTimer);
+        pressXY = null;
+      }
+    }, { passive: true });
   };
 
   TJ.ACT['dlg:close'] = () => TJ.closeSheet();

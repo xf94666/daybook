@@ -240,7 +240,10 @@ public class MainActivity extends Activity {
                         type = acc[0].split(",")[0].trim();
                     }
                     it.setType(type);
-                    startActivityForResult(Intent.createChooser(it, "选择备份文件"), REQ_PICK);
+                    if (params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        it.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    }
+                    startActivityForResult(Intent.createChooser(it, "选择文件"), REQ_PICK);
                     return true;
                 } catch (Exception e) {
                     fileCb = null;

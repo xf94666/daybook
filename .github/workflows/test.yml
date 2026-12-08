@@ -13,11 +13,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# 云端只跑纯逻辑单测（不依赖浏览器，几十秒结束）。
+# 界面冒烟要开真实浏览器，改到本机跑：node mobile/test/smoke.js
 jobs:
   unit:
     name: 领域层单测
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,24 +31,3 @@ jobs:
       - name: 规则边界
         working-directory: mobile
         run: node test/rules.test.js
-
-  smoke:
-    name: 界面冒烟
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: 跑界面冒烟
-        working-directory: mobile
-        shell: pwsh
-        run: node test/smoke.js
-      - name: 留存截图
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: smoke-shots
-          path: mobile/test/out/
-          if-no-files-found: ignore

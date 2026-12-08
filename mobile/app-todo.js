@@ -16,7 +16,49 @@
     const late = !!t.due && t.due < todayKey();
     return '<span class="td-due' + (late ? ' late' : '') + '">' + TJ.icon('calendar', 12) + TJ.esc(text) + '</span>';
   }
-  function priorityName(p) { return ['无', '低', '中', '高'][p || 0]; }
+  /* ── 图片：小图原样保留，只有过大才重新编码（长边 1080，逐步降质）── */
+  const PHOTO_MAX = 4;             // 每条待办最多几张
+  const PHOTO_EDGE = 1080;         // 长边上限
+  const PHOTO_SOFT = 260 * 1024;   // 小于这个字节数就不动它
+  const PHOTO_HARD = 420 * 1024;   // 压到这个以内才收
+
+  function photoStrip(t, small) {
+    const ps = t.photos || [];
+    if (!ps.length) return '';
+    const show = ps.slice(0, small ? 2 : 3);
+    return '<div class="td-photos' + (small ? ' sm' : '') + '">' + show.map((p, i) =>
+      '<img class="td-photo" src="' + p.data + '" data-act="td:photo" data-arg="' + t.id + '|' + i + '">').join('') +
+      (ps.length > show.length ? '<span class="td-photo-n">+' + (ps.length - show.length) + '</span>' : '') + '</div>';
+  }
+
+  function compressImage(file, cb) {
+    const reader = new FileReader();
+    reader.onerror = () => cb(null);
+    reader.onload = function () {
+      const src = String(reader.result || '');
+      if (!src) { cb(null); return; }
+      const img = new Image();
+      img.onerror = () => cb(null);
+      img.onload = function () {
+        const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+        const scale = Math.min(1, PHOTO_EDGE / Math.max(w0, h0 || 1));
+        // 本来就小：原图直接用，不做任何重编码，保证细节
+        if (file.size <= PHOTO_SOFT && scale >= 1) { cb({ data: src, w: w0, h: h0 }); return; }
+        const w = Math.round(w0 * scale) || 1, h = Math.round(h0 * scale) || 1;
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        const cx = cv.getContext('2d');
+        cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h);
+        cx.drawImage(img, 0, 0, w, h);
+        let q = 0.82, out = cv.toDataURL('image/jpeg', q);
+        while (out.length > PHOTO_HARD && q > 0.45) { q -= 0.12; out = cv.toDataURL('image/jpeg', q); }
+        cb({ data: out, w: w, h: h });
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  }
+
   function groupName(id) {
     return id ? (((TJ.db.todoGroups || []).find((g) => g.id === id) || {}).name || '未分组') : '未分组';
   }
@@ -44,7 +86,8 @@
       '<div class="td-main"><div class="td-t">' + TJ.esc(t.title || '') + '</div>' +
       (t.desc ? '<div class="td-s">' + TJ.esc(t.desc) + '</div>' : '') +
       (dateText(t) ? '<div class="td-meta">' + dueHtml(t) + '</div>' : '') +
-      '</div>' + (t.priority ? '<span class="td-flag p' + t.priority + '">' + TJ.icon('flag', 14) + '</span>' : '') +
+      photoStrip(t, true) +
+      '</div>' +
       selBox(sel, 'td:select', t.id) + '</div>';
   }
 
@@ -77,7 +120,8 @@
       '<button class="td-check' + (t.status === 'done' ? ' on' : '') + '" data-act="td:toggle" data-arg="' + t.id + '">' + (t.status === 'done' ? TJ.icon('check', 14) : '') + '</button>' +
       '<div class="td-main"><div class="td-t">' + TJ.esc(t.title || '') + '</div>' + desc +
       ((due || opts.group) ? '<div class="td-meta">' + due + (opts.group ? '<span class="td-grp">' + TJ.esc(opts.group) + '</span>' : '') + '</div>' : '') +
-      '</div>' + (t.priority ? '<span class="td-flag p' + t.priority + '">' + TJ.icon('flag', 16) + '</span>' : '') +
+      photoStrip(t) +
+      '</div>' +
       selBox(sel, 'td:select', t.id) + '</div>';
   }
 
@@ -105,17 +149,6 @@
     }).join('') + '</div>';
   }
 
-  function quadHtml() {
-    const s = TJ.db.settings;
-    const titles = { 1: '重要且紧急', 2: '重要不紧急', 3: '不重要但紧急', 4: '不重要不紧急' };
-    const all = (TJ.db.todos || []).filter((t) => !t.parentId && t.status === 'open' && !t.archived);
-    const buckets = { 1: [], 2: [], 3: [], 4: [] };
-    M.sortTodos(all, s.todoSort).forEach((t) => buckets[M.quadrantOf(t)].push(t));
-    return '<div class="td-quad">' + [1, 2, 3, 4].map((q) =>
-      '<div class="td-q q' + q + '"><div class="td-qh">' + titles[q] + '<i>' + buckets[q].length + '</i></div>' +
-      '<div class="td-qb">' + (buckets[q].map((t) => itemHtml(t)).join('') || '<div class="td-empty">暂无</div>') + '</div></div>').join('') + '</div>';
-  }
-
   TJ.views.todo = {
     fab: true,
     fabAct: 'td:new',
@@ -128,7 +161,7 @@
         '<button class="tb-btn' + (TJ.state.todoShowArchived ? ' on' : '') + '" data-act="td:archive" title="归档">' + TJ.icon('archive') + '</button>' +
         '<button class="tb-btn" data-act="td:new" title="新建">' + TJ.icon('plus') + '</button>' +
         '<button class="tb-btn" data-act="td:menu" title="更多">' + TJ.icon('more') + '</button></div></div>';
-      const body = s.todoView === 'board' ? boardHtml() : (s.todoView === 'quad' ? quadHtml() : listHtml());
+      const body = s.todoView === 'board' ? boardHtml() : listHtml();
       const batch = TJ.state.todoBatchMode ? '<div class="td-batch"><span>已选 ' + selCount + ' 项</span>' +
         (selCount ? '<button class="btn-mini" data-act="td:batch" data-arg="done">完成</button>' +
         '<button class="btn-mini" data-act="td:batch" data-arg="abandon">放弃</button>' +
@@ -142,17 +175,47 @@
   // ── 新建 / 编辑面板 ──
   function blankTodo(over) {
     return Object.assign({ id: null, title: '', desc: '', planDay: null, due: null, dueTime: null,
-      priority: 0, groupId: null, parentId: null }, over || {});
+      groupId: null, parentId: null, photos: [], kids: null }, over || {});
   }
   function dateMode(t) {
     if (t.planDay === todayKey()) return 'today';
     if (t.due) return 'due';
     return 'none';
   }
+
+  /** 编辑父级时把已有子待办带进面板，新建时是空数组 */
+  function loadKids(t) {
+    if (!t.id || t.parentId) return [];
+    return M.todoChildren(TJ.db, t.id).map((k) => ({ id: k.id, title: k.title || '', orig: k.title || '' }));
+  }
+
+  function kidRows(t) {
+    const rows = (t.kids || []).map((k, i) =>
+      '<div class="td-kid-row"><span class="td-kid-i">' + (i + 1) + '</span>' +
+      '<input class="td-kid-in" data-chg="td:kid" data-arg="' + i + '" value="' + TJ.esc(k.title || '') + '" maxlength="200" placeholder="子待办内容">' +
+      '<button class="td-kid-del" data-act="td:kid:del" data-arg="' + i + '">' + TJ.icon('close', 14) + '</button></div>').join('');
+    return '<div class="td-label">子待办</div>' +
+      '<div class="td-kids">' + (rows || '<div class="td-kid-empty">还没有子待办，点下面添加</div>') + '</div>' +
+      '<button class="td-kid-add" data-act="td:kid:add">＋ 添加一项</button>';
+  }
+
+  function photoGrid(t) {
+    const n = (t.photos || []).length;
+    const boxes = (t.photos || []).map((p, i) =>
+      '<div class="td-ph-box"><img src="' + p.data + '" alt=""><button class="td-ph-del" data-act="td:photo:del" data-arg="' + i + '">' + TJ.icon('close', 12) + '</button></div>').join('');
+    return '<div class="td-label">图片' + (n ? '（' + n + '/' + PHOTO_MAX + '）' : '') + '</div>' +
+      '<div class="td-ph-grid">' + boxes +
+      (n >= PHOTO_MAX ? ''
+        : '<label class="td-ph-add">' + TJ.icon('plus', 18) + '<span>添加</span>' +
+          '<input type="file" accept="image/*" multiple class="td-ph-input" data-chg="td:photo:file"></label>') +
+      '</div>';
+  }
   function todoSheet(td, full) {
     const db = TJ.db;
     TJ.td = blankTodo(td || {});
     const t = TJ.td;
+    if (!Array.isArray(t.kids)) t.kids = loadKids(t);
+    if (!Array.isArray(t.photos)) t.photos = [];
     const editing = !!t.id;
     const child = !!t.parentId;
     const mode = dateMode(t);
@@ -164,9 +227,6 @@
         '<button type="button" class="td-time-btn" id="tdTimeBtn" data-act="td:time:pick">' + TJ.esc(t.dueTime || '24:00') + '</button>' +
         '<input type="time" id="tdDueTime" class="td-time-native" value="' + TJ.esc(t.dueTime || '') + '" data-chg="td:date:dueTime">' +
         '</div>'
-      : '';
-    const addChild = editing && !child
-      ? '<button class="td-addchild" data-act="td:child:new" data-arg="' + t.id + '">＋ 添加子待办</button>'
       : '';
     const foot = editing
       ? '<div class="sheet-foot"><button class="btn primary" data-act="td:save">保存</button></div>'
@@ -181,38 +241,121 @@
       '<input id="tdTitle" class="td-in title" value="' + TJ.esc(t.title) + '" maxlength="200" autocomplete="off">' +
       '<label class="td-label" for="tdDesc">备注</label>' +
       '<textarea id="tdDesc" class="td-in desc" maxlength="2000">' + TJ.esc(t.desc) + '</textarea>' +
+      photoGrid(t) +
       '<div class="td-tools">' +
-      '<button class="tool" data-act="td:prio">' + TJ.icon('flag', 16) + '<span>' + priorityName(t.priority) + '</span></button>' +
       '<button class="tool" data-act="td:group">' + TJ.icon('folder', 16) + '<span>' + TJ.esc(groupName(t.groupId)) + '</span></button>' +
-      '</div>' + addChild + '</div>' + dateBlock + foot,
+      '</div>' + (child ? '' : kidRows(t)) + '</div>' + dateBlock + foot,
     { cls: 'tdsheet' + (full ? ' fullsheet' : ''), onMount: function (el) {
       const i = TJ.$('#tdTitle', el);
       if (i) { i.focus(); try { i.setSelectionRange(0, 0); } catch (e) { } }
     } });
   }
+  /** 面板里所有输入先落回 TJ.td，再继续做动作（避免重渲染丢内容） */
   function syncTodoInputs() {
     const t = TJ.td; if (!t) return;
     const a = TJ.$('#tdTitle'), b = TJ.$('#tdDesc');
     if (a) t.title = a.value;
     if (b) t.desc = b.value;
+    TJ.$$('[data-chg="td:kid"]').forEach((el, i) => { if (t.kids[i]) t.kids[i].title = el.value; });
   }
+
+  /** 子待办随父级一起保存：新增的建出来，改过的更新，清空的删掉 */
+  function saveKids(parent, t) {
+    if (!parent || !t || t.parentId) return 0;
+    const fresh = M.todoById(TJ.db, parent.id) || parent;
+    let n = 0;
+    (t.kids || []).forEach((k) => {
+      const title = String(k.title || '').trim();
+      if (k.id) {
+        if (!title) { M.removeTodo(TJ.db, k.id); n++; }
+        else if (title !== (k.orig || '')) { M.updateTodo(TJ.db, k.id, { title: title }); n++; }
+      } else if (title) {
+        M.addTodo(TJ.db, { title: title, parentId: fresh.id, planDay: fresh.planDay || null,
+          due: fresh.due || null, dueTime: fresh.dueTime || null, groupId: fresh.groupId || null });
+        n++;
+      }
+    });
+    if (n) M.syncTodoParent(TJ.db, fresh.id);
+    return n;
+  }
+
   function saveTodo(close) {
     syncTodoInputs();
     const t = TJ.td;
     if (!t || !String(t.title || '').trim()) { TJ.toast('请输入标题'); return null; }
+    const photos = (t.photos || []).slice(0, PHOTO_MAX);
     let saved;
     if (t.id) {
       saved = M.updateTodo(TJ.db, t.id, { title: t.title, desc: t.desc, planDay: t.planDay || null,
-        due: t.due || null, dueTime: t.dueTime || null, priority: t.priority || 0, groupId: t.groupId || null });
+        due: t.due || null, dueTime: t.dueTime || null, groupId: t.groupId || null, photos: photos });
     } else {
       saved = M.addTodo(TJ.db, { title: t.title, desc: t.desc, planDay: t.planDay || null,
-        due: t.due || null, dueTime: t.dueTime || null, priority: t.priority || 0, groupId: t.groupId || null, parentId: t.parentId || null });
+        due: t.due || null, dueTime: t.dueTime || null, groupId: t.groupId || null, parentId: t.parentId || null, photos: photos });
     }
     if (!saved) { TJ.toast('保存失败'); return null; }
+    saveKids(saved, t);
     TJ.render();
     if (close) TJ.closeSheet();
     return saved;
   }
+  /** 只存图片/子待办这类面板内改动，不写库 */
+  function redrawSheet() {
+    syncTodoInputs();
+    todoSheet(TJ.td, false);
+  }
+  TJ.ACT['td:photo:file'] = (v, el) => {
+    const files = Array.prototype.slice.call((el && el.files) || [])
+      .filter((f) => /^image\//.test(f.type || '')).slice(0, PHOTO_MAX);
+    if (!files.length) return;
+    syncTodoInputs();
+    const t = TJ.td; if (!t) return;
+    let left = files.length;
+    const out = [];
+    files.forEach((f, i) => {
+      compressImage(f, function (p) {
+        if (p) out[i] = p;
+        if (--left === 0) {
+          t.photos = (t.photos || []).concat(out.filter(Boolean)).slice(0, PHOTO_MAX);
+          redrawSheet();
+        }
+      });
+    });
+  };
+  TJ.ACT['td:photo:del'] = (arg) => {
+    syncTodoInputs();
+    const t = TJ.td; if (!t) return;
+    t.photos.splice(+arg, 1);
+    redrawSheet();
+  };
+  TJ.ACT['td:photo'] = (arg) => {
+    const p = String(arg).split('|');
+    const t = M.todoById(TJ.db, p[0]);
+    const ph = t && t.photos && t.photos[+p[1]];
+    if (!ph) return;
+    TJ.openSheet('<div class="sheet-head"><span>图片</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
+      '<div class="sheet-body td-ph-view"><img src="' + ph.data + '" alt=""></div>', { cls: 'photosheet' });
+  };
+  TJ.ACT['td:kid:add'] = () => {
+    syncTodoInputs();
+    const t = TJ.td; if (!t) return;
+    if (!Array.isArray(t.kids)) t.kids = [];
+    t.kids.push({ id: null, title: '', orig: '' });
+    redrawSheet();
+    const ins = TJ.$$('[data-chg="td:kid"]');
+    const last = ins[ins.length - 1];
+    if (last) { last.focus(); try { last.setSelectionRange(0, 0); } catch (e) { } }
+  };
+  TJ.ACT['td:kid:del'] = (arg) => {
+    syncTodoInputs();
+    const t = TJ.td; if (!t) return;
+    t.kids.splice(+arg, 1);
+    redrawSheet();
+  };
+  TJ.ACT['td:kid'] = (v, el) => {
+    const t = TJ.td; if (!t || !Array.isArray(t.kids)) return;
+    const i = +(el && el.dataset ? el.dataset.arg : -1);
+    if (t.kids[i]) t.kids[i].title = v;
+  };
 
   TJ.ACT['td:new'] = () => todoSheet(blankTodo(), false);
   TJ.ACT['td:new:today'] = () => todoSheet(blankTodo({ planDay: todayKey() }), false);
@@ -221,7 +364,7 @@
     const t = M.todoById(TJ.db, arg);
     if (!t) return;
     todoSheet({ id: t.id, title: t.title, desc: t.desc, planDay: t.planDay, due: t.due, dueTime: t.dueTime,
-      priority: t.priority, groupId: t.groupId, parentId: t.parentId }, false);
+      groupId: t.groupId, parentId: t.parentId, photos: (t.photos || []).slice() }, false);
   };
   TJ.ACT['td:select'] = (arg) => {
     TJ.state.todoSel[arg] = !TJ.state.todoSel[arg];
@@ -235,14 +378,16 @@
   TJ.ACT['td:child:new'] = (arg) => {
     const p = M.todoById(TJ.db, arg);
     if (!p) return;
-    todoSheet(blankTodo({ parentId: p.id, planDay: p.planDay, due: p.due, dueTime: p.dueTime, groupId: p.groupId }), false);
+    // 打开父级面板，并直接补一行空白子待办
+    TJ.ACT['td:open'](p.id);
+    TJ.ACT['td:kid:add']();
   };
   TJ.ACT['td:save'] = () => { saveTodo(true); };
   TJ.ACT['td:save:continue'] = () => {
     const saved = saveTodo(false);
     if (!saved) return;
     const t = TJ.td;
-    TJ.td = blankTodo({ planDay: t.planDay, due: t.due, dueTime: t.dueTime, priority: t.priority, groupId: t.groupId, parentId: t.parentId });
+    TJ.td = blankTodo({ planDay: t.planDay, due: t.due, dueTime: t.dueTime, groupId: t.groupId, parentId: t.parentId });
     todoSheet(TJ.td, false);
   };
   TJ.ACT['td:date'] = (arg) => {
@@ -269,11 +414,6 @@
     if (!el) return;
     try { if (el.showPicker) { el.showPicker(); return; } } catch (e) { }
     el.focus(); el.click();
-  };
-  TJ.ACT['td:prio'] = () => {
-    syncTodoInputs();
-    TJ.td.priority = ((TJ.td.priority || 0) + 1) % 4;
-    todoSheet(TJ.td, false);
   };
   TJ.ACT['td:group'] = () => {
     syncTodoInputs();
@@ -409,24 +549,28 @@
   TJ.ACT['td:gmenu:del'] = (arg) => {
     TJ.confirm('删除该分组？分组内的待办会回到未分组', () => { M.removeTodoGroup(TJ.db, arg); TJ.render(); }, '删除');
   };
-  TJ.ACT['td:imenu'] = (arg) => {
-    const t = M.todoById(TJ.db, arg);
+  // 长按 → 操作条：不进编辑模式，点一下就能上下交换位置或换分组
+  function quickBar(id) {
+    const t = M.todoById(TJ.db, id);
     if (!t) return;
-    const kids = M.todoChildren(TJ.db, arg);
-    const rows = [
-      TJ.rowHtml({ title: '上移', act: 'td:move', arg: arg + '|-1' }),
-      TJ.rowHtml({ title: '下移', act: 'td:move', arg: arg + '|1' }),
-      TJ.rowHtml({ title: '移动到分组', act: 'td:movegroup', arg: arg }),
-    ];
-    if (!t.parentId) rows.push(TJ.rowHtml({ title: '添加子待办', act: 'td:child:new', arg: arg }));
-    rows.push(TJ.rowHtml({ title: '编辑', act: 'td:menu:edit', arg: arg }));
-    if (kids.length) rows.push(TJ.rowHtml({ title: '批量管理子待办', act: 'td:child:batch', arg: arg }));
-    if (!kids.length) rows.push(TJ.rowHtml({ title: t.status === 'abandoned' ? '恢复' : '放弃', act: 'td:menu:abandon', arg: arg }));
-    rows.push(TJ.rowHtml({ title: '归档', act: 'td:menu:archive', arg: arg }));
-    rows.push(TJ.rowHtml({ title: '删除', act: 'td:menu:del', arg: arg }));
-    TJ.openSheet('<div class="sheet-head"><span>' + TJ.esc(t.title || '待办') + '</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
-      '<div class="sheet-body">' + rows.join('') + '</div>', { cls: 'menu' });
-  };
+    TJ.state.qbId = id;
+    const kids = M.todoChildren(TJ.db, id);
+    const btn = (act, ico, label, arg) => '<button class="qb" data-act="' + act + '" data-arg="' + arg + '">' +
+      TJ.icon(ico, 20) + '<span>' + label + '</span></button>';
+    TJ.openSheet('<div class="qb-head"><span>' + TJ.esc(t.title || '待办') + '</span>' +
+      '<button class="x" data-act="qb:close">' + TJ.icon('close', 20) + '</button></div>' +
+      '<div class="qb-grid">' +
+      btn('td:move', 'up', '上移', id + '|-1') +
+      btn('td:move', 'down', '下移', id + '|1') +
+      btn('td:movegroup', 'folder', '换分组', id) +
+      btn('td:menu:edit', 'edit', '编辑', id) +
+      (t.parentId ? '' : btn('td:child:new', 'plus', '子待办', id)) +
+      (kids.length ? btn('td:child:batch', 'all', '批量', id) : '') +
+      btn('td:menu:del', 'trash', '删除', id) +
+      '</div>', { cls: 'qbar' });
+  }
+  TJ.ACT['qb:close'] = () => { TJ.state.qbId = null; TJ.closeSheet(); };
+  TJ.ACT['td:imenu'] = (arg) => quickBar(arg);
   TJ.ACT['td:move'] = (arg) => {
     const p = String(arg).split('|');
     const t = M.todoById(TJ.db, p[0]);
@@ -434,9 +578,10 @@
     const scope = TJ.state.tab === 'today' ? 'today' : 'todo';
     if (scope === 'todo') { TJ.db.settings.todoSort = 'manual'; M.commit(TJ.db, ['settings']); }
     const ok = M.moveTodo(TJ.db, p[0], +p[1], scope);
-    TJ.closeSheet();
-    if (!ok) TJ.toast('已经到边上了');
+    if (ok) TJ.vibrate(10);
     TJ.render();
+    if (TJ.state.qbId === p[0]) quickBar(p[0]); else TJ.closeSheet();
+    if (!ok) TJ.toast('已经到边上了');
   };
   TJ.ACT['td:movegroup'] = (arg) => {
     const t = M.todoById(TJ.db, arg);
@@ -453,20 +598,27 @@
     if (!t) return;
     M.updateTodo(TJ.db, id, { groupId: gid });
     M.todoChildren(TJ.db, id).forEach((k) => M.updateTodo(TJ.db, k.id, { groupId: gid }));
-    TJ.closeSheet(); TJ.toast('已移动'); TJ.render();
+    TJ.toast('已移动');
+    TJ.render();
+    const back = TJ.state.qbId;
+    if (back && M.todoById(TJ.db, back)) quickBar(back); else TJ.closeSheet();
   };
-  TJ.ACT['td:menu:edit'] = (arg) => { TJ.closeSheet(); TJ.ACT['td:open'](arg); };
-  TJ.ACT['td:menu:abandon'] = (arg) => { M.abandonTodo(TJ.db, arg); TJ.closeSheet(); TJ.render(); };
+  TJ.ACT['td:menu:edit'] = (arg) => { TJ.state.qbId = null; TJ.closeSheet(); TJ.ACT['td:open'](arg); };
+  TJ.ACT['td:menu:abandon'] = (arg) => { TJ.state.qbId = null; M.abandonTodo(TJ.db, arg); TJ.closeSheet(); TJ.render(); };
   TJ.ACT['td:menu:archive'] = (arg) => {
     const kids = M.todoChildren(TJ.db, arg);
     kids.forEach((k) => M.updateTodo(TJ.db, k.id, { archived: true }));
     M.updateTodo(TJ.db, arg, { archived: true });
+    TJ.state.qbId = null;
     TJ.closeSheet(); TJ.toast('已归档'); TJ.render();
   };
   TJ.ACT['td:menu:del'] = (arg) => {
     const t = M.todoById(TJ.db, arg);
     const n = t ? M.todoChildren(TJ.db, t.id).length : 0;
-    TJ.confirm(n ? '删除这条待办及其 ' + n + ' 个子待办？' : '删除这条待办？', () => { M.removeTodo(TJ.db, arg); TJ.render(); }, '删除');
+    TJ.confirm(n ? '删除这条待办及其 ' + n + ' 个子待办？' : '删除这条待办？', () => {
+      TJ.state.qbId = null;
+      M.removeTodo(TJ.db, arg); TJ.render();
+    }, '删除');
   };
 
   // ── 顶栏与批量 ──
@@ -505,9 +657,9 @@
   TJ.ACT['td:menu'] = () => {
     const s = TJ.db.settings;
     const v = (id, name, ico) => '<button class="vb' + (s.todoView === id ? ' on' : '') + '" data-act="td:view" data-arg="' + id + '">' + TJ.icon(ico, 16) + name + '</button>';
-    const sorts = [['manual', '手动'], ['created', '创建时间'], ['due', '截止日期'], ['priority', '优先级']];
+    const sorts = [['manual', '手动'], ['created', '创建时间'], ['due', '截止日期']];
     TJ.openSheet('<div class="sheet-head"><span>待办项</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
-      '<div class="sheet-body"><div class="more-views">' + v('list', '列表', 'list') + v('board', '看板', 'board') + v('quad', '四象限', 'quad') + '</div>' +
+      '<div class="sheet-body"><div class="more-views">' + v('list', '列表', 'list') + v('board', '看板', 'board') + '</div>' +
       TJ.rowHtml({ title: '排序', value: (sorts.find((x) => x[0] === s.todoSort) || sorts[0])[1], act: 'td:sort' }) +
       TJ.rowHtml({ title: '显示已完成', right: TJ.switchHtml(!!s.showCompleted, 'td:toggle2', 'showCompleted') }) +
       TJ.rowHtml({ title: '显示已放弃', right: TJ.switchHtml(!!s.showAbandoned, 'td:toggle2', 'showAbandoned') }) +
@@ -519,7 +671,7 @@
     const s = TJ.db.settings;
     const opt = (k, label) => TJ.rowHtml({ title: label, right: s.todoSort === k ? TJ.icon('check', 18) : '', act: 'td:sort:set', arg: k });
     TJ.openSheet('<div class="sheet-head"><span>排序</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
-      '<div class="sheet-body">' + opt('manual', '手动') + opt('created', '创建时间') + opt('due', '截止日期') + opt('priority', '优先级') + '</div>', { cls: 'menu' });
+      '<div class="sheet-body">' + opt('manual', '手动') + opt('created', '创建时间') + opt('due', '截止日期') + '</div>', { cls: 'menu' });
   };
   TJ.ACT['td:sort:set'] = (arg) => { TJ.db.settings.todoSort = arg; M.commit(TJ.db, ['settings']); TJ.closeSheet(); TJ.render(); };
 })();
