@@ -191,6 +191,20 @@ function startStatic() {
   const epNow = await js('({s:TJ.ep.start,e:TJ.ep.end})');
   check('加号默认开始与结束都是当前时刻', Math.abs(epNow.s - tNow) < 5000 && Math.abs(epNow.e - tNow) < 5000, JSON.stringify(epNow));
   check('分类芯片 16 个 + 管理', (await count('.cat-grid .cat-chip')) === 17);
+  const minLoop = await js('(function(){' +
+    'var w=document.querySelector(\'[data-wheel="epSM"]\');if(!w)return "no-wheel";' +
+    'var seq=[];' +
+    'for(var i=0;i<62;i++){w.scrollTop=40*(60+i);seq.push(TJ.wheelValue("epSM"));}' +
+    'for(var k=1;k<seq.length;k++){if(seq[k-1]==="59"&&seq[k]==="0")return "59->0";}' +
+    'return "seq:"+seq.join(",")})()');
+  check('分钟滚轮 59 之后能回到 0', minLoop.indexOf('59->0') >= 0, minLoop);
+  const hourLoop = await js('(function(){' +
+    'var w=document.querySelector(\'[data-wheel="epSH"]\');if(!w)return "no-wheel";' +
+    'var seq=[];' +
+    'for(var i=0;i<26;i++){w.scrollTop=40*(24+i);seq.push(TJ.wheelValue("epSH"));}' +
+    'for(var k=1;k<seq.length;k++){if(seq[k-1]==="23"&&seq[k]==="0")return "23->0";}' +
+    'return "seq:"+seq.join(",")})()');
+  check('小时滚轮 23 之后能回到 0', hourLoop.indexOf('23->0') >= 0, hourLoop);
   await act('ep:cat:set', 'c_1');
   check('选中分类高亮', await has('.cat-chip.on'));
   await js('(function(){var ta=document.querySelector(\'[data-inp="ep:note"]\');ta.value="冒烟备注";ta.dispatchEvent(new Event("input",{bubbles:true}));return true})()');

@@ -263,21 +263,32 @@
       '<div class="row-v">' + (o.value ? '<span class="row-val">' + TJ.esc(o.value) + '</span>' : '') +
       (o.right || (o.act ? TJ.icon('right', 18) : '')) + '</div></div>';
   };
-  TJ.wheelHtml = function (id, items, value) {
+  /* 滚轮选择器：loop=true 时把列表复制 3 份，滚到边界就搬回中间那份，
+     所以 23→00、59→00 能一直往下滚（标准做法，scroll-snap 下也看不出接缝） */
+  TJ.wheelHtml = function (id, items, value, loop) {
     const h = 40;
+    const n = items.length;
+    const copies = loop === false ? 1 : 3;
     const idx = Math.max(0, items.findIndex((x) => String(x.v) === String(value)));
-    return '<div class="wheel" data-wheel="' + id + '" data-h="' + h + '" data-n="' + items.length + '" data-value="' + TJ.esc(items[idx] ? items[idx].v : '') + '">' +
+    let list = [];
+    for (let c = 0; c < copies; c++) list = list.concat(items);
+    return '<div class="wheel" data-wheel="' + id + '" data-h="' + h + '" data-n="' + n +
+      '" data-copies="' + copies + '" data-value="' + TJ.esc(items[idx] ? items[idx].v : '') + '">' +
       '<div class="wheel-pad"></div>' +
-      items.map((it) => '<div class="wheel-item" data-v="' + TJ.esc(it.v) + '">' + TJ.esc(it.label) + '</div>').join('') +
+      list.map((it) => '<div class="wheel-item" data-v="' + TJ.esc(it.v) + '">' + TJ.esc(it.label) + '</div>').join('') +
       '<div class="wheel-pad"></div></div>';
   };
   TJ.mountWheels = function (el) {
     TJ.$$('.wheel', el).forEach((w) => {
       const h = +w.dataset.h || 40;
       const items = TJ.$$('.wheel-item', w);
+      const n = +w.dataset.n || items.length;
+      const copies = +w.dataset.copies || 1;
+      const span = n * h;
       const cur = w.dataset.value;
       let idx = items.findIndex((x) => x.dataset.v === String(cur));
       if (idx < 0) idx = 0;
+      if (copies > 1) idx = n + (idx % n); // 起手放在中间那份
       w.scrollTop = idx * h;
       const mark = () => {
         const i = Math.max(0, Math.min(items.length - 1, Math.round(w.scrollTop / h)));
@@ -286,13 +297,25 @@
       mark();
       let raf = 0;
       w.addEventListener('scroll', () => {
+        // 循环：滚过边界整份搬回来，内容重复所以看不出跳
+        if (copies > 1) {
+          const top = w.scrollTop;
+          if (top < span * 0.5) { w.scrollTop = top + span; return; }
+          if (top > span * 1.5) { w.scrollTop = top - span; return; }
+        }
         if (raf) return;
         raf = requestAnimationFrame(() => { raf = 0; mark(); });
       }, { passive: true });
       w.addEventListener('click', (e) => {
         const it = e.target.closest('.wheel-item');
         if (!it) return;
-        w.scrollTop = items.indexOf(it) * h;
+        const k = items.indexOf(it);
+        if (copies > 1) {
+          // 点到哪份都落到中间那份的同值位置，避免越点越靠边
+          w.scrollTop = (span + (k % n)) * h;
+        } else {
+          w.scrollTop = k * h;
+        }
       });
     });
   };
@@ -301,8 +324,10 @@
     if (!w) return null;
     const h = +w.dataset.h || 40;
     const items = TJ.$$('.wheel-item', w);
-    const idx = Math.max(0, Math.min(items.length - 1, Math.round(w.scrollTop / h)));
-    return items[idx] ? items[idx].dataset.v : null;
+    const n = +w.dataset.n || items.length;
+    const i = Math.max(0, Math.min(items.length - 1, Math.round(w.scrollTop / h)));
+    const j = ((i % n) + n) % n;
+    return items[j] ? items[j].dataset.v : null;
   };
   TJ.hourItems = function () {
     const out = [];
