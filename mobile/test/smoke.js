@@ -377,6 +377,10 @@ function startStatic() {
   check('长按弹出操作条', await has('.qbar'));
   check('操作条含上移下移换分组', qbTxt.indexOf('上移') >= 0 && qbTxt.indexOf('下移') >= 0 && qbTxt.indexOf('换分组') >= 0);
   check('操作条含子待办入口', qbTxt.indexOf('子待办') >= 0);
+  const qbarPos = await js('(function(){var s=document.getElementById("sheet");var r=s.getBoundingClientRect();' +
+    'return {cx:Math.round(r.left+r.width/2),cy:Math.round(r.top+r.height/2),vw:innerWidth,vh:innerHeight}})()');
+  check('操作条水平垂直都居中',
+    Math.abs(qbarPos.cx - qbarPos.vw / 2) <= 2 && Math.abs(qbarPos.cy - qbarPos.vh / 2) <= 2, JSON.stringify(qbarPos));
   await shot('08e-todo-qbar.png');
   await act('td:move', parentId + '|-1');
   check('长按后可直接上下交换', (await js('TJ.db.settings.todoSort')) === 'manual' && (await has('.qbar')));
