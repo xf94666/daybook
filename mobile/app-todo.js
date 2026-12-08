@@ -567,7 +567,7 @@
       (t.parentId ? '' : btn('td:child:new', 'plus', '子待办', id)) +
       (kids.length ? btn('td:child:batch', 'all', '批量', id) : '') +
       btn('td:menu:del', 'trash', '删除', id) +
-      '</div>', { cls: 'qbar' });
+      '</div>', { cls: 'center qbar' });
   }
   TJ.ACT['qb:close'] = () => { TJ.state.qbId = null; TJ.closeSheet(); };
   TJ.ACT['td:imenu'] = (arg) => quickBar(arg);
