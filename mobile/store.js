@@ -13,7 +13,7 @@
   const LEGACY_PREFIX = 'planbook.v2.';
   const EV_PREFIX = PREFIX + 'ev.';
   const SHARDS = ['meta', 'settings', 'categories', 'tags', 'journals', 'todos',
-    'todoGroups', 'plans', 'chains', 'analyses', 'noteHistory'];
+    'todoGroups', 'plans', 'chains', 'analyses', 'noteHistory', 'trash', 'logs'];
   const WRITE_DELAY = 300;
 
   let storage = null;

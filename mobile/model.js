@@ -135,6 +135,7 @@
       settings: Object.assign({}, DEFAULT_SETTINGS),
       categories: [], tags: [], journals: [], todos: [], todoGroups: [],
       plans: [], chains: [], analyses: [], noteHistory: [], events: [],
+      trash: [], logs: [],
       _dirty: [],
     };
   }
@@ -365,15 +366,83 @@
   }
   function removeEvent(db, id) {
     const e = evById(db, id); if (!e) return;
+    pushTrash(db, 'event', [e]);
     db.events = db.events.filter((x) => x.id !== id);
     touchEv(db, e.start); commit(db, []);
   }
   function removeEventsOfDay(db, day) {
     const from = typeof day === 'string' ? parseDay(day) : startOfDay(day);
     const gone = db.events.filter((e) => e.start >= from && e.start < from + DAY);
+    pushTrash(db, 'event', gone);
     db.events = db.events.filter((e) => !(e.start >= from && e.start < from + DAY));
     gone.forEach((e) => touchEv(db, e.start)); commit(db, []); return gone.length;
   }
+
+  // ── 回收站与操作日志 ──
+  const TRASH_KEEP = 30 * DAY;
+  function stripPhotos(it) {
+    if (!it || typeof it !== 'object') return it;
+    const o = Object.assign({}, it);
+    delete o.photos;
+    return o;
+  }
+  function pruneTrash(db, now) {
+    const t = now || Date.now();
+    const before = (db.trash || []).length;
+    db.trash = (db.trash || []).filter((x) => x && typeof x.at === 'number' && t - x.at < TRASH_KEEP);
+    return before - db.trash.length;
+  }
+  function pushTrash(db, kind, items, at) {
+    const t = at || Date.now();
+    if (!Array.isArray(db.trash)) db.trash = [];
+    (items || []).forEach((it) => {
+      if (!it || !it.id) return;
+      db.trash.push({ id: uid(), kind: kind, at: t, ref: it.id, data: stripPhotos(it) });
+    });
+    pruneTrash(db, t);
+    commit(db, ['trash']);
+  }
+  function trashList(db) {
+    pruneTrash(db, Date.now());
+    return (db.trash || []).slice().sort((a, b) => b.at - a.at);
+  }
+  function trashFind(db, id) { return (db.trash || []).find((x) => x.id === id) || null; }
+  function restoreTrash(db, id) {
+    const it = trashFind(db, id);
+    if (!it) return null;
+    db.trash = (db.trash || []).filter((x) => x.id !== id);
+    if (it.kind === 'todo') {
+      const t = Object.assign({}, it.data);
+      if (db.todos.some((x) => x.id === t.id)) t.id = uid();
+      if (t.parentId && !todoById(db, t.parentId)) t.parentId = null;
+      db.todos.push(t);
+      if (t.parentId) syncTodoParent(db, t.parentId);
+      commit(db, ['trash', 'todos']); return t;
+    }
+    if (it.kind === 'event') {
+      const e = Object.assign({}, it.data);
+      if (db.events.some((x) => x.id === e.id)) e.id = uid();
+      db.events.push(e);
+      touchEv(db, e.start);
+      commit(db, ['trash']); return e;
+    }
+    commit(db, ['trash']);
+    return it.data || null;
+  }
+  function dropTrash(db, id) {
+    db.trash = (db.trash || []).filter((x) => x.id !== id);
+    commit(db, ['trash']);
+  }
+  function clearTrash(db) { db.trash = []; commit(db, ['trash']); }
+  const LOG_LIMIT = 500;
+  function addLog(db, kind, text) {
+    if (!Array.isArray(db.logs)) db.logs = [];
+    db.logs.push({ id: uid(), at: Date.now(), kind: kind || 'action', text: String(text || '').slice(0, 200) });
+    if (db.logs.length > LOG_LIMIT) db.logs = db.logs.slice(db.logs.length - LOG_LIMIT);
+    commit(db, ['logs']);
+  }
+  function logList(db) { return (db.logs || []).slice().sort((a, b) => b.at - a.at); }
+  function clearLogs(db) { db.logs = []; commit(db, ['logs']); }
 
   // ── 日志 ──
   function getJournal(db, day, kind) {
@@ -489,6 +558,7 @@
   function removeTodo(db, id) {
     const t = (db.todos || []).find((x) => x.id === id); if (!t) return 0;
     const kids = (db.todos || []).filter((x) => x.parentId === id);
+    pushTrash(db, 'todo', [t].concat(kids));
     db.todos = (db.todos || []).filter((x) => x.id !== id && x.parentId !== id);
     if (t.parentId) syncTodoParent(db, t.parentId);
     commit(db, ['todos']); return 1 + kids.length;
@@ -788,5 +858,9 @@
     statsRange: statsRange, clockStats: clockStats, yesterdayUnrecorded: yesterdayUnrecorded,
     rangeOf: rangeOf, dayToText: dayToText, parseDayText: parseDayText,
     pushNote: pushNote, exportJSON: exportJSON, importJSON: importJSON,
+    TRASH_KEEP: TRASH_KEEP, pruneTrash: pruneTrash, pushTrash: pushTrash,
+    trashList: trashList, trashFind: trashFind, restoreTrash: restoreTrash,
+    dropTrash: dropTrash, clearTrash: clearTrash,
+    LOG_LIMIT: LOG_LIMIT, addLog: addLog, logList: logList, clearLogs: clearLogs,
   };
 });

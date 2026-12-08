@@ -35,6 +35,10 @@
         '<div class="card pf-data"><div class="pf-d"><b>' + db.events.length + '</b><span>事件个数</span></div>' +
         '<div class="pf-sep"></div><div class="pf-d"><b>' + days + '</b><span>使用天数</span></div></div>' +
         '<div class="card pf-grid">' + grid.map(cell).join('') + '</div>' +
+        '<div class="card"><div class="cd-h"><span>记录与清理</span></div>' +
+        TJ.rowHtml({ icon: TJ.icon('note', 18), title: '日志', sub: '本机操作记录，最多 500 条', value: (db.logs || []).length + ' 条', act: 'pf:go', arg: 'logs' }) +
+        TJ.rowHtml({ icon: TJ.icon('trash', 18), title: '回收站', sub: '删除的内容保留 30 天', value: (db.trash || []).length + ' 条', act: 'pf:go', arg: 'trash' }) +
+        '</div>' +
         '<div class="card"><div class="cd-h"><span>数据与同步</span></div>' +
         TJ.rowHtml({ icon: TJ.icon('link', 18), title: '局域网同步', sub: '同一 Wi-Fi 下和另一台设备互传', act: 'pf:go', arg: 'lanSync' }) +
         TJ.rowHtml({ icon: TJ.icon('archive', 18), title: '导出备份', sub: '导出到下载目录', act: 'dm:export' }) +
@@ -379,6 +383,7 @@
     try {
       if (P && P.saveBackup) {
         const path = P.saveBackup(name, M.exportJSON(TJ.db));
+        M.addLog(TJ.db, 'io', '导出备份：' + name);
         TJ.toast(path ? '已导出到 ' + path : '导出失败');
         return;
       }
@@ -401,6 +406,7 @@
         TJ.confirm('导入将覆盖当前全部数据（' + TJ.db.events.length + ' 条事件）。建议先备份。', () => {
           TJ.db = db;
           window.PlanStore.save(db);
+          M.addLog(TJ.db, 'io', '导入备份：' + String(f.name || ''));
           TJ.toast('导入完成');
           TJ.render();
         }, '覆盖导入');
@@ -480,6 +486,79 @@
     },
   };
   TJ.ACT['sum:kw'] = (v) => { TJ.state.sumKw = v; TJ.render(); };
+
+  // ── 回收站（删除内容保留 30 天）──
+  const TRASH_KIND = { todo: '待办', event: '事件' };
+  function trashLabel(it) {
+    const d = it && it.data ? it.data : {};
+    if (it.kind === 'event') {
+      const n = (d.note || '').trim();
+      if (n) return n;
+      return d.catId ? M.catName(TJ.db, d.catId) + ' 的计时' : '计时事件';
+    }
+    return (d.title || '').trim() || '未命名待办';
+  }
+  function trashLeftDays(at) {
+    const left = (M.TRASH_KEEP || 30 * M.DAY) - (Date.now() - (at || 0));
+    return Math.max(0, Math.ceil(left / M.DAY));
+  }
+  TJ.pages.trash = {
+    render: function () {
+      const list = M.trashList(TJ.db);
+      const rows = list.length ? list.map((it) =>
+        '<div class="row tr-row"><div class="row-m"><div class="row-t"><span class="tr-badge">' + TJ.esc(TRASH_KIND[it.kind] || '条目') + '</span>' +
+        TJ.esc(trashLabel(it)) + '</div><div class="row-s">' + M.fmtFullDate(it.at) + ' ' + M.fmtClock(it.at) +
+        ' · 还剩 ' + trashLeftDays(it.at) + ' 天</div></div><div class="row-v">' +
+        '<button class="tb-btn sm" data-act="tr:restore" data-arg="' + it.id + '">' + TJ.icon('undo', 16) + '</button>' +
+        '<button class="tb-btn sm" data-act="tr:drop" data-arg="' + it.id + '">' + TJ.icon('trash', 16) + '</button>' +
+        '</div></div>').join('') : '<div class="dim pad">回收站是空的</div>';
+      return pageHead('回收站', list.length ? '<button class="tb-btn" data-act="tr:clear">' + TJ.icon('trash') + '</button>' : '') +
+        '<div class="tl-body">' +
+        '<div class="banner">删除的待办和计时事件会先放这里，保留 30 天，到期自动清除。照片不保留。</div>' +
+        '<div class="card"><div class="cd-h"><span>最近删除</span><span class="cd-x">' + list.length + ' 条</span></div>' + rows + '</div></div>';
+    },
+  };
+  TJ.ACT['tr:restore'] = (id) => {
+    const it = M.trashFind(TJ.db, id);
+    const name = it ? trashLabel(it) : '条目';
+    M.restoreTrash(TJ.db, id);
+    M.addLog(TJ.db, 'action', '从回收站恢复：' + name);
+    TJ.render(); TJ.toast('已恢复到原位置');
+  };
+  TJ.ACT['tr:drop'] = (id) => {
+    TJ.confirm('彻底删除后无法恢复，确定？', () => {
+      const it = M.trashFind(TJ.db, id);
+      M.dropTrash(TJ.db, id);
+      M.addLog(TJ.db, 'io', '彻底删除：' + (it ? trashLabel(it) : '条目'));
+      TJ.render();
+    }, '删除');
+  };
+  TJ.ACT['tr:clear'] = () => {
+    TJ.confirm('清空回收站里的全部内容？清空后无法恢复。', () => {
+      M.clearTrash(TJ.db);
+      M.addLog(TJ.db, 'io', '清空回收站');
+      TJ.render(); TJ.toast('回收站已清空');
+    }, '清空');
+  };
+
+  // ── 日志（本机操作记录）──
+  const LOG_KIND = { action: '操作', io: '数据', error: '错误', update: '更新' };
+  TJ.pages.logs = {
+    render: function () {
+      const list = M.logList(TJ.db);
+      const rows = list.length ? list.map((x) =>
+        '<div class="lg-item"><div class="lg-t"><span class="tr-badge">' + TJ.esc(LOG_KIND[x.kind] || '操作') + '</span>' +
+        TJ.esc(x.text) + '</div><div class="lg-s">' + M.fmtFullDate(x.at) + ' ' + M.fmtClockSec(x.at) + '</div></div>').join('')
+        : '<div class="dim pad">还没有日志</div>';
+      return pageHead('日志', list.length ? '<button class="tb-btn" data-act="lg:clear">' + TJ.icon('trash') + '</button>' : '') +
+        '<div class="tl-body">' +
+        '<div class="banner">只记本机操作，最多保留 ' + M.LOG_LIMIT + ' 条，超出后自动丢掉最早的。</div>' +
+        '<div class="card"><div class="cd-h"><span>操作记录</span><span class="cd-x">' + list.length + ' 条</span></div>' + rows + '</div></div>';
+    },
+  };
+  TJ.ACT['lg:clear'] = () => {
+    TJ.confirm('清空全部日志？', () => { M.clearLogs(TJ.db); TJ.render(); TJ.toast('日志已清空'); }, '清空');
+  };
 
   // ── 个性化 ──
   function optSheet(title, options, cur, act) {
@@ -789,6 +868,7 @@
         ['计时', '在时间线点「开始」或编辑事件后开始计时，条目上会实时显示已进行时长；点「完成」结束。'],
         ['统计', '日常页看当天构成，分析页按分类单独分析，标签页看标签维度。'],
         ['我的', '分类与标签管理、数据备份、个性化设置、计划与行为链。'],
+        ['回收站与日志', '删掉的待办和计时事件会先在「回收站」里保留 30 天，期间可以恢复或彻底删除，到期自动清除。「日志」记本机操作，最多留 500 条。'],
       ];
       return pageHead('帮助手册') + '<div class="tl-body">' + items.map((x) =>
         '<div class="card"><div class="cd-h"><span>' + x[0] + '</span></div><div class="hp-b">' + x[1] + '</div></div>').join('') + '</div>';

@@ -142,7 +142,12 @@
   TJ.ACT['ep:more'] = () => commitPanel(true);
   TJ.ACT['ep:del'] = () => {
     const id = TJ.ep.id;
-    TJ.confirm('删除这条事件？', () => { M.removeEvent(TJ.db, id); TJ.toast('已删除'); TJ.render(); }, '删除');
+    const ev = M.evById(TJ.db, id);
+    TJ.confirm('删除这条事件？进回收站保留 30 天', () => {
+      M.removeEvent(TJ.db, id);
+      M.addLog(TJ.db, 'io', '删除计时事件：' + ((ev && ev.note) || M.fmtClock((ev && ev.start) || Date.now())));
+      TJ.toast('已放入回收站'); TJ.render();
+    }, '删除');
   };
   TJ.ACT['ep:start'] = () => {
     const st = readPanel();

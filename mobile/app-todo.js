@@ -298,6 +298,7 @@
     }
     if (!saved) { TJ.toast('保存失败'); return null; }
     saveKids(saved, t);
+    M.addLog(TJ.db, 'action', (t.id ? '修改待办：' : '新建待办：') + String(saved.title || '').slice(0, 40));
     TJ.render();
     if (close) TJ.closeSheet();
     return saved;
@@ -365,17 +366,21 @@
     const t = M.todoById(TJ.db, arg);
     if (!t) return;
     if (M.todoChildren(TJ.db, arg).length) { TJ.toast('父级不能放弃，先处理子待办'); return; }
+    const back = t.status === 'abandoned';
     M.abandonTodo(TJ.db, arg);
+    M.addLog(TJ.db, 'action', (back ? '恢复待办：' : '放弃待办：') + (t.title || ''));
     TJ.closeSheet();
     TJ.render();
   };
   TJ.ACT['td:sheet:del'] = (arg) => {
     const t = M.todoById(TJ.db, arg);
     const n = t ? M.todoChildren(TJ.db, t.id).length : 0;
-    TJ.confirm(n ? '删除这条待办及其 ' + n + ' 个子待办？' : '删除这条待办？', () => {
+    TJ.confirm(n ? '删除这条待办及其 ' + n + ' 个子待办？' : '删除这条待办？进回收站保留 30 天', () => {
       M.removeTodo(TJ.db, arg);
+      M.addLog(TJ.db, 'io', '删除待办' + (n ? '（含 ' + n + ' 个子待办）' : '') + '：' + ((t && t.title) || '未命名'));
       TJ.closeSheet();
       TJ.render();
+      TJ.toast('已放入回收站');
     }, '删除');
   };
 
@@ -649,9 +654,11 @@
   TJ.ACT['td:menu:del'] = (arg) => {
     const t = M.todoById(TJ.db, arg);
     const n = t ? M.todoChildren(TJ.db, t.id).length : 0;
-    TJ.confirm(n ? '删除这条待办及其 ' + n + ' 个子待办？' : '删除这条待办？', () => {
+    TJ.confirm(n ? '删除这条待办及其 ' + n + ' 个子待办？' : '删除这条待办？进回收站保留 30 天', () => {
       TJ.state.qbId = null;
-      M.removeTodo(TJ.db, arg); TJ.render();
+      M.removeTodo(TJ.db, arg);
+      M.addLog(TJ.db, 'io', '删除待办' + (n ? '（含 ' + n + ' 个子待办）' : '') + '：' + ((t && t.title) || '未命名'));
+      TJ.render(); TJ.toast('已放入回收站');
     }, '删除');
   };
 

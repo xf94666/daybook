@@ -111,6 +111,7 @@
     url: '<path d="M4 12h16M12 4l8 8-8 8"/>',
     calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     all: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 12l3 3 7-7"/>',
+    undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h9a7 7 0 1 1 0 14H8"/>',
   };
   TJ.icon = function (name, size) {
     const body = ICONS[name] || ICONS.info;
@@ -478,6 +479,8 @@
       TJ.db = M.normalize(raw);
       if (migrated) await S.saveAll(TJ.db);
       else if (fresh) M.commit(TJ.db);
+      const pruned = M.pruneTrash(TJ.db, Date.now());
+      if (pruned) M.commit(TJ.db, ['trash']);
     } catch (e) {
       TJ.db = M.createDb();
       M.normalize(TJ.db);

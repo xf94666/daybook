@@ -26,9 +26,14 @@ function t(name, fn) {
   try { fn(); pass++; console.log('  ok   ' + name); }
   catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + (e && e.message)); }
 }
-async function ta(name, fn) {
-  try { await fn(); pass++; console.log('  ok   ' + name); }
-  catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + (e && e.message)); }
+// 异步用例串行排队：存储类断言共用一份 localStorage，并发会互相踩
+let chain = Promise.resolve();
+function ta(name, fn) {
+  chain = chain.then(async () => {
+    try { await fn(); pass++; console.log('  ok   ' + name); }
+    catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + (e && e.message)); }
+  });
+  return chain;
 }
 function fresh() { return M.normalize(M.createDb()); }
 const DAY = M.DAY;
@@ -354,7 +359,84 @@ t('备注历史去重且限长', () => {
   assert.deepStrictEqual(db.noteHistory, ['a', 'b']);
 });
 
-console.log('\n[8] 存储分片');
+console.log('\n[8] 回收站 / 操作日志');
+t('删除待办连同子项进回收站', () => {
+  const db = fresh();
+  const p = M.addTodo(db, { title: '父' });
+  M.addTodo(db, { title: '子一', parentId: p.id });
+  M.addTodo(db, { title: '子二', parentId: p.id });
+  M.removeTodo(db, p.id);
+  assert.strictEqual(db.todos.length, 0);
+  assert.strictEqual(db.trash.length, 3);
+});
+t('从回收站恢复待办', () => {
+  const db = fresh();
+  const t1 = M.addTodo(db, { title: '要删的' });
+  M.removeTodo(db, t1.id);
+  const item = db.trash[0];
+  const back = M.restoreTrash(db, item.id);
+  assert.ok(back && back.title === '要删的');
+  assert.strictEqual(db.todos.length, 1);
+  assert.strictEqual(db.trash.length, 0);
+});
+t('回收站不保存照片', () => {
+  const db = fresh();
+  const t1 = M.addTodo(db, { title: '带图', photos: [{ data: 'data:image/png;base64,' + 'x'.repeat(40) }] });
+  assert.strictEqual(db.todos[0].photos.length, 1);
+  M.removeTodo(db, t1.id);
+  assert.strictEqual(db.trash[0].data.photos, undefined);
+});
+t('超过 30 天自动清理', () => {
+  const db = fresh();
+  const t1 = M.addTodo(db, { title: '过期' });
+  M.removeTodo(db, t1.id);
+  assert.strictEqual(db.trash.length, 1);
+  db.trash[0].at = Date.now() - 31 * M.DAY;
+  assert.strictEqual(M.pruneTrash(db, Date.now()), 1);
+  assert.strictEqual(db.trash.length, 0);
+});
+t('删除事件进回收站并能恢复', () => {
+  const db = fresh();
+  const ev = M.addEvent(db, { start: base + 10 * 3600000, end: base + 11 * 3600000, note: '开会' });
+  M.removeEvent(db, ev.id);
+  assert.strictEqual(db.events.length, 0);
+  assert.strictEqual(db.trash.length, 1);
+  const back = M.restoreTrash(db, db.trash[0].id);
+  assert.ok(back && back.note === '开会');
+  assert.strictEqual(db.events.length, 1);
+});
+t('回收站可单条彻底删除与清空', () => {
+  const db = fresh();
+  const a = M.addTodo(db, { title: 'A' });
+  const b = M.addTodo(db, { title: 'B' });
+  M.removeTodo(db, a.id); M.removeTodo(db, b.id);
+  assert.strictEqual(db.trash.length, 2);
+  M.dropTrash(db, db.trash[0].id);
+  assert.strictEqual(db.trash.length, 1);
+  M.clearTrash(db);
+  assert.strictEqual(db.trash.length, 0);
+});
+t('操作日志最多保留 500 条', () => {
+  const db = fresh();
+  for (let i = 0; i < 510; i++) M.addLog(db, 'action', '第' + i + '条');
+  assert.strictEqual(db.logs.length, M.LOG_LIMIT);
+  assert.strictEqual(db.logs[db.logs.length - 1].text, '第509条');
+  M.clearLogs(db);
+  assert.strictEqual(db.logs.length, 0);
+});
+ta('回收站与日志会落盘并读回', async () => {
+  mem._map.clear();
+  const db = fresh();
+  const t1 = M.addTodo(db, { title: '落盘测试' });
+  M.removeTodo(db, t1.id);
+  M.addLog(db, 'io', '删除待办：落盘测试');
+  await S.flush();
+  const back = await S.load();
+  assert.strictEqual(back.trash.length, 1);
+  assert.strictEqual(back.logs.length, 1);
+});
+
+console.log('\n[9] 存储分片');
 ta('事件按月分片写入并能读回', async () => {
   mem._map.clear();
   const db = fresh();
@@ -363,7 +445,7 @@ ta('事件按月分片写入并能读回', async () => {
   await S.flush();
   assert.ok(mem._map.has('tj.v1.ev.2026-12'), '应有 12 月分片');
   assert.ok(mem._map.has('tj.v1.ev.2027-01'), '应有 1 月分片');
-  const back = await S.load();
+  const back = M.normalize(await S.load());
   assert.strictEqual(back.events.length, 2);
   assert.strictEqual(back.categories.length, 16);
 });
@@ -386,5 +468,8 @@ ta('清空后读回空库', async () => {
   assert.strictEqual(S.count(), 0);
 });
 
-console.log('\n结果：' + pass + ' 通过，' + fail + ' 失败');
-process.exit(fail ? 1 : 0);
+// 等所有异步用例跑完再汇总
+chain.then(() => {
+  console.log('\n结果：' + pass + ' 通过，' + fail + ' 失败');
+  process.exit(fail ? 1 : 0);
+});

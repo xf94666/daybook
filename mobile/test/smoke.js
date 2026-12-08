@@ -439,6 +439,7 @@ function startStatic() {
   await act('td:sheet:del', giveId);
   await act('dlg:yes');
   check('编辑面板删除生效', (await js('TJ.db.todos.filter(function(x){return x.id===' + JSON.stringify(giveId) + '}).length')) === 0);
+  check('删掉的条目进了回收站', (await js('TJ.db.trash.length')) >= 1);
 
   console.log('\n[7.15] 待办图片');
   await act('tab:go', 'todo');
@@ -526,6 +527,9 @@ function startStatic() {
   check('快捷计时只剩三项', (await count('[data-act="pf:quick"]')) === 3 && (await text()).indexOf('小部件') < 0 && (await text()).indexOf('NFC') < 0);
   check('没有会员入口', !(await has('[data-act="pf:vip"]')) && (await text()).indexOf('会员') < 0);
   await shot('14-profile.png');
+  check('我的页有日志与回收站入口',
+    (await js('!!document.querySelector(\'[data-act="pf:go"][data-arg="logs"]\')')) &&
+    (await js('!!document.querySelector(\'[data-act="pf:go"][data-arg="trash"]\')')));
   check('我的页有导出快捷入口', (await js('!!document.querySelector(\'[data-act="dm:export"]\')')));
   await act('pf:go', 'lanSync');
   check('局域网同步页接回', (await js('TJ.state.page')) === 'lanSync' && await has('[data-act="lan:toggle"]'));
@@ -552,6 +556,24 @@ function startStatic() {
   await act('dm:backup');
   check('内部归档写入成功', (await js('PlanPlatform.archList().length')) >= 1);
   await shot('15-data-manage.png');
+  await act('page:back');
+  await act('pf:go', 'logs');
+  check('日志页列出操作记录', (await js('TJ.db.logs.length')) > 0 && await has('.lg-item'));
+  await shot('17-logs.png');
+  await act('lg:clear');
+  await act('dlg:yes');
+  check('清空日志后归零', (await js('TJ.db.logs.length')) === 0);
+  await act('page:back');
+  const trBefore = await js('TJ.db.trash.length');
+  await act('pf:go', 'trash');
+  check('回收站页能打开', (await js('TJ.state.page')) === 'trash');
+  check('回收站保留了被删的待办', trBefore >= 1 && await has('.tr-row'));
+  check('回收站显示剩余天数', (await text()).indexOf('还剩') >= 0);
+  await shot('18-trash.png');
+  const trId = await js('TJ.db.trash.length ? TJ.db.trash[0].id : null');
+  await act('tr:restore', trId || '');
+  check('恢复后从回收站移出', (await js('TJ.db.trash.length')) === trBefore - 1);
+  check('恢复后回到待办列表', (await js('TJ.db.todos.filter(function(x){return x.title==="弃用测试"}).length')) === 1);
   await act('page:back');
   await act('pf:go', 'summaryManage');
   check('总结管理有内容', (await text()).indexOf('早晨') >= 0 || (await text()).indexOf('今天把复刻做完') >= 0);
