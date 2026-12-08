@@ -70,7 +70,8 @@
       check + '<div class="tdy-main"><div class="tdy-title">' + TJ.esc(t.title || '') + '</div>' +
       (t.desc ? '<div class="tdy-note">' + TJ.esc(t.desc) + '</div>' : '') +
       metaHtml(t, day) + '</div>' + groupTag +
-      (t.priority ? '<span class="tdy-flag p' + t.priority + '">' + TJ.icon('flag', 14) + '</span>' : '') + chev + '</div>' +
+      ((t.photos || []).length ? '<span class="tdy-photo">' + TJ.icon('view', 14) + (t.photos.length > 1 ? t.photos.length : '') + '</span>' : '') +
+      chev + '</div>' +
       (parent && openKids ? '<div class="tdy-children">' + kids.map((k) => rowHtml(k, day, true)).join('') + '</div>' : '') +
       '</div>';
   }

@@ -186,6 +186,7 @@
       if (typeof t.createdAt !== 'number') t.createdAt = Date.now();
       if (typeof t.updatedAt !== 'number') t.updatedAt = t.createdAt;
       if (typeof t.ord !== 'number') t.ord = i;
+      t.photos = photosOf(t.photos);
     });
     // 只允许一层：父级自己不能再是别人的子级
     const byId = {};
@@ -435,6 +436,14 @@
     if (gid === 'abandon') return list.filter((t) => t.status === 'abandoned' && !t.archived);
     return list.filter((t) => t.status === 'open' && !t.archived && (gid === 'none' ? !t.groupId : t.groupId === gid));
   }
+  /** 待办图片：只留 data 图，最多 4 张 */
+  function photosOf(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter((p) => p && typeof p.data === 'string' && p.data.length > 8)
+      .slice(0, 4)
+      .map((p) => ({ data: p.data, w: p.w || 0, h: p.h || 0 }));
+  }
+
   function addTodo(db, p) {
     let parentId = p.parentId || null;
     let groupId = p.groupId || null;
@@ -445,7 +454,8 @@
     }
     const t = { id: uid(), title: p.title || '', desc: p.desc || '', due: p.due || null, dueTime: p.dueTime || null,
       planDay: p.planDay || null, priority: p.priority || 0, groupId: groupId, parentId: parentId, status: 'open',
-      createdAt: Date.now(), updatedAt: Date.now(), doneAt: 0, ord: (db.todos || []).length, archived: false };
+      photos: photosOf(p.photos), createdAt: Date.now(), updatedAt: Date.now(), doneAt: 0,
+      ord: (db.todos || []).length, archived: false };
     db.todos.push(t);
     if (parentId) syncTodoParent(db, parentId);
     commit(db, ['todos']); return t;
@@ -456,6 +466,7 @@
       const parent = todoById(db, p.parentId);
       if (!parent || parent.parentId || p.parentId === t.id) return null;
     }
+    if (p && p.photos !== undefined) p = Object.assign({}, p, { photos: photosOf(p.photos) });
     Object.assign(t, p); t.updatedAt = Date.now(); commit(db, ['todos']); return t;
   }
   function toggleTodo(db, id) {
@@ -497,7 +508,7 @@
   }
   function sortTodos(list, by) {
     const arr = list.slice();
-    if (by === 'due') arr.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || b.priority - a.priority);
+    if (by === 'due') arr.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.createdAt - b.createdAt);
     else if (by === 'priority') arr.sort((a, b) => b.priority - a.priority || (a.due || '9999').localeCompare(b.due || '9999'));
     else if (by === 'manual') arr.sort((a, b) => (a.ord || 0) - (b.ord || 0) || a.createdAt - b.createdAt);
     else arr.sort((a, b) => a.createdAt - b.createdAt);

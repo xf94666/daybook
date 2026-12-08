@@ -36,9 +36,9 @@
         '<div class="pf-sep"></div><div class="pf-d"><b>' + days + '</b><span>使用天数</span></div></div>' +
         '<div class="card pf-grid">' + grid.map(cell).join('') + '</div>' +
         '<div class="card"><div class="cd-h"><span>数据与同步</span></div>' +
-        TJ.rowHtml({ title: '局域网同步', sub: '同一 Wi-Fi 下和另一台设备互传', act: 'pf:go', arg: 'lanSync' }) +
-        TJ.rowHtml({ title: '导出备份', sub: '导出到下载目录', act: 'dm:export' }) +
-        TJ.rowHtml({ title: '导入 / 恢复', sub: '从备份文件恢复', act: 'pf:go', arg: 'dataManage' }) +
+        TJ.rowHtml({ title: TJ.icon('link', 18) + ' 局域网同步', sub: '同一 Wi-Fi 下和另一台设备互传', act: 'pf:go', arg: 'lanSync' }) +
+        TJ.rowHtml({ title: TJ.icon('archive', 18) + ' 导出备份', sub: '导出到下载目录', act: 'dm:export' }) +
+        TJ.rowHtml({ title: TJ.icon('save', 18) + ' 导入 / 恢复', sub: '从备份文件恢复', act: 'pf:go', arg: 'dataManage' }) +
         '</div>' +
         '<div class="card"><div class="cd-h"><span>快捷计时</span></div>' +
         quick.map((q) => '<div class="row tap" data-act="pf:quick" data-arg="' + q[2] + '"><div class="row-m"><div class="row-t">' + TJ.icon(q[0], 18) + ' ' + q[1] + '</div></div><div class="row-v"><span class="row-st">' + TJ.esc(qv(q[2])) + '</span>' + TJ.icon('right', 16) + '</div></div>').join('') + '</div>' +
@@ -491,27 +491,28 @@
     render: function () {
       const s = TJ.db.settings;
       const sw = (title, key, sub) => TJ.rowHtml({ title: title, sub: sub, right: TJ.switchHtml(!!s[key], 'ps:toggle', key) });
+      const it = (ico, text) => TJ.icon(ico, 18) + ' ' + text;
       return pageHead('个性化') + '<div class="tl-body">' +
         '<div class="card">' +
-        TJ.rowHtml({ title: '夜间模式', value: s.theme === 'dark' ? '夜间模式' : '白天模式', act: 'ps:theme' }) +
-        TJ.rowHtml({ title: '自定义主页底栏', act: 'ps:tabbar' }) +
-        TJ.rowHtml({ title: '语音播报设置', act: 'ps:speech' }) +
-        TJ.rowHtml({ title: '时长显示格式', value: s.durationFormat === 'dhms' ? '1天 2时 3分' : (s.durationFormat === 'hms' ? '2时 3分 4秒' : '3分 4秒'), act: 'ps:durfmt' }) +
-        TJ.rowHtml({ title: '长按反应时间', value: (s.longPressMs || 420) + '毫秒', act: 'ps:longpress' }) +
+        TJ.rowHtml({ title: it(s.theme === 'dark' ? 'moon' : 'sun', '夜间模式'), value: s.theme === 'dark' ? '夜间模式' : '白天模式', act: 'ps:theme' }) +
+        TJ.rowHtml({ title: it('grid', '自定义主页底栏'), act: 'ps:tabbar' }) +
+        TJ.rowHtml({ title: it('msg', '语音播报设置'), act: 'ps:speech' }) +
+        TJ.rowHtml({ title: it('clock', '时长显示格式'), value: s.durationFormat === 'dhms' ? '1天 2时 3分' : (s.durationFormat === 'hms' ? '2时 3分 4秒' : '3分 4秒'), act: 'ps:durfmt' }) +
+        TJ.rowHtml({ title: it('slider', '长按反应时间'), sub: '长按条目多久触发操作条', value: (s.longPressMs || 420) + '毫秒', act: 'ps:longpress' }) +
         '</div>' +
         '<div class="card"><div class="cd-h"><span>分类和标签</span></div>' +
-        TJ.rowHtml({ title: '分类和标签的字体色', value: s.fontColor === 'black' ? '黑字' : '白字', act: 'ps:fontcolor' }) +
-        sw('隐藏上级分类', 'hideParentCategory', '分类网格视图下，隐藏有小类的上级分类') +
+        TJ.rowHtml({ title: it('tag', '分类和标签的字体色'), value: s.fontColor === 'black' ? '黑字' : '白字', act: 'ps:fontcolor' }) +
+        sw(it('folder', '隐藏上级分类'), 'hideParentCategory', '分类网格视图下，隐藏有小类的上级分类') +
         '</div>' +
         '<div class="card"><div class="cd-h"><span>计时</span></div>' +
-        sw('开始计时时弹窗', 'popupOnStart', '每次开始计时时，弹出选择分类的弹窗') +
-        sw('计时完成后弹窗', 'popupAfterFinish', '每次计时完成后，编辑上一个计时') +
-        TJ.rowHtml({ title: '事件过滤', sub: '完成时不保存小于等于该值的事件', value: (s.filterMinSeconds || 0) + '秒', act: 'ps:filter' }) +
-        sw('无间隙计时', 'gapless', '完成一次分类计时的时候，自动开始下一次计时，不会产生几秒的未记录') +
-        sw('震动反馈', 'vibrate', '') +
+        sw(it('play', '开始计时时弹窗'), 'popupOnStart', '每次开始计时时，弹出选择分类的弹窗') +
+        sw(it('edit', '计时完成后弹窗'), 'popupAfterFinish', '每次计时完成后，编辑上一个计时') +
+        TJ.rowHtml({ title: it('filter', '事件过滤'), sub: '完成时不保存小于等于该值的事件', value: (s.filterMinSeconds || 0) + '秒', act: 'ps:filter' }) +
+        sw(it('expand', '无间隙计时'), 'gapless', '完成一次分类计时的时候，自动开始下一次计时，不会产生几秒的未记录') +
+        sw(it('widget', '震动反馈'), 'vibrate', '') +
         '</div>' +
         '<div class="card"><div class="cd-h"><span>备份</span></div>' +
-        sw('自动备份', 'autoBackup', '启动时按间隔写入内部归档，保留最近 5 份') +
+        sw(it('archive', '自动备份'), 'autoBackup', '启动时按间隔写入内部归档，保留最近 5 份') +
         '</div></div>';
     },
   };
@@ -685,20 +686,107 @@
   };
 
   // ── 其他 ──
+  // ── 关于：检查更新 / GitHub ──
+  const REPO_REL = 'https://github.com/xf94666/daybook/releases';
+  TJ.upd = { checking: false, downloading: false, pct: 0, result: null };
+
   TJ.pages.about = {
     render: function () {
       let ver = '';
       try { ver = P && P.version ? P.version() : ''; } catch (e) { }
-      return pageHead('关于') + '<div class="tl-body"><div class="card"><div class="ab-t">时间日志复刻版</div>' +
-        '<div class="ab-b">本应用为本地版时间记录工具，功能参照「时间日志」复刻，数据仅保存在本机。<br>版本：' + TJ.esc(ver || '开发版') + '</div></div></div>';
+      const u = TJ.upd || {};
+      let sub = '从 GitHub Releases 检查新版本';
+      if (u.checking) sub = '正在检查…';
+      else if (u.downloading) sub = '下载中 ' + (u.pct || 0) + '%';
+      else if (u.result && u.result.ok === false) sub = '检查失败：' + TJ.esc(u.result.error || '网络错误');
+      else if (u.result && u.result.ok && u.result.hasUpdate) sub = '发现新版本 ' + TJ.esc(u.result.tag || '');
+      else if (u.result && u.result.ok) sub = '已是最新版本';
+      return pageHead('关于') + '<div class="tl-body">' +
+        '<div class="card ab-card"><div class="ab-ico">' + TJ.icon('clock', 44) + '</div>' +
+        '<div class="ab-t">时间日志复刻版</div>' +
+        '<div class="ab-v">版本 ' + TJ.esc(ver || '开发版') + '</div></div>' +
+        '<div class="card">' +
+        TJ.rowHtml({ title: TJ.icon('down', 18) + ' 检查更新', sub: sub, act: 'upd:check' }) +
+        TJ.rowHtml({ title: TJ.icon('link', 18) + ' GitHub 页面', sub: 'github.com/xf94666/daybook', act: 'upd:github' }) +
+        '</div>' +
+        '<div class="ab-note">所有数据只保存在本机，卸载前请先在「数据管理」里导出备份。</div>' +
+        '</div>';
     },
   };
+  TJ.ACT['upd:check'] = () => {
+    const u = TJ.upd;
+    if (u.checking || u.downloading) { TJ.toast('正在进行中，请稍等'); return; }
+    if (!P.has('check')) {
+      TJ.toast('浏览器里查不了，直接去 GitHub 看');
+      TJ.ACT['upd:github']();
+      return;
+    }
+    u.checking = true; u.result = null;
+    TJ.render();
+    P.check();
+  };
+  TJ.ACT['upd:download'] = (arg) => {
+    const p = String(arg).split('|');
+    TJ.closeSheet();
+    const u = TJ.upd;
+    u.downloading = true; u.pct = 0;
+    if (TJ.state.page === 'about') TJ.render();
+    TJ.toast('开始下载更新包…');
+    if (P.has('updateNow')) P.updateNow(p[0], p[1]);
+  };
+  TJ.ACT['upd:install'] = () => { TJ.closeSheet(); if (P.has('updInstall')) P.updInstall(); };
+  TJ.ACT['upd:github'] = () => {
+    if (P.has('openExternal')) { P.openExternal(REPO_REL); return; }
+    try { window.open(REPO_REL, '_blank'); } catch (e) { TJ.toast('请手动访问 ' + REPO_REL); }
+  };
+  if (P && P.on) {
+    P.on('update', (r) => {
+      const u = TJ.upd;
+      u.checking = false; u.downloading = false; u.pct = 0;
+      u.result = r && typeof r === 'object' ? r : { ok: false, error: '无响应' };
+      if (TJ.state.page === 'about') TJ.render();
+      if (!r || !r.ok) { TJ.toast('检查失败：' + ((r && r.error) || '网络错误')); return; }
+      if (r.hasUpdate) {
+        TJ.dialog({
+          title: '发现新版本',
+          html: '当前版本 ' + TJ.esc(r.current || '') + '<br>最新版本 <b>' + TJ.esc(r.tag || '') + '</b><br><br>下载后点安装即可升级，数据不会丢。',
+          buttons: [{ text: '稍后', act: 'dlg:close' },
+            { text: '下载并安装', act: 'upd:download', arg: (r.url || '') + '|' + (r.tag || ''), primary: true }],
+        });
+      } else {
+        TJ.toast('已是最新版本');
+      }
+    });
+    P.on('updateProgress', (pct) => {
+      const u = TJ.upd;
+      const v = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
+      if (u.pct === v) return;
+      u.pct = v; u.downloading = true;
+      if (TJ.state.page === 'about') TJ.render();
+    });
+    P.on('updateSaved', (name, path) => {
+      const u = TJ.upd;
+      u.downloading = false; u.pct = 100;
+      if (TJ.state.page === 'about') TJ.render();
+      TJ.dialog({
+        title: '下载完成',
+        html: '安装包已保存到：<br><span class="dlg-path">' + TJ.esc(path || name || '') + '</span><br><br>点「安装」交给系统安装器。',
+        buttons: [{ text: '稍后', act: 'dlg:close' }, { text: '安装', act: 'upd:install', primary: true }],
+      });
+    });
+    P.on('updateFailed', () => {
+      const u = TJ.upd;
+      u.downloading = false; u.pct = 0;
+      if (TJ.state.page === 'about') TJ.render();
+      TJ.toast('下载失败，请稍后重试');
+    });
+  }
   TJ.pages.help = {
     render: function () {
       const items = [
         ['时间线', '顶栏可切换日期与视图；右下角 + 添加事件；点事件可编辑；绿色「开始」进入计时，红色「完成」结束。'],
         ['五种视图', '点顶栏的视图按钮或长按底栏「时间线」切换轴、块、日、日程、周。'],
-        ['待办项', '支持列表、看板、四象限三种视图；长按条目可编辑、放弃、归档或删除。'],
+        ['待办项', '支持列表、看板两种视图；长按条目会弹出操作条，可直接上移／下移调整顺序、换分组、加子待办，不用先点进编辑。'],
         ['计时', '在时间线点「开始」或编辑事件后开始计时，条目上会实时显示已进行时长；点「完成」结束。'],
         ['统计', '日常页看当天构成，分析页按分类单独分析，标签页看标签维度。'],
         ['我的', '分类与标签管理、数据备份、个性化设置、计划与行为链。'],
