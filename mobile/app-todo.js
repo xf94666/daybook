@@ -100,13 +100,13 @@
       const p = M.todoProgress(TJ.db, t);
       const open = childOpen(t.id);
       return '<div class="td-block' + (open ? ' open' : '') + '">' +
-        '<div class="td-item td-parent' + (t.status === 'done' ? ' done' : '') + (sel ? ' sel' : '') + '" data-act="' + (TJ.state.todoBatchMode ? 'td:select' : 'td:parent') + '" data-arg="' + t.id + '" data-long="td:imenu">' +
+        '<div class="td-item td-parent' + (t.status === 'done' ? ' done' : '') + (sel ? ' sel' : '') + '" data-act="' + (TJ.state.todoBatchMode ? 'td:select' : 'td:open') + '" data-arg="' + t.id + '" data-long="td:imenu">' +
         '<span class="td-parent-ico">' + TJ.icon('list', 18) + '</span>' +
         '<div class="td-main"><div class="td-t">' + TJ.esc(t.title || '') + '</div>' +
         (t.desc ? '<div class="td-s">' + TJ.esc(t.desc) + '</div>' : '') +
         '<div class="td-meta">' + dueHtml(t) + '<span class="td-kids">' + p.done + '/' + p.total + ' 项</span></div></div>' +
         selBox(sel, 'td:select', t.id) +
-        '<span class="td-chev">' + TJ.icon(open ? 'up' : 'down', 16) + '</span></div>' +
+        '<span class="td-chev" data-act="td:parent" data-arg="' + t.id + '">' + TJ.icon(open ? 'up' : 'down', 16) + '</span></div>' +
         (open ? '<div class="td-children">' + kids.map(childHtml).join('') +
           '<div class="td-child-add"><button class="td-child-addbtn" data-act="td:child:new" data-arg="' + t.id + '">＋ 添加子待办</button>' +
           '<button class="td-child-batch" data-act="td:child:batch" data-arg="' + t.id + '">批量</button></div></div>' : '') +
@@ -175,7 +175,7 @@
   // ── 新建 / 编辑面板 ──
   function blankTodo(over) {
     return Object.assign({ id: null, title: '', desc: '', planDay: null, due: null, dueTime: null,
-      groupId: null, parentId: null, photos: [], kids: null }, over || {});
+      groupId: null, parentId: null, photos: [], kids: null, status: 'open' }, over || {});
   }
   function dateMode(t) {
     if (t.planDay === todayKey()) return 'today';
@@ -228,8 +228,10 @@
         '<input type="time" id="tdDueTime" class="td-time-native" value="' + TJ.esc(t.dueTime || '') + '" data-chg="td:date:dueTime">' +
         '</div>'
       : '';
+    const canGiveUp = editing && !(t.kids || []).length;
     const foot = editing
-      ? '<div class="sheet-foot"><button class="btn primary" data-act="td:save">保存</button></div>'
+      ? '<div class="sheet-foot"><button class="btn ghost danger" data-act="td:sheet:del" data-arg="' + t.id + '">删除</button>' +
+        '<button class="btn primary" data-act="td:save">保存</button></div>'
       : '<div class="sheet-foot"><button class="btn ghost" data-act="td:save:continue">继续添加</button><button class="btn primary" data-act="td:save">添加</button></div>';
     const dateBlock = '<div class="td-datebar"><div class="td-label">日期</div>' +
       '<div class="td-datechips">' + chip('today', '今天') + chip('none', '无日期') + chip('due', '截止日期') + '</div>' + dueInput + '</div>';
@@ -244,6 +246,8 @@
       photoGrid(t) +
       '<div class="td-tools">' +
       '<button class="tool" data-act="td:group">' + TJ.icon('folder', 16) + '<span>' + TJ.esc(groupName(t.groupId)) + '</span></button>' +
+      (canGiveUp ? '<button class="tool' + (t.status === 'abandoned' ? ' on' : '') + '" data-act="td:sheet:abandon" data-arg="' + t.id + '">' +
+        TJ.icon(t.status === 'abandoned' ? 'check' : 'flag', 16) + '<span>' + (t.status === 'abandoned' ? '恢复' : '放弃') + '</span></button>' : '') +
       '</div>' + (child ? '' : kidRows(t)) + '</div>' + dateBlock + foot,
     { cls: 'tdsheet' + (full ? ' fullsheet' : ''), onMount: function (el) {
       const i = TJ.$('#tdTitle', el);
@@ -357,6 +361,24 @@
     if (t.kids[i]) t.kids[i].title = v;
   };
 
+  TJ.ACT['td:sheet:abandon'] = (arg) => {
+    const t = M.todoById(TJ.db, arg);
+    if (!t) return;
+    if (M.todoChildren(TJ.db, arg).length) { TJ.toast('父级不能放弃，先处理子待办'); return; }
+    M.abandonTodo(TJ.db, arg);
+    TJ.closeSheet();
+    TJ.render();
+  };
+  TJ.ACT['td:sheet:del'] = (arg) => {
+    const t = M.todoById(TJ.db, arg);
+    const n = t ? M.todoChildren(TJ.db, t.id).length : 0;
+    TJ.confirm(n ? '删除这条待办及其 ' + n + ' 个子待办？' : '删除这条待办？', () => {
+      M.removeTodo(TJ.db, arg);
+      TJ.closeSheet();
+      TJ.render();
+    }, '删除');
+  };
+
   TJ.ACT['td:new'] = () => todoSheet(blankTodo(), false);
   TJ.ACT['td:new:today'] = () => todoSheet(blankTodo({ planDay: todayKey() }), false);
   TJ.ACT['td:open'] = (arg) => {
@@ -364,7 +386,7 @@
     const t = M.todoById(TJ.db, arg);
     if (!t) return;
     todoSheet({ id: t.id, title: t.title, desc: t.desc, planDay: t.planDay, due: t.due, dueTime: t.dueTime,
-      groupId: t.groupId, parentId: t.parentId, photos: (t.photos || []).slice() }, false);
+      groupId: t.groupId, parentId: t.parentId, status: t.status, photos: (t.photos || []).slice() }, false);
   };
   TJ.ACT['td:select'] = (arg) => {
     TJ.state.todoSel[arg] = !TJ.state.todoSel[arg];
@@ -566,10 +588,22 @@
       btn('td:menu:edit', 'edit', '编辑', id) +
       (t.parentId ? '' : btn('td:child:new', 'plus', '子待办', id)) +
       (kids.length ? btn('td:child:batch', 'all', '批量', id) : '') +
+      (kids.length ? ''
+        : btn('td:qabandon', t.status === 'abandoned' ? 'check' : 'flag',
+          t.status === 'abandoned' ? '恢复' : '放弃', id)) +
       btn('td:menu:del', 'trash', '删除', id) +
       '</div>', { cls: 'center qbar' });
   }
   TJ.ACT['qb:close'] = () => { TJ.state.qbId = null; TJ.closeSheet(); };
+  TJ.ACT['td:qabandon'] = (arg) => {
+    const t = M.todoById(TJ.db, arg);
+    if (!t) return;
+    if (M.todoChildren(TJ.db, arg).length) { TJ.toast('父级不能放弃'); return; }
+    M.abandonTodo(TJ.db, arg);
+    TJ.state.qbId = null;
+    TJ.closeSheet();
+    TJ.render();
+  };
   TJ.ACT['td:imenu'] = (arg) => quickBar(arg);
   TJ.ACT['td:move'] = (arg) => {
     const p = String(arg).split('|');

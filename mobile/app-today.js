@@ -63,8 +63,8 @@
         (done ? TJ.icon('check', 13) : '') + '</button>';
     const gname = groupName(t.groupId);
     const groupTag = gname && gname !== '未分组' ? '<span class="tdy-tag">' + TJ.esc(gname) + '</span>' : '';
-    const chev = parent ? '<span class="tdy-chev">' + TJ.icon(openKids ? 'up' : 'down', 16) + '</span>' : '';
-    const act = parent ? 'td:parent' : 'td:open';
+    const chev = parent ? '<span class="tdy-chev" data-act="td:parent" data-arg="' + t.id + '">' + TJ.icon(openKids ? 'up' : 'down', 16) + '</span>' : '';
+    const act = 'td:open';
     return '<div class="tdy-block' + (openKids ? ' open' : '') + '">' +
       '<div class="tdy-row' + (isChild ? ' child' : '') + (done ? ' done' : '') + (parent ? ' parent' : '') + '" data-act="' + act + '" data-arg="' + t.id + '" data-long="td:imenu">' +
       check + '<div class="tdy-main"><div class="tdy-title">' + TJ.esc(t.title || '') + '</div>' +

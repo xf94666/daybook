@@ -7,7 +7,7 @@
   function defaultStart() {
     const now = Date.now();
     const last = M.lastEndBefore(TJ.db, now);
-    if (last && now - last < 12 * 3600000) return last;
+    if (last && last <= now && now - last < 12 * 3600000) return last;
     return now;
   }
 

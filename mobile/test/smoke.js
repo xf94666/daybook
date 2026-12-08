@@ -239,7 +239,10 @@ function startStatic() {
   await act('tl:add');
   const epLast = await js('({s:TJ.ep.start,e:TJ.ep.end})');
   const lastEnd = await js('TJ.M.lastEndBefore(TJ.db, Date.now())');
-  check('新记录接上一段结束时间', !!lastEnd && epLast.s === lastEnd, JSON.stringify({ ep: epLast, lastEnd: lastEnd }));
+  const epAddNow = await js('Date.now()');
+  check('新记录接上一段结束时间', !!lastEnd && Math.abs(epLast.s - Math.min(lastEnd, epAddNow)) < 1500, JSON.stringify({ ep: epLast, lastEnd: lastEnd }));
+  check('新记录的结束时间是此刻', !!epLast.e && Math.abs(epLast.e - epAddNow) < 1500, JSON.stringify(epLast));
+  check('结束时间不早于开始时间', !!epLast.e && epLast.e >= epLast.s, JSON.stringify(epLast));
   await act('sheet:close');
 
   console.log('\n[4] 更多菜单');
@@ -359,6 +362,11 @@ function startStatic() {
   await act('td:save');
   const childId = await js('(function(){var t=TJ.db.todos.filter(function(x){return x.parentId===' + JSON.stringify(parentId) + '});return t.length?t[0].id:null})()');
   check('子任务已创建', !!childId);
+  check('父级行本身直接进详情', (await js('!!document.querySelector(\'[data-act="td:open"][data-arg="' + parentId + '"]\')')) === true);
+  check('父级箭头单独管展开', (await js('!!document.querySelector(\'[data-act="td:parent"][data-arg="' + parentId + '"]\')')) === true);
+  await act('td:open', parentId);
+  check('点父级打开的是详情面板', (await js('document.getElementById("tdTitle").value')) === '父任务' && await has('.tdsheet'));
+  await act('sheet:close');
 
   // 一条待办可以一次挂多个子待办
   await act('td:menu:edit', parentId);
@@ -377,6 +385,7 @@ function startStatic() {
   check('长按弹出操作条', await has('.qbar'));
   check('操作条含上移下移换分组', qbTxt.indexOf('上移') >= 0 && qbTxt.indexOf('下移') >= 0 && qbTxt.indexOf('换分组') >= 0);
   check('操作条含子待办入口', qbTxt.indexOf('子待办') >= 0);
+  check('父级操作条不显示放弃（避免误伤子项）', (await js('document.querySelectorAll(\'[data-act="td:qabandon"]\').length')) === 0);
   const qbarPos = await js('(function(){var s=document.getElementById("sheet");var r=s.getBoundingClientRect();' +
     'return {cx:Math.round(r.left+r.width/2),cy:Math.round(r.top+r.height/2),vw:innerWidth,vh:innerHeight}})()');
   check('操作条水平垂直都居中',
@@ -385,17 +394,20 @@ function startStatic() {
   await act('td:move', parentId + '|-1');
   check('长按后可直接上下交换', (await js('TJ.db.settings.todoSort')) === 'manual' && (await has('.qbar')));
   await act('sheet:close');
+  await act('td:imenu', childId);
+  check('子待办长按也有放弃', (await has('.qbar')) && (await text()).indexOf('放弃') >= 0);
+  await act('sheet:close');
   check('编辑面板里能加子待办', await js('(function(){TJ.ACT["td:menu:edit"](' + JSON.stringify(parentId) + ');var ok=document.querySelector(".td-kid-add")!==null;TJ.closeSheet();return ok})()'));
   check('待办图片字段就绪', (await js('Array.isArray(TJ.db.todos[0].photos)')) === true && (await js('typeof TJ.ACT["td:photo:file"]')) === 'function');
   await act('sheet:close');
-  check('父级没有勾选框', (await js('!!document.querySelector(\'[data-act="td:parent"][data-arg="' + parentId + '"] .td-check\')')) === false);
+  check('父级没有勾选框', (await js('!!document.querySelector(\'[data-act="td:open"][data-arg="' + parentId + '"] .td-check\')')) === false);
   check('子项默认展开', await has('.td-children'));
   await act('td:parent', parentId);
   check('收起后子待办区消失', !(await has('.td-children')));
   await act('td:parent', parentId);
   check('展开后出现子待办区', await has('.td-children'));
   check('父级进度 0/3', (await text()).indexOf('0/3') >= 0);
-  check('只有子级有勾选框', (await js('document.querySelectorAll(\'[data-act="td:parent"][data-arg="' + parentId + '"] .td-check\').length')) === 0 && (await js('!!document.querySelector(\'[data-act="td:toggle"][data-arg="' + childId + '"]\')')));
+  check('只有子级有勾选框', (await js('document.querySelectorAll(\'[data-act="td:open"][data-arg="' + parentId + '"] .td-check\').length')) === 0 && (await js('!!document.querySelector(\'[data-act="td:toggle"][data-arg="' + childId + '"]\')')));
   await shot('08b-todo-parent.png');
   const kidIds = await js('TJ.db.todos.filter(function(x){return x.parentId===' + JSON.stringify(parentId) + '}).map(function(x){return x.id})');
   for (const k of kidIds) await act('td:toggle', k);
@@ -403,6 +415,30 @@ function startStatic() {
   await act('td:child:batch', parentId);
   check('子待办批量面板有编辑删除', (await text()).indexOf('编辑') >= 0 && (await text()).indexOf('删除') >= 0);
   await act('sheet:close');
+
+  console.log('\n[7.12] 放弃与删除入口（操作条 + 编辑面板）');
+  await act('td:new');
+  await js('(function(){var i=document.getElementById("tdTitle");i.value="弃用测试";i.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+  await act('td:save');
+  const giveId = await js('(function(){var t=TJ.db.todos.filter(function(x){return x.title==="弃用测试"});return t.length?t[t.length-1].id:null})()');
+  check('单条待办已创建', !!giveId);
+  await act('td:imenu', giveId);
+  check('操作条这次有放弃', (await has('.qbar')) && (await text()).indexOf('放弃') >= 0);
+  await act('sheet:close');
+  await act('td:open', giveId);
+  check('编辑面板有删除', await has('[data-act="td:sheet:del"]'));
+  check('编辑面板有放弃', await has('[data-act="td:sheet:abandon"]'));
+  await shot('08f-todo-edit-actions.png');
+  await act('td:sheet:abandon', giveId);
+  check('放弃后状态为已放弃', (await js('TJ.db.todos.filter(function(x){return x.id===' + JSON.stringify(giveId) + '})[0].status')) === 'abandoned');
+  await act('td:open', giveId);
+  check('已放弃的显示恢复', (await text()).indexOf('恢复') >= 0);
+  await act('td:sheet:abandon', giveId);
+  check('恢复后状态回到 open', (await js('TJ.db.todos.filter(function(x){return x.id===' + JSON.stringify(giveId) + '})[0].status')) === 'open');
+  await act('td:open', giveId);
+  await act('td:sheet:del', giveId);
+  await act('dlg:yes');
+  check('编辑面板删除生效', (await js('TJ.db.todos.filter(function(x){return x.id===' + JSON.stringify(giveId) + '}).length')) === 0);
 
   console.log('\n[7.15] 待办图片');
   await act('tab:go', 'todo');

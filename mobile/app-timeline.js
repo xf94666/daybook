@@ -414,11 +414,11 @@
   TJ.ACT['tl:search'] = () => TJ.pushPage('search');
   TJ.ACT['tl:more'] = moreSheet;
   TJ.ACT['tl:add'] = () => {
-    // 新记录默认接上一段的结束时间，不用当前时刻（和旧版一致）
+    // 开始时间接上一段的结束，「当前」用现在，两端一起给出这段空档
     const now = Date.now();
     const last = M.lastEndBefore(TJ.db, now);
-    const start = (last && now - last < 12 * 3600000) ? last : now;
-    TJ.openEventPanel(null, { start: start, end: start });
+    const start = (last && last <= now && now - last < 12 * 3600000) ? last : now;
+    TJ.openEventPanel(null, { start: start, end: Math.max(now, start) });
   };
   TJ.ACT['tl:journal'] = (arg) => TJ.pushPage('journal', { kind: arg, day: TJ.state.day });
   TJ.ACT['ev:edit'] = (arg) => TJ.openEventPanel(arg, {});

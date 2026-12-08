@@ -182,6 +182,7 @@ textarea { resize: none; }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .btn.primary { background: var(--primary); color: #fff; }
 .btn.ghost { background: transparent; color: var(--sub); }
+.btn.ghost.danger { color: var(--red); }
 .btn-mini { height: 28px; padding: 0 10px; border-radius: 8px; background: var(--primary-soft); color: var(--primary); font-size: 12px; font-weight: 600; }
 .link-btn { display: inline-flex; align-items: center; gap: 4px; color: var(--primary); font-size: 13px; }
 .dialog { padding: 18px 18px 14px; }
@@ -466,6 +467,7 @@ textarea { resize: none; }
   color: var(--primary); font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
 .tool { display: inline-flex; align-items: center; gap: 4px; padding: 8px 10px; border-radius: 10px; background: var(--chip); color: var(--sub); font-size: 13px; }
 .tool.send { margin-left: auto; background: var(--primary); color: #fff; }
+.tool.on { background: var(--primary-soft); color: var(--primary); }
 .sheet.fullsheet { height: 92vh; max-height: 92vh; }
 
 /* ── 计时页 ── */
