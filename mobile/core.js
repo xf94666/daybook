@@ -1,4 +1,4 @@
-/*! 时间日志复刻版 · 界面核心
+/*! 每日计划 · 界面核心
  *  状态、路由、渲染调度、弹层、提示、事件委托、通用组件（滚轮、开关、图标）。
  *  各视图文件只负责注册 views / pages / ACT。
  */
@@ -37,6 +37,41 @@
       bootReady: false,
     },
   };
+
+  // ── 运行诊断（记启动过程、耗时、异常，用于排查打开慢 / 白屏 / 没保存）──
+  const T0 = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
+  const pendingDiag = [];
+  TJ.sinceBoot = function () {
+    const now = (root.performance && root.performance.now) ? root.performance.now() : Date.now();
+    return Math.max(0, Math.round(now - T0));
+  };
+  function briefErr(e) {
+    if (!e) return '';
+    if (typeof e === 'string') return e.slice(0, 150);
+    const msg = e.message || e.reason || e.name || String(e);
+    const at = e.filename ? ' @' + String(e.filename).split('/').pop() + (e.lineno ? ':' + e.lineno : '') : '';
+    const stack = (e.stack && !e.filename) ? ' ' + String(e.stack).split('\n')[0] : '';
+    return (String(msg) + at + stack).replace(/\s+/g, ' ').slice(0, 160);
+  }
+  TJ.diag = function (lv, src, text, extra) {
+    const rec = { lv: lv, src: src, text: String(text || ''), extra: extra };
+    if (!rec.text) return 0;
+    if (!TJ.db) { if (pendingDiag.length < 40) pendingDiag.push(rec); return 0; }
+    try { return M.diag(TJ.db, rec.lv, rec.src, rec.text, rec.extra); } catch (e) { return 0; }
+  };
+  root.addEventListener('error', (e) => {
+    let msg = e && e.message;
+    if (!msg) msg = '资源加载失败：' + String((e && e.target && (e.target.src || e.target.href)) || '未知');
+    TJ.diag('error', 'js', '页面报错：' + msg + (e && e.lineno ? ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno : ''));
+  });
+  root.addEventListener('unhandledrejection', (e) => {
+    TJ.diag('error', 'js', '未处理的 Promise：' + briefErr(e && e.reason));
+  });
+  if (root.PlanStore && root.PlanStore.onError) {
+    root.PlanStore.onError((msg, e) => {
+      TJ.diag('error', 'store', String(msg || '存储错误') + '：' + briefErr(e));
+    });
+  }
 
   // ── 基础工具 ──
   const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -112,6 +147,7 @@
     calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     all: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 12l3 3 7-7"/>',
     undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h9a7 7 0 1 1 0 14H8"/>',
+    copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   };
   TJ.icon = function (name, size) {
     const body = ICONS[name] || ICONS.info;
@@ -493,36 +529,68 @@
 
   TJ.boot = async function () {
     const S = root.PlanStore;
+    const marks = [];
+    const mark = (lv, src, text, extra) => marks.push({ lv: lv, src: src, text: text, extra: extra });
+    M.resetDiag();
+    let ver = 'web';
+    try { if (P && P.version) ver = String(P.version() || 'web'); } catch (e) { }
+    mark('info', 'boot', '开始启动', { ver: ver });
+
     let fresh = false;
     let migrated = false;
     let legacyError = '';
+    let bootError = '';
+    const tLoad = TJ.sinceBoot();
     try {
       const raw = await S.load();
       migrated = !!(raw && raw.meta && raw.meta.legacyMigratedAt && !raw.meta.seeded);
       legacyError = (raw && raw.meta && raw.meta.legacyMigrationError) || '';
       fresh = !(raw && raw.meta && raw.meta.seeded);
       TJ.db = M.normalize(raw);
+      mark('info', 'store', '读取完成：' + (S.count ? S.count() : 0) + ' 个分片 / ' +
+        (TJ.db.events || []).length + ' 条事件 / ' + (TJ.db.todos || []).length + ' 条待办', {
+        ms: TJ.sinceBoot() - tLoad,
+        kb: S.usage ? Math.round(S.usage() / 1024) : 0,
+      });
+      if (fresh) mark('warn', 'store', '本机没有找到旧数据，已新建空库');
+      if (migrated) mark('info', 'store', '已自动导入 2.0.x 旧数据', { kb: S.usage ? Math.round(S.usage() / 1024) : 0 });
+      if (legacyError) mark('error', 'store', '旧数据导入失败', { err: legacyError });
       if (migrated) await S.saveAll(TJ.db);
       else if (fresh) M.commit(TJ.db);
       const pruned = M.pruneTrash(TJ.db, Date.now());
-      if (pruned) M.commit(TJ.db, ['trash']);
+      if (pruned) {
+        M.commit(TJ.db, ['trash']);
+        mark('info', 'trash', '清理过期回收站：' + pruned + ' 条');
+      }
     } catch (e) {
+      bootError = briefErr(e);
       TJ.db = M.createDb();
       M.normalize(TJ.db);
+      mark('error', 'store', '启动读取数据失败，已改用空库', { err: bootError });
     }
     const warn = TJ.$('#bootWarn');
     if (warn) warn.hidden = true;
     TJ.state.tab = TJ.db.settings.lastTab || 'today';
     if (!TJ.views[TJ.state.tab] || TJ.state.tab === 'timer') TJ.state.tab = 'today';
     TJ.state.view = TJ.db.settings.view || 'axis';
-    if (P && P.isApp && P.isApp()) { try { P.ready(); } catch (e) { } }
+    if (P && P.isApp && P.isApp()) { try { P.ready(); } catch (e) { TJ.diag('warn', 'app', '通知原生就绪失败：' + briefErr(e)); } }
     TJ.bind();
     TJ.startTicker();
-    TJ.render();
+    const tRender = TJ.sinceBoot();
+    try {
+      TJ.render();
+      mark('info', 'boot', '首屏渲染完成', { ms: TJ.sinceBoot() - tRender, tab: TJ.state.tab });
+    } catch (e) {
+      mark('error', 'render', '首屏渲染失败：' + briefErr(e));
+      TJ.diag('error', 'render', '首屏渲染失败：' + briefErr(e));
+    }
     TJ.state.bootReady = true;
+    mark('info', 'boot', '启动完成', { ms: TJ.sinceBoot() });
+    if (pendingDiag.length) M.diagMany(TJ.db, pendingDiag.splice(0));
+    M.diagMany(TJ.db, marks);
     if (migrated) TJ.toast('已自动导入 2.0.x 旧数据');
     if (legacyError) TJ.toast('旧数据导入失败：' + legacyError);
-    if (TJ.lanBoot) { try { TJ.lanBoot(); } catch (e) { } }
+    if (TJ.lanBoot) { try { TJ.lanBoot(); } catch (e) { TJ.diag('warn', 'lan', '局域网同步启动失败：' + briefErr(e)); } }
     if (P && P.on) {
       P.on('back', () => {
         if (TJ.closeSheet()) return true;

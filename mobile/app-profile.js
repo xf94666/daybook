@@ -1,4 +1,4 @@
-/*! 时间日志复刻版 · 我的页与子页（分类管理、标签管理、数据管理、总结管理、个性化、计划、行为链） */
+/*! 每日计划 · 我的页与子页（分类管理、标签管理、数据管理、总结管理、个性化、计划、行为链） */
 (function () {
   'use strict';
   const TJ = window.TJ, M = TJ.M, P = TJ.P;
@@ -35,9 +35,9 @@
         '<div class="card pf-data"><div class="pf-d"><b>' + db.events.length + '</b><span>事件个数</span></div>' +
         '<div class="pf-sep"></div><div class="pf-d"><b>' + days + '</b><span>使用天数</span></div></div>' +
         '<div class="card pf-grid">' + grid.map(cell).join('') + '</div>' +
-        '<div class="card"><div class="cd-h"><span>记录与清理</span></div>' +
-        TJ.rowHtml({ icon: TJ.icon('note', 18), title: '日志', sub: '本机操作记录，最多 500 条', value: (db.logs || []).length + ' 条', act: 'pf:go', arg: 'logs' }) +
+        '<div class="card"><div class="cd-h"><span>回收站与诊断</span></div>' +
         TJ.rowHtml({ icon: TJ.icon('trash', 18), title: '回收站', sub: '删除的内容保留 30 天', value: (db.trash || []).length + ' 条', act: 'pf:go', arg: 'trash' }) +
+        TJ.rowHtml({ icon: TJ.icon('note', 18), title: '运行日志', sub: '启动耗时与异常，留最近两周', value: (db.logs || []).length + ' 条', act: 'pf:go', arg: 'logs' }) +
         '</div>' +
         '<div class="card"><div class="cd-h"><span>数据与同步</span></div>' +
         TJ.rowHtml({ icon: TJ.icon('link', 18), title: '局域网同步', sub: '同一 Wi-Fi 下和另一台设备互传', act: 'pf:go', arg: 'lanSync' }) +
@@ -383,11 +383,11 @@
     try {
       if (P && P.saveBackup) {
         const path = P.saveBackup(name, M.exportJSON(TJ.db));
-        M.addLog(TJ.db, 'io', '导出备份：' + name);
+        if (!path) TJ.diag('error', 'app', '导出备份失败：' + name);
         TJ.toast(path ? '已导出到 ' + path : '导出失败');
         return;
       }
-    } catch (e) { }
+    } catch (e) { TJ.diag('error', 'app', '导出备份出错：' + name); }
     try {
       const blob = new Blob([M.exportJSON(TJ.db)], { type: 'application/json' });
       const a = document.createElement('a');
@@ -406,7 +406,6 @@
         TJ.confirm('导入将覆盖当前全部数据（' + TJ.db.events.length + ' 条事件）。建议先备份。', () => {
           TJ.db = db;
           window.PlanStore.save(db);
-          M.addLog(TJ.db, 'io', '导入备份：' + String(f.name || ''));
           TJ.toast('导入完成');
           TJ.render();
         }, '覆盖导入');
@@ -519,45 +518,82 @@
     },
   };
   TJ.ACT['tr:restore'] = (id) => {
-    const it = M.trashFind(TJ.db, id);
-    const name = it ? trashLabel(it) : '条目';
     M.restoreTrash(TJ.db, id);
-    M.addLog(TJ.db, 'action', '从回收站恢复：' + name);
     TJ.render(); TJ.toast('已恢复到原位置');
   };
   TJ.ACT['tr:drop'] = (id) => {
     TJ.confirm('彻底删除后无法恢复，确定？', () => {
-      const it = M.trashFind(TJ.db, id);
       M.dropTrash(TJ.db, id);
-      M.addLog(TJ.db, 'io', '彻底删除：' + (it ? trashLabel(it) : '条目'));
       TJ.render();
     }, '删除');
   };
   TJ.ACT['tr:clear'] = () => {
     TJ.confirm('清空回收站里的全部内容？清空后无法恢复。', () => {
       M.clearTrash(TJ.db);
-      M.addLog(TJ.db, 'io', '清空回收站');
       TJ.render(); TJ.toast('回收站已清空');
     }, '清空');
   };
 
-  // ── 日志（本机操作记录）──
-  const LOG_KIND = { action: '操作', io: '数据', error: '错误', update: '更新' };
+  // ── 运行日志（诊断：启动过程、耗时、异常、存储读写）──
+  const LOG_LV = { info: '信息', warn: '提醒', error: '异常' };
+  const LOG_SRC = { boot: '启动', store: '存储', js: '脚本', render: '渲染', lan: '同步', app: '原生', trash: '回收站', net: '网络' };
+  function logExtra(x) {
+    if (!x || typeof x !== 'object') return '';
+    return Object.keys(x).map((k) => k + '=' + String(x[k])).join(' ');
+  }
+  function logLine(x) {
+    const ex = logExtra(x.extra);
+    return '[' + (LOG_LV[x.lv] || '信息') + '] ' + M.fmtFullDate(x.at) + ' ' + M.fmtClockSec(x.at) +
+      ' ' + (LOG_SRC[x.src] || x.src) + ' · ' + x.text + (ex ? ' (' + ex + ')' : '');
+  }
+  function logText() { return M.diagList(TJ.db).map(logLine).join('\n'); }
   TJ.pages.logs = {
     render: function () {
-      const list = M.logList(TJ.db);
-      const rows = list.length ? list.map((x) =>
-        '<div class="lg-item"><div class="lg-t"><span class="tr-badge">' + TJ.esc(LOG_KIND[x.kind] || '操作') + '</span>' +
-        TJ.esc(x.text) + '</div><div class="lg-s">' + M.fmtFullDate(x.at) + ' ' + M.fmtClockSec(x.at) + '</div></div>').join('')
-        : '<div class="dim pad">还没有日志</div>';
-      return pageHead('日志', list.length ? '<button class="tb-btn" data-act="lg:clear">' + TJ.icon('trash') + '</button>' : '') +
-        '<div class="tl-body">' +
-        '<div class="banner">只记本机操作，最多保留 ' + M.LOG_LIMIT + ' 条，超出后自动丢掉最早的。</div>' +
-        '<div class="card"><div class="cd-h"><span>操作记录</span><span class="cd-x">' + list.length + ' 条</span></div>' + rows + '</div></div>';
+      const list = M.diagList(TJ.db);
+      // 同一次启动的条目归一组，最近的启动排在最前
+      const groups = [];
+      list.forEach((x) => {
+        const last = groups[groups.length - 1];
+        if (last && last.tag === x.tag) last.items.push(x);
+        else groups.push({ tag: x.tag, items: [x] });
+      });
+      groups.reverse();
+      const head = list.length
+        ? '<button class="tb-btn" data-act="lg:copy" title="复制全部">' + TJ.icon('copy') + '</button>' +
+          '<button class="tb-btn" data-act="lg:clear">' + TJ.icon('trash') + '</button>' : '';
+      const body = groups.length ? groups.map((g) => {
+        const items = g.items.slice().sort((a, b) => b.at - a.at);
+        const errs = items.filter((x) => x.lv === 'error').length;
+        const warns = items.filter((x) => x.lv === 'warn').length;
+        const first = items[items.length - 1];
+        return '<div class="lg-sess"><div class="lg-sess-h"><span>' + M.fmtFullDate(first.at) + ' ' + M.fmtClock(first.at) + ' 启动</span>' +
+          '<span class="lg-sess-x">' + items.length + ' 条' + (errs ? ' · ' + errs + ' 异常' : '') + (warns ? ' · ' + warns + ' 提醒' : '') + '</span></div>' +
+          items.map((x) => '<div class="lg-item lv-' + x.lv + '"><div class="lg-t"><span class="tr-badge' + (x.lv === 'error' ? ' err' : (x.lv === 'warn' ? ' warn' : '')) + '">' +
+            TJ.esc(LOG_SRC[x.src] || x.src) + '</span>' + TJ.esc(x.text) + '</div>' +
+            '<div class="lg-s">' + M.fmtClockSec(x.at) + (logExtra(x.extra) ? ' · ' + TJ.esc(logExtra(x.extra)) : '') + '</div></div>').join('') +
+          '</div>';
+      }).join('') : '<div class="dim pad">还没有日志。启动、报错和存储问题会自动记在这里。</div>';
+      return pageHead('运行日志', head) + '<div class="tl-body">' +
+        '<div class="banner">记录每次启动的耗时、数据读取与异常，用来排查打不开、白屏、改了没保存。只保留最近 ' + M.LOG_KEEP_DAYS +
+        ' 天（两周）' + (M.LOG_LIMIT ? '、最多 ' + M.LOG_LIMIT + ' 条' : '') + '，超了自动删最早的。删了什么东西看回收站，这里不记操作。</div>' + body + '</div>';
     },
   };
+  TJ.ACT['lg:copy'] = () => {
+    const text = logText();
+    if (!text) { TJ.toast('还没有日志'); return; }
+    const fallback = () => {
+      TJ.openSheet('<div class="sheet-head"><span>日志全文</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
+        '<div class="sheet-body"><div class="fm-row"><textarea id="logText" rows="12" readonly>' + TJ.esc(text) + '</textarea></div></div>', { cls: 'picker' });
+      setTimeout(() => { const t = TJ.$('#logText'); if (t) { t.focus(); t.select(); } }, 60);
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => TJ.toast('已复制到剪贴板')).catch(fallback);
+      } else fallback();
+    } catch (e) { fallback(); }
+  };
   TJ.ACT['lg:clear'] = () => {
-    TJ.confirm('清空全部日志？', () => { M.clearLogs(TJ.db); TJ.render(); TJ.toast('日志已清空'); }, '清空');
+    TJ.confirm('清空全部运行日志？', () => { M.diagClear(TJ.db); TJ.render(); TJ.toast('日志已清空'); }, '清空');
   };
 
   // ── 个性化 ──
@@ -781,7 +817,7 @@
       else if (u.result && u.result.ok) sub = '已是最新版本';
       return pageHead('关于') + '<div class="tl-body">' +
         '<div class="card ab-card"><div class="ab-ico">' + TJ.icon('clock', 44) + '</div>' +
-        '<div class="ab-t">时间日志复刻版</div>' +
+        '<div class="ab-t">每日计划</div>' +
         '<div class="ab-v">版本 ' + TJ.esc(ver || '开发版') + '</div></div>' +
         '<div class="card">' +
         TJ.rowHtml({ icon: TJ.icon('down', 18), title: '检查更新', sub: sub, act: 'upd:check' }) +
@@ -868,7 +904,7 @@
         ['计时', '在时间线点「开始」或编辑事件后开始计时，条目上会实时显示已进行时长；点「完成」结束。'],
         ['统计', '日常页看当天构成，分析页按分类单独分析，标签页看标签维度。'],
         ['我的', '分类与标签管理、数据备份、个性化设置、计划与行为链。'],
-        ['回收站与日志', '删掉的待办和计时事件会先在「回收站」里保留 30 天，期间可以恢复或彻底删除，到期自动清除。「日志」记本机操作，最多留 500 条。'],
+        ['回收站与运行日志', '删掉的待办和计时事件会先在「回收站」里保留 30 天，期间可以恢复或彻底删除，到期自动清除。「运行日志」记每次启动的耗时、读取的数据量、报错和存储失败，只保留最近两周（最多 800 条），用来排查打不开、白屏、改了没保存；页面右上角可以一键复制全文。'],
       ];
       return pageHead('帮助手册') + '<div class="tl-body">' + items.map((x) =>
         '<div class="card"><div class="cd-h"><span>' + x[0] + '</span></div><div class="hp-b">' + x[1] + '</div></div>').join('') + '</div>';

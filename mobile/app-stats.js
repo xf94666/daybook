@@ -1,4 +1,4 @@
-/*! 时间日志复刻版 · 统计（日常 / 分析 / 标签） */
+/*! 每日计划 · 统计（日常 / 分析 / 标签） */
 (function () {
   'use strict';
   const TJ = window.TJ, M = TJ.M;

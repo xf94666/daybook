@@ -1,4 +1,4 @@
-/*! 时间日志复刻版 · 面板与子页（事件面板、分类/时长/标签选择、日志编辑、搜索、首次运行） */
+/*! 每日计划 · 面板与子页（事件面板、分类/时长/标签选择、日志编辑、搜索、首次运行） */
 (function () {
   'use strict';
   const TJ = window.TJ, M = TJ.M;
@@ -142,10 +142,8 @@
   TJ.ACT['ep:more'] = () => commitPanel(true);
   TJ.ACT['ep:del'] = () => {
     const id = TJ.ep.id;
-    const ev = M.evById(TJ.db, id);
     TJ.confirm('删除这条事件？进回收站保留 30 天', () => {
       M.removeEvent(TJ.db, id);
-      M.addLog(TJ.db, 'io', '删除计时事件：' + ((ev && ev.note) || M.fmtClock((ev && ev.start) || Date.now())));
       TJ.toast('已放入回收站'); TJ.render();
     }, '删除');
   };
@@ -407,7 +405,7 @@
       setTimeout(() => {
         TJ.dialog({
           title: '指定时间日志备份目录',
-          html: '<div class="fr-steps"><div class="fr-step"><b>步骤 1</b> 选择文件夹<div class="dim">本复刻版把自动备份写入应用内部归档目录（卸载会丢失）；'
+          html: '<div class="fr-steps"><div class="fr-step"><b>步骤 1</b> 选择文件夹<div class="dim">本应用（每日计划）把自动备份写入应用内部归档目录（卸载会丢失）；'
             + '如需长期保存，可在「我的 → 数据管理」导出到系统下载目录（卸载不丢失）。</div></div>'
             + '<div class="fr-step"><b>步骤 2</b> 确定<div class="dim">已选目录：应用内部归档</div></div></div>',
           buttons: [

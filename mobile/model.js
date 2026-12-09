@@ -1,4 +1,4 @@
-/*! 时间日志复刻版 · 模型层
+/*! 每日计划 · 模型层
  *  实体结构、默认值、领域规则、统计计算、格式化。不触碰 DOM。
  *  浏览器里挂到 window.PlanModel；node 里 module.exports。
  */
@@ -198,6 +198,10 @@
         if (!p || p.id === t.id || p.parentId) t.parentId = null;
       }
     });
+    // 运行日志只留新格式（lv + src），旧的操作流水没有 lv，直接丢掉；同时按两周裁一次
+    db.logs = (Array.isArray(db.logs) ? db.logs : []).filter(
+      (x) => x && (x.lv === 'info' || x.lv === 'warn' || x.lv === 'error'));
+    pruneLogs(db);
     return db;
   }
 
@@ -434,15 +438,79 @@
     commit(db, ['trash']);
   }
   function clearTrash(db) { db.trash = []; commit(db, ['trash']); }
-  const LOG_LIMIT = 500;
-  function addLog(db, kind, text) {
-    if (!Array.isArray(db.logs)) db.logs = [];
-    db.logs.push({ id: uid(), at: Date.now(), kind: kind || 'action', text: String(text || '').slice(0, 200) });
+  // ── 运行日志（诊断用：启动过程、耗时、异常、存储读写失败）──
+  // 和回收站分工：回收站管「删了什么」，这里管「App 是怎么跑起来的、哪里出错」。
+  const LOG_KEEP_DAYS = 14;       // 只留最近两周
+  const LOG_KEEP_MS = LOG_KEEP_DAYS * DAY;
+  const LOG_LIMIT = 800;          // 两周内的硬上限，防止异常刷爆
+  const LOG_MAX_ERROR = 12;   // 同一个会话里最多留 12 条异常，防止写盘失败时自我循环
+  let logSession = '';
+  let logErrCount = 0;
+
+  function resetDiag() { logSession = ''; logErrCount = 0; }
+
+  function pruneLogs(db, now) {
+    const t = now || Date.now();
+    const before = (db.logs || []).length;
+    db.logs = (db.logs || []).filter((x) => x && typeof x.at === 'number' && t - x.at < LOG_KEEP_MS);
     if (db.logs.length > LOG_LIMIT) db.logs = db.logs.slice(db.logs.length - LOG_LIMIT);
-    commit(db, ['logs']);
+    return before - db.logs.length;
   }
-  function logList(db) { return (db.logs || []).slice().sort((a, b) => b.at - a.at); }
-  function clearLogs(db) { db.logs = []; commit(db, ['logs']); }
+
+  function sessionId() {
+    if (!logSession) logSession = uid().replace(/[^a-z0-9]/gi, '').slice(-6);
+    return logSession;
+  }
+
+  function trimExtra(extra) {
+    const out = {};
+    let n = 0;
+    Object.keys(extra).forEach((k) => {
+      if (n >= 6) return;
+      const v = extra[k];
+      if (v == null) return;
+      out[String(k).slice(0, 16)] = typeof v === 'number' ? v : String(v).slice(0, 60);
+      n++;
+    });
+    return out;
+  }
+
+  function diagMany(db, items) {
+    if (!db || !items || !items.length) return 0;
+    if (!Array.isArray(db.logs)) db.logs = [];
+    const now = Date.now();
+    let added = 0;
+    items.forEach((it) => {
+      if (!it) return;
+      const lv = (it.lv === 'warn' || it.lv === 'error') ? it.lv : 'info';
+      const text = String(it.text == null ? '' : it.text).slice(0, 240);
+      if (!text) return;
+      if (lv === 'error') {
+        if (logErrCount >= LOG_MAX_ERROR) return;
+        logErrCount++;
+      }
+      const rec = {
+        id: uid(), at: Math.round(it.at || now), lv: lv,
+        src: String(it.src || 'app').slice(0, 12), text: text, tag: sessionId(),
+      };
+      if (it.extra && typeof it.extra === 'object') rec.extra = trimExtra(it.extra);
+      db.logs.push(rec);
+      added++;
+    });
+    if (!added) return 0;
+    pruneLogs(db, now);
+    // 日志本身写不进去不应该阻断调用方（尤其是启动流程）
+    try { commit(db, ['logs']); } catch (e) { }
+    return added;
+  }
+
+  function diag(db, lv, src, text, extra) {
+    return diagMany(db, [{ lv: lv, src: src, text: text, extra: extra }]);
+  }
+
+  /** 诊断日志按时间正序返回（旧 → 新），页面自己决定怎么分组倒序 */
+  function diagList(db) { return (db.logs || []).slice().sort((a, b) => a.at - b.at); }
+  function diagClear(db) { db.logs = []; commit(db, ['logs']); }
 
   // ── 日志 ──
   function getJournal(db, day, kind) {
@@ -861,6 +929,8 @@
     TRASH_KEEP: TRASH_KEEP, pruneTrash: pruneTrash, pushTrash: pushTrash,
     trashList: trashList, trashFind: trashFind, restoreTrash: restoreTrash,
     dropTrash: dropTrash, clearTrash: clearTrash,
-    LOG_LIMIT: LOG_LIMIT, addLog: addLog, logList: logList, clearLogs: clearLogs,
+    LOG_LIMIT: LOG_LIMIT, LOG_KEEP_DAYS: LOG_KEEP_DAYS, pruneLogs: pruneLogs,
+    diag: diag, diagMany: diagMany, diagList: diagList, diagClear: diagClear,
+    resetDiag: resetDiag,
   };
 });

@@ -359,7 +359,7 @@ t('备注历史去重且限长', () => {
   assert.deepStrictEqual(db.noteHistory, ['a', 'b']);
 });
 
-console.log('\n[8] 回收站 / 操作日志');
+console.log('\n[8] 回收站 / 运行日志');
 t('删除待办连同子项进回收站', () => {
   const db = fresh();
   const p = M.addTodo(db, { title: '父' });
@@ -416,24 +416,70 @@ t('回收站可单条彻底删除与清空', () => {
   M.clearTrash(db);
   assert.strictEqual(db.trash.length, 0);
 });
-t('操作日志最多保留 500 条', () => {
+t('运行日志：级别、上限与批量写入', () => {
   const db = fresh();
-  for (let i = 0; i < 510; i++) M.addLog(db, 'action', '第' + i + '条');
+  M.resetDiag();
+  for (let i = 0; i < M.LOG_LIMIT + 10; i++) M.diag(db, 'info', 'boot', '第' + i + '条');
   assert.strictEqual(db.logs.length, M.LOG_LIMIT);
-  assert.strictEqual(db.logs[db.logs.length - 1].text, '第509条');
-  M.clearLogs(db);
+  assert.strictEqual(db.logs[db.logs.length - 1].text, '第' + (M.LOG_LIMIT + 9) + '条');
+  const n = M.diagMany(db, [
+    { lv: 'warn', src: 'store', text: '读取慢', extra: { ms: 120 } },
+    { lv: 'error', src: 'js', text: '页面报错' },
+    { lv: 'bogus', src: '', text: '' },
+  ]);
+  assert.strictEqual(n, 2, '空文本与非法级别应被丢弃');
+  const last = db.logs[db.logs.length - 1];
+  assert.strictEqual(last.lv, 'error');
+  assert.strictEqual(last.src, 'js');
+  assert.ok(last.tag, '每条应带当次启动标记');
+  assert.strictEqual(db.logs[db.logs.length - 2].extra.ms, 120);
+  assert.deepStrictEqual(M.diagList(db).map((x) => x.text), db.logs.map((x) => x.text), '读出来是时间正序');
+  M.diagClear(db);
   assert.strictEqual(db.logs.length, 0);
 });
-ta('回收站与日志会落盘并读回', async () => {
+t('运行日志：只留最近两周', () => {
+  const db = fresh();
+  M.resetDiag();
+  db.logs = [
+    { id: 'old', at: Date.now() - 20 * DAY, lv: 'info', src: 'boot', text: '二十天前', tag: 'a' },
+    { id: 'edge', at: Date.now() - 13 * DAY, lv: 'info', src: 'boot', text: '十三天前', tag: 'a' },
+  ];
+  assert.strictEqual(M.pruneLogs(db), 1, '超过两周的应被删掉');
+  assert.strictEqual(db.logs.length, 1);
+  assert.strictEqual(db.logs[0].text, '十三天前');
+  M.diag(db, 'info', 'boot', '今天');
+  assert.strictEqual(db.logs.length, 2);
+  const raw = fresh();
+  raw.logs = [{ id: 'x', at: Date.now() - 30 * DAY, lv: 'info', src: 'boot', text: '一个月前', tag: 'b' }];
+  assert.strictEqual(M.normalize(raw).logs.length, 0, '归一化时也会按两周裁一次');
+});
+t('运行日志：异常条数有预算，防止写盘失败时刷屏', () => {
+  const db = fresh();
+  M.resetDiag();
+  for (let i = 0; i < 30; i++) M.diag(db, 'error', 'store', '写入失败 ' + i);
+  assert.strictEqual(db.logs.filter((x) => x.lv === 'error').length, 12);
+  M.resetDiag();
+  M.diag(db, 'error', 'store', '新一轮启动');
+  assert.strictEqual(db.logs.filter((x) => x.lv === 'error').length, 13, '新会话重新计数');
+});
+t('运行日志：旧格式（无 lv）在归一化时被丢弃', () => {
+  const raw = fresh();
+  raw.logs = [{ id: 'x', at: 1, kind: 'action', text: '老的操作流水' }];
+  const db = M.normalize(raw);
+  assert.strictEqual(db.logs.length, 0);
+});
+ta('回收站与运行日志会落盘并读回', async () => {
   mem._map.clear();
   const db = fresh();
   const t1 = M.addTodo(db, { title: '落盘测试' });
   M.removeTodo(db, t1.id);
-  M.addLog(db, 'io', '删除待办：落盘测试');
+  M.resetDiag();
+  M.diag(db, 'info', 'boot', '启动完成', { ms: 42 });
   await S.flush();
-  const back = await S.load();
+  const back = M.normalize(await S.load());
   assert.strictEqual(back.trash.length, 1);
   assert.strictEqual(back.logs.length, 1);
+  assert.strictEqual(back.logs[0].extra.ms, 42);
 });
 
 console.log('\n[9] 存储分片');

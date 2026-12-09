@@ -541,9 +541,10 @@ function startStatic() {
   check('快捷计时只剩三项', (await count('[data-act="pf:quick"]')) === 3 && (await text()).indexOf('小部件') < 0 && (await text()).indexOf('NFC') < 0);
   check('没有会员入口', !(await has('[data-act="pf:vip"]')) && (await text()).indexOf('会员') < 0);
   await shot('14-profile.png');
-  check('我的页有日志与回收站入口',
+  check('我的页有运行日志与回收站入口',
     (await js('!!document.querySelector(\'[data-act="pf:go"][data-arg="logs"]\')')) &&
     (await js('!!document.querySelector(\'[data-act="pf:go"][data-arg="trash"]\')')));
+  check('入口文案改成运行日志', (await text()).indexOf('运行日志') >= 0 && (await text()).indexOf('本机操作记录') < 0);
   check('我的页有导出快捷入口', (await js('!!document.querySelector(\'[data-act="dm:export"]\')')));
   await act('pf:go', 'lanSync');
   check('局域网同步页接回', (await js('TJ.state.page')) === 'lanSync' && await has('[data-act="lan:toggle"]'));
@@ -572,8 +573,21 @@ function startStatic() {
   await shot('15-data-manage.png');
   await act('page:back');
   await act('pf:go', 'logs');
-  check('日志页列出操作记录', (await js('TJ.db.logs.length')) > 0 && await has('.lg-item'));
+  check('运行日志页标题正确', (await text()).indexOf('运行日志') >= 0 && (await text()).indexOf('启动的耗时') >= 0);
+  check('日志页写明只留两周', (await text()).indexOf('两周') >= 0);
+  const lgBoot = await js('TJ.db.logs.filter(function(x){return x.src==="boot"}).length');
+  check('启动过程有记录', lgBoot >= 2 && await has('.lg-sess'), 'boot 条目 ' + lgBoot);
+  check('启动记录带耗时', (await js('TJ.db.logs.filter(function(x){return x.text==="启动完成"})[0].extra.ms')) >= 0);
+  check('读取分片数有记录', (await js('TJ.db.logs.filter(function(x){return x.text.indexOf("读取完成")===0})[0].text')).indexOf('分片') >= 0);
+  check('日志按启动分组', (await count('.lg-sess')) === (await js('(function(){var s=new Set();TJ.db.logs.forEach(function(x){s.add(x.tag)});return s.size})()')));
+  await js('TJ.diag("warn","store","冒烟提醒")');
+  await js('TJ.diag("error","js","冒烟异常")');
+  await js('TJ.render()');
+  check('提醒与异常能落库并显示', (await js('TJ.db.logs.filter(function(x){return x.lv==="error"}).length')) >= 1 &&
+    (await js('!!document.querySelector(".lg-item.lv-error")')));
+  check('异常徽标带错误色', (await js('!!document.querySelector(".tr-badge.err")')));
   await shot('17-logs.png');
+  check('日志页有复制按钮', (await js('!!document.querySelector(\'[data-act="lg:copy"]\')')));
   await act('lg:clear');
   await act('dlg:yes');
   check('清空日志后归零', (await js('TJ.db.logs.length')) === 0);
@@ -623,6 +637,7 @@ function startStatic() {
   await act('page:back');
   await act('pf:go', 'about');
   check('关于页', (await text()).indexOf('关于') >= 0);
+  check('关于页品牌名是每日计划', (await text()).indexOf('每日计划') >= 0 && (await text()).indexOf('复刻版') < 0);
   check('关于页有版本卡', await has('.ab-card') && (await text()).indexOf('版本') >= 0);
   check('关于页有检查更新与 GitHub 两个入口',
     (await js('!!document.querySelector(\'[data-act="upd:check"]\')')) &&
