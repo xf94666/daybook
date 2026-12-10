@@ -297,10 +297,67 @@
   function evById(db, id) { return (db.events || []).find((e) => e.id === id) || null; }
   function evEnd(e, nowMs) { return e.end || (e.status === 'running' ? (nowMs || Date.now()) : e.start); }
   function evDuration(e, nowMs) { return Math.max(0, evEnd(e, nowMs) - e.start); }
+
+  /** 长按操作面板的摘要区：累计次数/累计时长/本周完成/最近 7 天强度/连续记录天数 */
+  function dashStats(db, now) {
+    const t0 = now || Date.now();
+    const today0 = startOfDay(t0);
+    const buckets = {};
+    let totalCount = 0, totalMs = 0;
+    (db.events || []).forEach((e) => {
+      if (!e || typeof e.start !== 'number') return;
+      const d = evDuration(e, t0);
+      if (d <= 0) return;
+      totalCount++;
+      totalMs += d;
+      const k = dayKey(e.start);
+      buckets[k] = (buckets[k] || 0) + d;
+    });
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const k = dayKey(today0 - i * DAY);
+      days.push({ day: k, ms: buckets[k] || 0 });
+    }
+    const w0 = weekStart(t0);
+    const doneThisWeek = (db.todos || []).filter(
+      (x) => x && x.status === 'done' && (x.doneAt || 0) >= w0 && (x.doneAt || 0) < t0 + DAY).length;
+    let streak = 0;
+    for (let i = 0; i < 365; i++) {
+      const k = dayKey(today0 - i * DAY);
+      if (buckets[k] > 0) streak++;
+      else if (i > 0) break;   // 今天还没记录不算断，昨天断才算
+    }
+    const weekMs = days.reduce((s, x) => s + x.ms, 0);
+    const maxMs = days.reduce((s, x) => Math.max(s, x.ms), 0);
+    return {
+      totalCount: totalCount, totalMs: totalMs, weekMs: weekMs, maxMs: maxMs,
+      doneThisWeek: doneThisWeek, streak: streak, days: days,
+    };
+  }
+  /** 当天可见的事件：跨零点的记录会按自然日切成片段，返回的是副本（start/end 已裁剪） */
   function eventsOfDay(db, day, nowMs) {
     const from = typeof day === 'string' ? parseDay(day) : startOfDay(day);
-    return (db.events || []).filter((e) => e.start >= from && e.start < from + DAY)
-      .sort((a, b) => a.start - b.start);
+    const to = from + DAY;
+    const out = [];
+    (db.events || []).forEach((e) => {
+      if (!e || typeof e.start !== 'number') return;
+      const en = evEnd(e, nowMs);
+      if (en <= from || e.start >= to) {
+        return;
+      }
+      const s = Math.max(e.start, from), t = Math.min(en, to);
+      if (t > s) {
+        out.push(Object.assign({}, e, {
+          start: s, end: t,
+          _clipHead: e.start < from, _clipTail: en > to,
+          _realStart: e.start, _realEnd: en,
+        }));
+      } else if (en === e.start && e.start >= from && e.start < to) {
+        // 还没开始、也没有时长的事件：原样留在它开始的那天
+        out.push(Object.assign({}, e));
+      }
+    });
+    return out.sort((a, b) => a.start - b.start);
   }
   function eventsInRange(db, from, to, nowMs) {
     return (db.events || []).filter((e) => {
@@ -906,7 +963,7 @@
     catColor: catColor, catFamily: catFamily, catFlat: catFlat,
     addCat: addCat, updateCat: updateCat, removeCat: removeCat, moveCat: moveCat,
     tagById: tagById, tagName: tagName, addTag: addTag, updateTag: updateTag, removeTag: removeTag,
-    evById: evById, evEnd: evEnd, evDuration: evDuration,
+    evById: evById, evEnd: evEnd, evDuration: evDuration, dashStats: dashStats,
     eventsOfDay: eventsOfDay, eventsInRange: eventsInRange, clip: clip,
     gapsOfRange: gapsOfRange, runningEvent: runningEvent, lastEndBefore: lastEndBefore,
     addEvent: addEvent, startEvent: startEvent, finishEvent: finishEvent,

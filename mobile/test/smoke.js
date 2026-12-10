@@ -184,6 +184,27 @@ function startStatic() {
   await act('tl:view', 'axis');
   check('回到积木时间线', await has('.tlf-flow'));
 
+  // 跨零点：一条记录要按自然日切成两段，各自显示到 24:00 / 从 00:00 开始
+  const crossId = await js('(function(){var f=PlanModel.parseDay(TJ.state.day);' +
+    'var e=PlanModel.addEvent(TJ.db,{start:f+22*3600000+36*60000,end:f+PlanModel.DAY+43*60000});TJ.render();return e.id})()');
+  const seg1 = await js('(function(){var evs=PlanModel.eventsOfDay(TJ.db,TJ.state.day);' +
+    'var x=evs.filter(function(e){return e.id===' + JSON.stringify(crossId) + '})[0];' +
+    'return {s:x.start,e:x.end,tail:x._clipTail,ms:PlanModel.evDuration(x)}})()');
+  check('当天片段从 22:36 切到 24:00', seg1.tail === true && seg1.ms === 84 * 60000, JSON.stringify(seg1));
+  check('时间线把结束时间写成 24:00', (await text()).indexOf('24:00') >= 0);
+  await shot('01a-timeline-cross-day-head.png');
+  await js('(function(){var d=PlanModel.parseDay(TJ.state.day)+PlanModel.DAY;TJ.state.day=PlanModel.dayKey(d);TJ.render();return true})()');
+  const seg2 = await js('(function(){var evs=PlanModel.eventsOfDay(TJ.db,TJ.state.day);' +
+    'var x=evs.filter(function(e){return e.id===' + JSON.stringify(crossId) + '})[0];' +
+    'return {head:x._clipHead,s:x.start,ms:PlanModel.evDuration(x)}})()');
+  check('次日出现 00:00 起的续段', seg2.head === true && seg2.ms === 43 * 60000, JSON.stringify(seg2));
+  check('次日页面显示 00:00 和 00:43', (await text()).indexOf('00:00') >= 0 && (await text()).indexOf('00:43') >= 0);
+  await shot('01b-timeline-cross-day.png');
+  await js('(function(){var d=PlanModel.parseDay(TJ.state.day)-PlanModel.DAY;TJ.state.day=PlanModel.dayKey(d);' +
+    'TJ.db.events=TJ.db.events.filter(function(x){return x.id!==' + JSON.stringify(crossId) + '});' +
+    'PlanStore.saveAll(TJ.db);TJ.render();return true})()');
+  check('删掉测试用的跨天记录', (await js('TJ.db.events.filter(function(e){return e.id===' + JSON.stringify(crossId) + '}).length')) === 0);
+
   console.log('\n[2] 添加事件');
   const tNow = await js('Date.now()');
   await act('tl:add');
@@ -356,7 +377,22 @@ function startStatic() {
   check('清空时间回到 24:00', (await js('TJ.td.dueTime')) === null && (await js('document.getElementById("tdTimeBtn").textContent')) === '24:00');
   await act('td:date', 'today');
   check('添加面板底部左继续右添加', (await js('Array.from(document.querySelectorAll(".sheet-foot .btn")).map(function(x){return x.textContent}).join("|")')) === '继续添加|添加');
+  check('待办面板是居中卡片', await has('.tdsheet.tdcard'));
+  check('卡片水平居中且不贴底', await js('(function(){var r=document.getElementById("sheet").getBoundingClientRect();' +
+    'return Math.abs((r.left+r.right)/2 - innerWidth/2) <= 2 && r.bottom < innerHeight - 8})()'));
+  check('卡片顶部有 ✓ 保存与 ✕ 关闭', await js('!!document.querySelector(\'.hd-act .ok[data-act="td:save"]\')') &&
+    (await js('!!document.querySelector(\'.hd-act .x[data-act="sheet:close"]\')')));
+  check('底部按钮在滚动内容里', await js('!!document.querySelector(".sheet-body .sheet-foot")'));
+  check('卡片内容区可滚动', (await js('getComputedStyle(document.querySelector(".sheet-body")).overflowY')) === 'auto');
   await shot('08a-todo-add.png');
+  for (let i = 0; i < 6; i++) await act('td:kid:add');
+  check('长内容时内容区真的溢出', await js('(function(){var b=document.querySelector(".sheet-body");return b.scrollHeight > b.clientHeight + 4})()'));
+  await js('(function(){var k=document.querySelectorAll(".td-kid-in");k[k.length-1].focus();return true})()');
+  await sleep(620);
+  check('聚焦靠下的输入框会自动滚进可视区', await js('(function(){var b=document.querySelector(".sheet-body");var el=document.activeElement;' +
+    'if(!el||el.tagName!=="INPUT")return false;var r=el.getBoundingClientRect(),x=b.getBoundingClientRect();' +
+    'return r.top>=x.top-1&&r.bottom<=x.bottom+1})()'));
+  await shot('08a2-todo-card-scroll.png');
   const beforeContinue = await js('TJ.db.todos.length');
   await js('(function(){var i=document.getElementById("tdTitle");i.value="继续添加测试";i.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
   await act('td:save:continue');
@@ -399,6 +435,13 @@ function startStatic() {
   check('长按弹出操作条', await has('.qbar'));
   check('操作条含上移下移换分组', qbTxt.indexOf('上移') >= 0 && qbTxt.indexOf('下移') >= 0 && qbTxt.indexOf('换分组') >= 0);
   check('操作条含子待办入口', qbTxt.indexOf('子待办') >= 0);
+  check('操作面板升级为浮起卡片', await has('.qbar.qb2'));
+  check('面板有统计摘要区', (await text()).indexOf('周热力图') >= 0 && (await text()).indexOf('累计次数') >= 0);
+  check('摘要带本周完成与连续天数口径', (await text()).indexOf('本周完成') >= 0);
+  check('热力图正好 7 个点', (await js('document.querySelectorAll(".qb2-dot").length')) === 7);
+  check('删除是红色主操作', await js('!!document.querySelector(".qb2-main.danger[data-act=\'td:menu:del\']")'));
+  check('本机浏览器支持毛玻璃或有降级', await js('(function(){var s=document.querySelector(".qbar.qb2");' +
+    'var bg=getComputedStyle(s).backgroundColor;return bg.indexOf("rgba") >= 0 || bg.indexOf("rgb") >= 0})()'));
   check('父级操作条不显示放弃（避免误伤子项）', (await js('document.querySelectorAll(\'[data-act="td:qabandon"]\').length')) === 0);
   const qbarPos = await js('(function(){var s=document.getElementById("sheet");var r=s.getBoundingClientRect();' +
     'return {cx:Math.round(r.left+r.width/2),cy:Math.round(r.top+r.height/2),vw:innerWidth,vh:innerHeight}})()');

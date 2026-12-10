@@ -210,7 +210,7 @@
           '<input type="file" accept="image/*" multiple class="td-ph-input" data-chg="td:photo:file"></label>') +
       '</div>';
   }
-  function todoSheet(td, full) {
+  function todoSheet(td, full, noFocus) {
     const db = TJ.db;
     TJ.td = blankTodo(td || {});
     const t = TJ.td;
@@ -237,7 +237,9 @@
       '<div class="td-datechips">' + chip('today', '今天') + chip('none', '无日期') + chip('due', '截止日期') + '</div>' + dueInput + '</div>';
 
     TJ.openSheet('<div class="sheet-head"><span>' + title + '</span>' +
-      '<button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
+      '<div class="hd-act">' +
+      '<button class="ok" data-act="td:save" title="保存">' + TJ.icon('check', 20) + '</button>' +
+      '<button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div></div>' +
       '<div class="sheet-body td-panel' + (full ? ' full' : '') + '">' +
       '<label class="td-label" for="tdTitle">标题</label>' +
       '<input id="tdTitle" class="td-in title" value="' + TJ.esc(t.title) + '" maxlength="200" autocomplete="off">' +
@@ -248,8 +250,9 @@
       '<button class="tool" data-act="td:group">' + TJ.icon('folder', 16) + '<span>' + TJ.esc(groupName(t.groupId)) + '</span></button>' +
       (canGiveUp ? '<button class="tool' + (t.status === 'abandoned' ? ' on' : '') + '" data-act="td:sheet:abandon" data-arg="' + t.id + '">' +
         TJ.icon(t.status === 'abandoned' ? 'check' : 'flag', 16) + '<span>' + (t.status === 'abandoned' ? '恢复' : '放弃') + '</span></button>' : '') +
-      '</div>' + (child ? '' : kidRows(t)) + '</div>' + dateBlock + foot,
-    { cls: 'tdsheet' + (full ? ' fullsheet' : ''), onMount: function (el) {
+      '</div>' + (child ? '' : kidRows(t)) + dateBlock + foot + '</div>',
+    { cls: 'tdsheet tdcard' + (full ? ' fullsheet' : ''), onMount: function (el) {
+      if (noFocus) return;
       const i = TJ.$('#tdTitle', el);
       if (i) { i.focus(); try { i.setSelectionRange(0, 0); } catch (e) { } }
     } });
@@ -302,10 +305,14 @@
     if (close) TJ.closeSheet();
     return saved;
   }
-  /** 只存图片/子待办这类面板内改动，不写库 */
+  /** 只存图片/子待办这类面板内改动，不写库；重绘后把滚动位置放回去，不跳回顶部 */
   function redrawSheet() {
     syncTodoInputs();
-    todoSheet(TJ.td, false);
+    const box = TJ.$('.sheet-body');
+    const top = box ? box.scrollTop : 0;
+    todoSheet(TJ.td, false, true);
+    const nb = TJ.$('.sheet-body');
+    if (nb && top) nb.scrollTop = top;
   }
   TJ.ACT['td:photo:file'] = (v, el) => {
     const files = Array.prototype.slice.call((el && el.files) || [])
@@ -572,28 +579,48 @@
   TJ.ACT['td:gmenu:del'] = (arg) => {
     TJ.confirm('删除该分组？分组内的待办会回到未分组', () => { M.removeTodoGroup(TJ.db, arg); TJ.render(); }, '删除');
   };
-  // 长按 → 操作条：不进编辑模式，点一下就能上下交换位置或换分组
+  // 长按 → 操作面板：标题 + 快捷图标 + 三个主操作 + 统计摘要（借原版那种浮起的卡片形态）
   function quickBar(id) {
     const t = M.todoById(TJ.db, id);
     if (!t) return;
     TJ.state.qbId = id;
     const kids = M.todoChildren(TJ.db, id);
-    const btn = (act, ico, label, arg) => '<button class="qb" data-act="' + act + '" data-arg="' + arg + '">' +
-      TJ.icon(ico, 20) + '<span>' + label + '</span></button>';
-    TJ.openSheet('<div class="qb-head"><span>' + TJ.esc(t.title || '待办') + '</span>' +
+    const st = M.dashStats(TJ.db);
+    const ico = (act, name, label, arg) => '<button class="qb2-ico" data-act="' + act + '" data-arg="' + arg + '">' +
+      TJ.icon(name, 20) + '<span>' + label + '</span></button>';
+    const main = (act, cls, label, arg) => '<button class="qb2-main' + cls + '" data-act="' + act + '" data-arg="' + arg + '">' + label + '</button>';
+    const maxMs = Math.max(1, st.maxMs || 1);
+    const dots = st.days.map((d) => {
+      const lv = d.ms <= 0 ? 0 : Math.min(4, Math.ceil(d.ms / maxMs * 4));
+      return '<i class="qb2-dot lv' + lv + '" title="' + TJ.esc(d.day) + '"></i>';
+    }).join('');
+    const hours = Math.floor(st.totalMs / 3600000);
+    const mins = Math.round((st.totalMs % 3600000) / 60000);
+    TJ.openSheet(
+      '<div class="qb2-head"><span>' + TJ.esc(t.title || '待办') + '</span>' +
       '<button class="x" data-act="qb:close">' + TJ.icon('close', 20) + '</button></div>' +
-      '<div class="qb-grid">' +
-      btn('td:move', 'up', '上移', id + '|-1') +
-      btn('td:move', 'down', '下移', id + '|1') +
-      btn('td:movegroup', 'folder', '换分组', id) +
-      btn('td:menu:edit', 'edit', '编辑', id) +
-      (t.parentId ? '' : btn('td:child:new', 'plus', '子待办', id)) +
-      (kids.length ? btn('td:child:batch', 'all', '批量', id) : '') +
-      (kids.length ? ''
-        : btn('td:qabandon', t.status === 'abandoned' ? 'check' : 'flag',
-          t.status === 'abandoned' ? '恢复' : '放弃', id)) +
-      btn('td:menu:del', 'trash', '删除', id) +
-      '</div>', { cls: 'center qbar' });
+      '<div class="qb2-icos">' +
+      ico('td:menu:edit', 'edit', '编辑', id) +
+      ico('td:movegroup', 'folder', '换分组', id) +
+      (t.parentId ? '' : ico('td:child:new', 'plus', '子待办', id)) +
+      (kids.length ? ico('td:child:batch', 'all', '批量', id)
+        : ico('td:qabandon', t.status === 'abandoned' ? 'check' : 'flag', t.status === 'abandoned' ? '恢复' : '放弃', id)) +
+      '</div>' +
+      '<div class="qb2-mainrow">' +
+      main('td:move', '', '上移', id + '|-1') +
+      main('td:move', '', '下移', id + '|1') +
+      main('td:menu:del', ' danger', '删除', id) +
+      '</div>' +
+      '<div class="qb2-card">' +
+      '<div class="qb2-heat"><span>周热力图</span><div class="qb2-dots">' + dots + '</div></div>' +
+      '<div class="qb2-nums">' +
+      '<div class="qb2-n"><b>' + st.totalCount + '</b><span>累计次数</span></div>' +
+      '<div class="qb2-n"><b>' + hours + '</b><span>小时</span><b>' + mins + '</b><span>分钟</span></div>' +
+      '</div>' +
+      '<div class="qb2-note">本周完成 ' + st.doneThisWeek + ' 项' +
+      (st.streak ? ' · 连续记录 ' + st.streak + ' 天' : '') + '</div>' +
+      '</div>',
+      { cls: 'center qbar qb2' });
   }
   TJ.ACT['qb:close'] = () => { TJ.state.qbId = null; TJ.closeSheet(); };
   TJ.ACT['td:qabandon'] = (arg) => {

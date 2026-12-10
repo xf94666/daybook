@@ -87,6 +87,50 @@ t('完成计时后自动生成下一条未开始事件', () => {
   assert.strictEqual(next.status, 'todo');
   assert.strictEqual(next.start, now);
 });
+console.log('\n[3.5] 跨天切分');
+t('跨零点的记录按自然日切成两段', () => {
+  const db = fresh();
+  const start = base + 22 * 3600000 + 36 * 60000;      // 12-07 22:36
+  const end = base + DAY + 43 * 60000;                 // 12-08 00:43
+  const e = M.addEvent(db, { start: start, end: end });
+  const d1 = M.eventsOfDay(db, D);
+  assert.strictEqual(d1.length, 1);
+  assert.strictEqual(d1[0].id, e.id);
+  assert.strictEqual(d1[0].start, start);
+  assert.strictEqual(d1[0].end, base + DAY, '第一段切到 24:00');
+  assert.strictEqual(d1[0]._clipTail, true);
+  assert.strictEqual(M.evDuration(d1[0]), 84 * 60000, '当天只算 1 小时 24 分');
+  const d2 = M.eventsOfDay(db, M.dayKey(base + DAY));
+  assert.strictEqual(d2.length, 1);
+  assert.strictEqual(d2[0].start, base + DAY, '第二段从 00:00 开始');
+  assert.strictEqual(d2[0].end, end);
+  assert.strictEqual(d2[0]._clipHead, true);
+  assert.strictEqual(M.evDuration(d2[0]), 43 * 60000);
+  assert.strictEqual(db.events.length, 1, '库里仍然只有一条原始记录');
+  assert.strictEqual(db.events[0].start, start, '原始记录没有被改写');
+});
+t('进行中的记录跨天后出现在第二天', () => {
+  const db = fresh();
+  const e = M.addEvent(db, { start: base + 23 * 3600000 });
+  e.status = 'running'; e.end = null;
+  const now = base + DAY + 30 * 60000;
+  const d1 = M.eventsOfDay(db, D, now);
+  assert.strictEqual(d1[0].end, base + DAY, '第一天截止到 24:00');
+  const d2 = M.eventsOfDay(db, M.dayKey(base + DAY), now);
+  assert.strictEqual(d2.length, 1);
+  assert.strictEqual(d2[0].start, base + DAY);
+  assert.strictEqual(d2[0].end, now);
+  assert.strictEqual(M.evDuration(d2[0]), 30 * 60000);
+});
+t('跨天切分后两天之和等于原始时长', () => {
+  const db = fresh();
+  const start = base + 21 * 3600000, end = base + DAY + 2 * 3600000;
+  M.addEvent(db, { start: start, end: end });
+  const a = M.eventsOfDay(db, D)[0];
+  const b = M.eventsOfDay(db, M.dayKey(base + DAY))[0];
+  assert.strictEqual(M.evDuration(a) + M.evDuration(b), end - start);
+});
+
 t('无间隙计时：下一条直接进入计时中', () => {
   const db = fresh();
   db.settings.gapless = true;
@@ -480,6 +524,37 @@ ta('回收站与运行日志会落盘并读回', async () => {
   assert.strictEqual(back.trash.length, 1);
   assert.strictEqual(back.logs.length, 1);
   assert.strictEqual(back.logs[0].extra.ms, 42);
+});
+
+console.log('\n[8.5] 长按面板摘要');
+t('摘要算出次数、时长、本周完成、7 天强度与连续天数', () => {
+  const db = fresh();
+  const now = base + 20 * 3600000;
+  M.addEvent(db, { start: now - 2 * 3600000, end: now - 3600000 });
+  M.addEvent(db, { start: now - 3 * 3600000, end: now - 2 * 3600000 });
+  M.addEvent(db, { start: now - 2 * DAY + 3600000, end: now - 2 * DAY + 3600000 + 90 * 60000 });
+  const a = M.addTodo(db, { title: 'A' });
+  a.status = 'done'; a.doneAt = now - 3600000;
+  const b = M.addTodo(db, { title: 'B' });
+  b.status = 'done'; b.doneAt = now - 10 * DAY;
+  const st = M.dashStats(db, now);
+  assert.strictEqual(st.totalCount, 3);
+  assert.strictEqual(st.totalMs, 2 * 3600000 + 90 * 60000);
+  assert.strictEqual(st.days.length, 7, '热力图固定 7 天');
+  assert.strictEqual(st.days[6].ms, 2 * 3600000, '今天两段共 2 小时');
+  assert.strictEqual(st.days[4].ms, 90 * 60000, '前天 1.5 小时');
+  assert.strictEqual(st.doneThisWeek, 1, '本周只算今天完成的那条');
+  assert.strictEqual(st.streak, 1, '昨天没记录，连续数从今天断开');
+  M.addEvent(db, { start: now - DAY + 2 * 3600000, end: now - DAY + 3 * 3600000 });
+  assert.strictEqual(M.dashStats(db, now).streak, 3, '补上昨天就连成今天、昨天、前天 3 天');
+});
+t('摘要对空库返回零值', () => {
+  const st = M.dashStats(fresh(), base + 20 * 3600000);
+  assert.strictEqual(st.totalCount, 0);
+  assert.strictEqual(st.totalMs, 0);
+  assert.strictEqual(st.doneThisWeek, 0);
+  assert.strictEqual(st.streak, 0);
+  assert.strictEqual(st.maxMs, 0);
 });
 
 console.log('\n[9] 存储分片');

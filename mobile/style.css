@@ -403,15 +403,43 @@ textarea { resize: none; }
 .td-kid-del { width: 26px; height: 26px; flex: none; color: var(--dim); display: flex; align-items: center; justify-content: center; }
 .td-kid-add { width: 100%; height: 38px; margin-top: 8px; border-radius: 10px; background: var(--chip); color: var(--sub); font-size: 13px; }
 
-/* 长按操作条（屏幕正中弹窗：水平 + 垂直都居中） */
+/* 长按操作面板（屏幕正中浮起的毛玻璃卡片） */
 .sheet.qbar { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; border-radius: 16px; }
-.qb-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; }
-.qb-head span { flex: 1; font-weight: 600; font-size: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.qb-head .x { width: 30px; height: 30px; border-radius: 50%; color: var(--sub); display: flex; align-items: center; justify-content: center; }
-.qb-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 6px 14px 14px; }
-.qb { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px;
-  padding: 12px 4px; border-radius: 12px; background: var(--chip); color: var(--text); font-size: 12px; }
-.qb:active { background: var(--primary-soft); color: var(--primary); }
+.sheet.qbar.qb2 { width: calc(100% - 32px); max-width: 440px; border-radius: 20px; padding-bottom: 14px;
+  background: rgba(255, 255, 255, .86);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3); backdrop-filter: blur(24px) saturate(1.3);
+  border: 1px solid rgba(255, 255, 255, .7); box-shadow: 0 18px 48px rgba(20, 26, 40, .28); }
+html[data-theme="dark"] .sheet.qbar.qb2 { background: rgba(30, 34, 40, .86); border-color: rgba(255, 255, 255, .08);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .55); }
+/* 老系统 WebView 没有 backdrop-filter，退回不透明卡片，否则会是一块死白 */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .sheet.qbar.qb2 { background: var(--card); }
+  html[data-theme="dark"] .sheet.qbar.qb2 { background: var(--card); }
+}
+.qb2-head { display: flex; align-items: center; gap: 10px; padding: 14px 12px 4px 18px; }
+.qb2-head span { flex: 1; font-weight: 600; font-size: 17px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.qb2-head .x { width: 30px; height: 30px; border-radius: 50%; color: var(--sub); display: flex; align-items: center; justify-content: center; }
+.qb2-icos { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 2px 12px 10px; }
+.qb2-ico { flex: 0 0 64px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px 2px; border-radius: 10px; color: var(--sub); font-size: 11px; }
+.qb2-ico:active { background: var(--primary-soft); color: var(--primary); }
+.qb2-mainrow { display: flex; gap: 8px; padding: 2px 14px 10px; }
+.qb2-main { flex: 1; height: 42px; border-radius: 12px; background: var(--chip); color: var(--text); font-size: 14px; font-weight: 600; }
+.qb2-main.danger { background: rgba(230, 80, 70, .12); color: #d2463c; }
+.qb2-card { margin: 2px 14px 0; padding: 10px 12px 12px; border-radius: 14px; background: rgba(255, 255, 255, .55); }
+html[data-theme="dark"] .qb2-card { background: rgba(255, 255, 255, .06); }
+.qb2-heat { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--sub); }
+.qb2-dots { display: flex; gap: 6px; }
+.qb2-dot { width: 16px; height: 16px; border-radius: 50%; background: rgba(120, 130, 145, .16); }
+.qb2-dot.lv1 { background: rgba(76, 141, 248, .26); }
+.qb2-dot.lv2 { background: rgba(76, 141, 248, .45); }
+.qb2-dot.lv3 { background: rgba(76, 141, 248, .7); }
+.qb2-dot.lv4 { background: rgba(76, 141, 248, 1); }
+.qb2-nums { display: flex; align-items: baseline; gap: 20px; margin-top: 8px; }
+.qb2-n { display: flex; align-items: baseline; gap: 4px; }
+.qb2-n b { font-size: 24px; color: var(--primary); font-weight: 700; line-height: 1.1; }
+.qb2-n span { font-size: 11px; color: var(--sub); }
+.qb2-note { margin-top: 8px; font-size: 12px; color: var(--sub); }
 .td-empty { font-size: 13px; color: var(--dim); padding: 8px 0 12px; }
 .td-board { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 12px; }
 .td-col { width: 220px; flex: none; background: var(--card); border-radius: 14px; padding: 10px 12px; }
@@ -453,6 +481,20 @@ textarea { resize: none; }
 .tdsheet .sheet-foot { padding: 8px 14px 10px; }
 .tdsheet .sheet-foot .btn.ghost { background: var(--chip); color: var(--text); }
 @media (max-height: 520px) { .tdsheet { max-height: 100%; } }
+
+/* ── 居中卡片式待办弹窗：顶部 ✓/✕，内容连同底部按钮一起滚动 ── */
+.sheet.tdcard { width: calc(100% - 28px); max-width: 460px; max-height: 86vh;
+  border-radius: 22px; align-self: center; position: relative; left: auto; top: auto; transform: none; }
+.tdcard .sheet-head { padding: 13px 10px 6px 18px; font-size: 17px; border-bottom: 0; }
+.tdcard .hd-act { display: flex; align-items: center; gap: 2px; }
+.tdcard .hd-act .ok { width: 36px; height: 36px; border-radius: 10px; color: var(--primary);
+  display: inline-flex; align-items: center; justify-content: center; }
+.tdcard .hd-act .ok:active { background: var(--primary-soft); }
+.tdcard .sheet-body { padding: 0 18px 0; }
+.tdcard .sheet-foot { margin: 12px -18px 0; }
+.tdcard .td-datebar { margin: 0 -18px; }
+.tdcard .td-datebar .td-datechips { flex: 1; }
+.tdcard .sheet-body::after { content: ''; display: block; height: 6px; }
 
 .td-block { border-top: 1px solid var(--line); }
 .td-block:first-child { border-top: 0; }

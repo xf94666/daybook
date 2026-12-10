@@ -438,6 +438,26 @@
 
   // ── 事件委托 ──
   TJ.bind = function () {
+    // 卡片里的输入框被软键盘顶住时，自动把那一行滚到可视区
+    const sheetEl = TJ.$('#sheet');
+    if (sheetEl && !sheetEl.dataset.focusBound) {
+      sheetEl.dataset.focusBound = '1';
+      sheetEl.addEventListener('focusin', (e) => {
+        const el = e.target;
+        if (!el || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || '')) return;
+        const toCenter = () => {
+          const box = el.closest('.sheet-body');
+          if (!box) return;
+          const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+          if (r.top < b.top + 56 || r.bottom > b.bottom - 72) {
+            const top = box.scrollTop + (r.top - b.top) - 72;
+            try { box.scrollTo({ top: top, behavior: 'smooth' }); } catch (x) { box.scrollTop = top; }
+          }
+        };
+        setTimeout(toCenter, 60);
+        setTimeout(toCenter, 330);   // 等软键盘把可视区压小之后再校一次
+      });
+    }
     document.addEventListener('click', (e) => {
       if (TJ._longFired) { TJ._longFired = false; return; }
       const el = e.target.closest('[data-act]');

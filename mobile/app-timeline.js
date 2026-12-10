@@ -37,6 +37,12 @@
     }).join('');
   }
 
+  /** 跨天片段在当天结束的，结束时间显示 24:00 而不是 00:00 */
+  function endClock(ev) {
+    if (ev && ev._clipTail) return '24:00';
+    return M.fmtClock((ev && (ev.end || ev.start)) || 0);
+  }
+
   function evRow(ev) {
     const s = TJ.db.settings;
     const now = Date.now();
@@ -52,7 +58,7 @@
     const btn = st === 'todo' ? '<button class="ev-btn go" data-act="ev:start" data-arg="' + ev.id + '">开始</button>'
       : (st === 'running' ? '<button class="ev-btn stop" data-act="ev:finish" data-arg="' + ev.id + '">完成</button>' : '');
     return '<div class="ev' + (st === 'running' ? ' running' : '') + (s.compact ? ' compact' : '') + '">' +
-      '<div class="ev-time"><b>' + M.fmtClock(ev.start) + '</b><i>' + M.fmtClock(ev.end || ev.start) + '</i></div>' +
+      '<div class="ev-time"><b>' + M.fmtClock(ev.start) + '</b><i>' + endClock(ev) + '</i></div>' +
       '<div class="ev-dot"></div>' +
       '<div class="ev-card" data-act="ev:edit" data-arg="' + ev.id + '">' + catRibbon(ev) +
       '<div class="ev-main">' + title + status + (s.compact ? '' : tagChips(ev)) + note + '</div>' +
@@ -103,7 +109,7 @@
     const cat = ev.catId ? M.catName(TJ.db, ev.catId) : '';
     const color = ev.catId ? M.catColor(TJ.db, ev.catId) : '#A9AFBA';
     const tag = cat ? '<span class="tlf-tag" style="' + TJ.catStyle(color) + '">' + TJ.esc(cat) + '</span>' : '';
-    const range = M.fmtClock(ev.start) + (ev.end ? ' – ' + M.fmtClock(ev.end) : '');
+    const range = M.fmtClock(ev.start) + (ev.end ? ' – ' + endClock(ev) : '');
     let dur = '';
     if (st === 'running') dur = '<span class="tlf-live" data-live="' + ev.id + '">' + TJ.prettyDur(Math.max(0, M.evEnd(ev, now) - ev.start)) + '</span>';
     else if (st === 'done') dur = TJ.prettyDur(M.evDuration(ev, now));
@@ -111,7 +117,7 @@
       ? '<button class="tlf-act" data-act="ev:start" data-arg="' + ev.id + '">开始</button>'
       : (st === 'running' ? '<button class="tlf-act" data-act="ev:finish" data-arg="' + ev.id + '">完成</button>' : '');
     return '<div class="tlf-item' + (st === 'running' ? ' running' : '') + '">' +
-      '<div class="tlf-time"><b>' + M.fmtClock(ev.start) + '</b><i>' + (ev.end ? M.fmtClock(ev.end) : '') + '</i></div>' +
+      '<div class="tlf-time"><b>' + M.fmtClock(ev.start) + '</b><i>' + (ev.end ? endClock(ev) : '') + '</i></div>' +
       '<div class="tlf-rail"><span class="tlf-dot' + (st === 'todo' ? ' hollow' : '') + '"' + (st === 'todo' ? '' : ' style="background:' + color + '"') + '></span></div>' +
       '<div class="tlf-card" data-act="ev:edit" data-arg="' + ev.id + '">' +
       '<div class="tlf-head"><span class="tlf-title">' + TJ.esc(tt.title) + '</span><span class="tlf-right">' + dur + act + '</span></div>' +
