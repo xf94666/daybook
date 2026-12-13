@@ -328,15 +328,15 @@ function startStatic() {
   check('FAB 动作切换为新建待办', (await js('document.getElementById("fab").dataset.act')) === 'td:new');
   check('三个内置分组', (await text()).indexOf('未分组') >= 0 && (await text()).indexOf('已完成') >= 0 && (await text()).indexOf('已放弃') >= 0);
   await act('td:new');
-  check('待办面板打开', await has('.td-panel'));
-  await js('(function(){var i=document.querySelector(".td-in.title");i.value="冒烟待办";i.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  check('待办面板打开', await has('.tdlg-body'));
+  await js('(function(){var i=document.querySelector(".tdlg-title");i.value="冒烟待办";i.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
   await act('td:save');
   check('待办已落库', (await js('TJ.db.todos.length')) === 1);
   check('待办行渲染', (await text()).indexOf('冒烟待办') >= 0);
   await act('td:new');
   check('新建面板没有优先级入口', !(await has('[data-act="td:prio"]')));
-  check('新建面板有图片与子待办位', (await has('.td-ph-grid')) && (await has('[data-act="td:kid:add"]')));
-  check('新建面板底部只有分组工具', (await js('Array.from(document.querySelectorAll(".td-tools .tool")).length')) === 1);
+  check('新建面板有图片与子待办位', (await has('.tdlg-add-img')) && (await has('[data-act="td:kid:toggle"]')));
+  check('新建面板底部只有分组工具', (await js('Array.from(document.querySelectorAll(".tdlg-setbox [data-act=\\"td:group\\"]")).length')) === 1);
   await act('sheet:close');
   const tid = await js('TJ.db.todos[0].id');
   await act('td:toggle', tid);
@@ -366,7 +366,7 @@ function startStatic() {
   await act('tab:go', 'todo');
   await act('td:new');
   check('添加面板标题自动聚焦', (await js('document.activeElement && document.activeElement.id')) === 'tdTitle');
-  check('日期只有三个直白选项', (await js('Array.from(document.querySelectorAll(".td-datechip")).map(function(x){return x.textContent}).join("|")')) === '今天|无日期|截止日期');
+  check('日期只有三个直白选项', (await js('Array.from(document.querySelectorAll(".tdlg-chip")).map(function(x){return x.textContent}).join("|")')) === '今天|无日期|截止日期');
   await act('td:date', 'due');
   check('截止日期有时间可选', await has('#tdDue') && await has('#tdDueTime'));
   check('不选时间默认显示 24:00', (await js('(document.getElementById("tdTimeBtn")||{}).textContent || ""')) === '24:00');
@@ -376,22 +376,23 @@ function startStatic() {
   await js('(function(){var i=document.getElementById("tdDueTime");i.value="";i.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
   check('清空时间回到 24:00', (await js('TJ.td.dueTime')) === null && (await js('document.getElementById("tdTimeBtn").textContent')) === '24:00');
   await act('td:date', 'today');
-  check('添加面板底部左继续右添加', (await js('Array.from(document.querySelectorAll(".sheet-foot .btn")).map(function(x){return x.textContent}).join("|")')) === '继续添加|添加');
+  check('添加面板底部左继续右添加', (await js('Array.from(document.querySelectorAll(".tdlg-foot .tdlg-btn")).map(function(x){return x.textContent}).join("|")')) === '保存并继续添加|添加并关闭');
   check('待办面板是居中卡片', await has('.tdsheet.tdcard'));
   check('卡片水平居中且不贴底', await js('(function(){var r=document.getElementById("sheet").getBoundingClientRect();' +
     'return Math.abs((r.left+r.right)/2 - innerWidth/2) <= 2 && r.bottom < innerHeight - 8})()'));
-  check('卡片顶部有 ✓ 保存与 ✕ 关闭', await js('!!document.querySelector(\'.hd-act .ok[data-act="td:save"]\')') &&
-    (await js('!!document.querySelector(\'.hd-act .x[data-act="sheet:close"]\')')));
-  check('底部按钮固定在内容区之外', await js('!!document.querySelector(".tdcard > .sheet-foot") && !document.querySelector(".sheet-body .sheet-foot")'));
-  check('固定底栏始终可见', await js('(function(){var f=document.querySelector(".tdcard > .sheet-foot").getBoundingClientRect();' +
+  check('顶部只有关闭、保存只留在底部', await js('!document.querySelector(\'.hd-act .ok\')') &&
+    (await js('!!document.querySelector(\'.tdlg-head .x[data-act="sheet:close"]\')')));
+  check('底部按钮固定在内容区之外', await js('!!document.querySelector(".tdcard > .tdlg-foot") && !document.querySelector(".tdlg-body .tdlg-foot")'));
+  check('固定底栏始终可见', await js('(function(){var f=document.querySelector(".tdcard > .tdlg-foot").getBoundingClientRect();' +
     'var s=document.getElementById("sheet").getBoundingClientRect();return f.bottom <= s.bottom + 1 && f.height > 30})()'));
   check('卡片内容区可滚动', (await js('getComputedStyle(document.querySelector(".sheet-body")).overflowY')) === 'auto');
   await shot('08a-todo-add.png');
+  await act('td:kid:toggle');
   for (let i = 0; i < 6; i++) await act('td:kid:add');
-  check('长内容时内容区真的溢出', await js('(function(){var b=document.querySelector(".sheet-body");return b.scrollHeight > b.clientHeight + 4})()'));
-  await js('(function(){var k=document.querySelectorAll(".td-kid-in");k[k.length-1].focus();return true})()');
+  check('长内容时内容区真的溢出', await js('(function(){var b=document.querySelector(".tdlg-body");return b.scrollHeight > b.clientHeight + 4})()'));
+  await js('(function(){var k=document.querySelectorAll(".tdlg-kid-in");k[k.length-1].focus();return true})()');
   await sleep(620);
-  check('聚焦靠下的输入框会自动滚进可视区', await js('(function(){var b=document.querySelector(".sheet-body");var el=document.activeElement;' +
+  check('聚焦靠下的输入框会自动滚进可视区', await js('(function(){var b=document.querySelector(".tdlg-body");var el=document.activeElement;' +
     'if(!el||el.tagName!=="INPUT")return false;var r=el.getBoundingClientRect(),x=b.getBoundingClientRect();' +
     'return r.top>=x.top-1&&r.bottom<=x.bottom+1})()'));
   await shot('08a2-todo-card-scroll.png');
@@ -409,8 +410,8 @@ function startStatic() {
   check('父任务已创建', !!parentId);
   await act('td:child:new', parentId);
   check('子待办直接开在父级面板里', (await js('document.getElementById("tdTitle").value')) === '父任务');
-  check('自动补一行空白子待办', (await js('document.querySelectorAll(".td-kid-row").length')) === 1);
-  await js('(function(){var i=document.querySelector(".td-kid-in");i.value="子任务一";i.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
+  check('自动补一行空白子待办', (await js('document.querySelectorAll(".tdlg-kid").length')) === 1);
+  await js('(function(){var i=document.querySelector(".tdlg-kid-in");i.value="子任务一";i.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
   await act('td:save');
   const childId = await js('(function(){var t=TJ.db.todos.filter(function(x){return x.parentId===' + JSON.stringify(parentId) + '});return t.length?t[0].id:null})()');
   check('子任务已创建', !!childId);
@@ -422,10 +423,11 @@ function startStatic() {
 
   // 一条待办可以一次挂多个子待办
   await act('td:menu:edit', parentId);
+  await act('td:kid:toggle');
   await act('td:kid:add');
   await act('td:kid:add');
-  check('可同时挂多行子待办', (await js('document.querySelectorAll(".td-kid-row").length')) === 3);
-  await js('(function(){var a=document.querySelectorAll(".td-kid-in");' +
+  check('可同时挂多行子待办', (await js('document.querySelectorAll(".tdlg-kid").length')) === 3);
+  await js('(function(){var a=document.querySelectorAll(".tdlg-kid-in");' +
     'a[1].value="子任务二";a[1].dispatchEvent(new Event("change",{bubbles:true}));' +
     'a[2].value="子任务三";a[2].dispatchEvent(new Event("change",{bubbles:true}));return true})()');
   await act('td:save');
@@ -456,7 +458,7 @@ function startStatic() {
   await act('td:imenu', childId);
   check('子待办长按也有放弃', (await has('.qbar')) && (await text()).indexOf('放弃') >= 0);
   await act('sheet:close');
-  check('编辑面板里能加子待办', await js('(function(){TJ.ACT["td:menu:edit"](' + JSON.stringify(parentId) + ');var ok=document.querySelector(".td-kid-add")!==null;TJ.closeSheet();return ok})()'));
+  check('编辑面板里有子待办入口', await js('(function(){TJ.ACT["td:menu:edit"](' + JSON.stringify(parentId) + ');var ok=!!document.querySelector(\'[data-act="td:kid:toggle"]\');TJ.closeSheet();return ok})()'));
   check('待办图片字段就绪', (await js('Array.isArray(TJ.db.todos[0].photos)')) === true && (await js('typeof TJ.ACT["td:photo:file"]')) === 'function');
   await act('sheet:close');
   check('父级没有勾选框', (await js('!!document.querySelector(\'[data-act="td:open"][data-arg="' + parentId + '"] .td-check\')')) === false);
@@ -512,7 +514,7 @@ function startStatic() {
     'var dt=new DataTransfer();dt.items.add(new File([arr],"t.png",{type:"image/png"}));' +
     'inp.files=dt.files;inp.dispatchEvent(new Event("change",{bubbles:true}));return true})()');
   await sleep(600);
-  check('选图后进入面板预览', (await js('(TJ.td.photos||[]).length')) === 1 && (await has('.td-ph-box')));
+  check('选图后进入面板预览', (await js('(TJ.td.photos||[]).length')) === 1 && (await has('.tdlg-ph')));
   check('压缩结果是图片 dataURL', (await js('String((TJ.td.photos[0]||{}).data||"").slice(0,11)')) === 'data:image/');
   await act('td:save');
   const photoTodo = await js('(function(){var t=TJ.db.todos.filter(function(x){return x.title==="带图待办"});return t.length?t[t.length-1]:null})()');
@@ -533,7 +535,7 @@ function startStatic() {
   check('统一已完成包含完成项', (await text()).indexOf('父任务') >= 0);
   await shot('08c-today-data.png');
   await act('td:new:today');
-  check('今天页添加默认选中今天', (await js('(document.querySelector(".td-datechip.on")||{}).textContent || ""')) === '今天');
+  check('今天页添加默认选中今天', (await js('(document.querySelector(".tdlg-chip.on")||{}).textContent || ""')) === '今天');
   await js('(function(){var i=document.getElementById("tdTitle");i.value="今天默认日期";i.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
   await act('td:save');
   const todayNew = await js('(function(){var t=TJ.db.todos.filter(function(x){return x.title==="今天默认日期"});return t.length?t[t.length-1]:null})()');
