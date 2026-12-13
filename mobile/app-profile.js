@@ -8,6 +8,12 @@
     return '本机';
   }
 
+  /** 账户名：填过就用填的；没填先显示本机对外名，避免空白 */
+  TJ.accName = function () {
+    const n = String((TJ.db.meta && TJ.db.meta.accountName) || '').trim();
+    return n || deviceName();
+  };
+
   // ── 我的页 ──
   TJ.views.profile = {
     render: function () {
@@ -40,6 +46,7 @@
         TJ.rowHtml({ icon: TJ.icon('note', 18), title: '运行日志', sub: '启动耗时与异常，留最近两周', value: (db.logs || []).length + ' 条', act: 'pf:go', arg: 'logs' }) +
         '</div>' +
         '<div class="card"><div class="cd-h"><span>数据与同步</span></div>' +
+        TJ.rowHtml({ icon: TJ.icon('profile', 18), title: '账户', sub: '账户名会在局域网同步里显示给另一台设备', value: TJ.accName(), act: 'ac:open' }) +
         TJ.rowHtml({ icon: TJ.icon('link', 18), title: '局域网同步', sub: '同一 Wi-Fi 下和另一台设备互传', act: 'pf:go', arg: 'lanSync' }) +
         TJ.rowHtml({ icon: TJ.icon('archive', 18), title: '导出备份', sub: '导出到下载目录', act: 'dm:export' }) +
         TJ.rowHtml({ icon: TJ.icon('save', 18), title: '导入 / 恢复', sub: '从备份文件恢复', act: 'pf:go', arg: 'dataManage' }) +
@@ -64,8 +71,29 @@
       '<div class="fm-row"><label>邮箱</label><input id="pfMail" value="' + TJ.esc(db.meta.email || '') + '" placeholder="未填写邮箱"></div></div>' +
       '<div class="sheet-foot"><button class="btn primary" data-act="pf:name:ok">保存</button></div>', { cls: 'picker' });
   };
-  TJ.ACT['pf:name:ok'] = () => {
-    TJ.db.meta.nickname = (TJ.$('#pfNick') || {}).value || '';
+  /* 账户：目前只有账户名，先让同一个账户能在多台手机上用同一个身份，
+     这个名称同时是本机在局域网里的对外名字（另一台设备看到的就叫这个）。 */
+  TJ.ACT['ac:open'] = () => {
+    TJ.openSheet('<div class="sheet-head"><span>账户</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
+      '<div class="sheet-body">' +
+      '<div class="fm-row"><label>账户名</label><input id="acName" maxlength="16" value="' + TJ.esc(TJ.accName()) + '" placeholder="给这个账户起个名字"></div>' +
+      '<div class="dim pad">同一个账户可以在多台手机上用。这个名字会作为本机在局域网里的名字显示给另一台设备，也是备份文件名的前缀。最多 16 个字。</div>' +
+      '</div><div class="sheet-foot"><button class="btn primary" data-act="ac:save">保存</button></div>', { cls: 'picker' });
+  };
+  TJ.ACT['ac:save'] = () => {
+    const raw = String((TJ.$('#acName') || {}).value || '').replace(/\s+/g, ' ').trim();
+    if (!raw) { TJ.toast('账户名不能为空'); return; }
+    const v = raw.slice(0, 16);
+    TJ.db.meta.accountName = v;
+    M.commit(TJ.db, ['meta']);
+    // 原生那头的设备名一起改，局域网广播、/info、发送给对方的 from 都会跟着变
+    try { if (P.has && P.has('setDeviceName')) P.setDeviceName(v); } catch (e) { }
+    TJ.closeSheet();
+    TJ.render();
+    TJ.toast('账户名已更新，局域网里会显示这个名字');
+  };
+
+  TJ.ACT['pf:name:ok'] = () => {    TJ.db.meta.nickname = (TJ.$('#pfNick') || {}).value || '';
     TJ.db.meta.email = (TJ.$('#pfMail') || {}).value || '';
     M.commit(TJ.db, ['meta']);
     TJ.closeSheet(); TJ.render();
