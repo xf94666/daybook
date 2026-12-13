@@ -58,6 +58,13 @@ public class LanSync {
     private final List<String> devices = Collections.synchronizedList(new ArrayList<String>());
     private volatile String status = "{\"state\":\"idle\"}";
 
+    /* 被动接收确认：别的设备 POST /import 时先挂起，等本机用户点确认 */
+    private volatile String pendingId = "";
+    private volatile String pendingFrom = "";
+    private volatile int pendingAdded = 0;
+    private volatile int pendingChanged = 0;
+    private volatile String pendingDecision = "";
+
     public LanSync(Context c, WebView w) {
         ctx = c;
         web = w;
@@ -241,6 +248,12 @@ public class LanSync {
             }
             if ("/import".equals(path) && "POST".equals(method)) {
                 String payload = new String(body, "UTF-8");
+                String from = param(query, "from");
+                // 静默覆盖属于危险操作：先在本机弹出确认，用户点了才写入
+                if (!askImport(payload, from)) {
+                    reply(s, 403, "{\"ok\":false,\"err\":\"rejected\"}");
+                    return;
+                }
                 String result = mergeWithPage(payload);
                 if (result == null) {
                     reply(s, 500, "{\"ok\":false,\"err\":\"merge\"}");
@@ -299,6 +312,71 @@ public class LanSync {
         } finally {
             try { s.close(); } catch (Exception ignored) {}
         }
+    }
+
+    /** 只算「会新增/更新多少」，不写库；给确认弹窗用 */
+    private int[] previewCount(String payload) {
+        final CountDownLatch latch = new CountDownLatch(1);
+        final int[] res = new int[]{0, 0};
+        final String js = "__lanPreview(" + JSONObject.quote(payload) + ")";
+        try {
+            web.post(new Runnable() {
+                public void run() {
+                    try {
+                        web.evaluateJavascript(js, new ValueCallback<String>() {
+                            public void onReceiveValue(String value) {
+                                try {
+                                    JSONObject o = new JSONObject(unquote(value));
+                                    res[0] = o.optInt("added", 0);
+                                    res[1] = o.optInt("changed", 0);
+                                } catch (Exception ignored) {}
+                                latch.countDown();
+                            }
+                        });
+                    } catch (Exception e) {
+                        latch.countDown();
+                    }
+                }
+            });
+            latch.await(4, TimeUnit.SECONDS);
+        } catch (Exception ignored) {}
+        return res;
+    }
+
+    /** 把收到的数据挂起，等本机用户确认；最多等 28 秒，超时按拒绝处理 */
+    private boolean askImport(String payload, String from) {
+        int[] cnt = previewCount(payload);
+        String id = String.valueOf(System.currentTimeMillis());
+        pendingId = id;
+        pendingFrom = from == null ? "" : from;
+        pendingAdded = cnt[0];
+        pendingChanged = cnt[1];
+        pendingDecision = "";
+        status = "{\"state\":\"awaiting\",\"pending\":{\"id\":\"" + id + "\",\"from\":" + JSONObject.quote(pendingFrom) +
+            ",\"added\":" + pendingAdded + ",\"changed\":" + pendingChanged + "}}";
+        long end = System.currentTimeMillis() + 28000;
+        while (System.currentTimeMillis() < end) {
+            if ("allow".equals(pendingDecision)) {
+                pendingId = "";
+                status = "{\"state\":\"idle\"}";
+                return true;
+            }
+            if ("deny".equals(pendingDecision)) {
+                pendingId = "";
+                status = "{\"state\":\"idle\",\"err\":\"rejected\"}";
+                return false;
+            }
+            try { Thread.sleep(150); } catch (InterruptedException ignored) {}
+        }
+        pendingId = "";
+        status = "{\"state\":\"idle\",\"err\":\"timeout\"}";
+        return false;
+    }
+
+    /** 页面里点了「允许写入 / 拒绝」 */
+    public void answerImport(String id, boolean allow) {
+        if (id == null || !id.equals(pendingId)) return;
+        pendingDecision = allow ? "allow" : "deny";
     }
 
     /** 把一段快照交给页面合并，返回页面给出的 {json, added, changed} */
@@ -464,6 +542,63 @@ public class LanSync {
                 }
             }
         }, "lan-commit");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** 用户确认后：按方向执行。mode = push（只发）/ pull（只收）/ both（双向） */
+    public void apply(final String mode) {
+        final String remote = previewJson;
+        final String host = previewHost;
+        final int prt = previewPort;
+        final String code = previewCode;
+        final boolean pull = "pull".equals(mode) || "both".equals(mode);
+        final boolean push = "push".equals(mode) || "both".equals(mode);
+        if (!pull && !push) {
+            status = "{\"state\":\"fail\",\"err\":\"mode\"}";
+            return;
+        }
+        if (pull && (remote == null || remote.length() == 0)) {
+            status = "{\"state\":\"fail\",\"err\":\"preview\"}";
+            return;
+        }
+        status = "{\"state\":\"merging\"}";
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String out = snapshot;
+                    int added = 0;
+                    if (pull) {
+                        String merged = mergeWithPage(remote);
+                        if (merged == null) {
+                            status = "{\"state\":\"fail\",\"err\":\"merge\"}";
+                            return;
+                        }
+                        JSONObject r = new JSONObject(merged);
+                        out = r.optString("json", "");
+                        added = r.optInt("added", 0) + r.optInt("changed", 0);
+                        if (out.length() == 0) {
+                            status = "{\"state\":\"fail\",\"err\":\"merge\"}";
+                            return;
+                        }
+                    }
+                    if (push) {
+                        status = "{\"state\":\"pushing\",\"added\":" + added + "}";
+                        String from = "";
+                        try { from = java.net.URLEncoder.encode(deviceName(), "UTF-8"); } catch (Exception ignored) {}
+                        // 对方会弹确认，最长等 28 秒，这里读超时给到 35 秒
+                        String res = httpPost("http://" + host + ":" + prt + "/import?code=" + code + "&from=" + from, out, 35000);
+                        if (res == null) {
+                            status = "{\"state\":\"fail\",\"err\":\"push\"}";
+                            return;
+                        }
+                    }
+                    status = "{\"state\":\"done\",\"added\":" + added + ",\"mode\":" + JSONObject.quote(mode) + "}";
+                } catch (Exception e) {
+                    status = "{\"state\":\"fail\",\"err\":" + JSONObject.quote(e.getMessage() == null ? "io" : e.getMessage()) + "}";
+                }
+            }
+        }, "lan-apply");
         t.setDaemon(true);
         t.start();
     }

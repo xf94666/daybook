@@ -35,7 +35,7 @@
       return '<span class="cat-tag sm" style="' + TJ.catStyle(t.color) + '">' + TJ.esc(t.name) + '</span>';
     }).join('');
     const btns = isEdit
-      ? '<button class="btn ghost" data-act="ep:del">' + TJ.icon('trash', 18) + '</button>' +
+      ? '<button class="btn ghost danger" data-act="ep:del" aria-label="删除">' + TJ.icon('trash', 18) + '</button>' +
         '<button class="btn" data-act="ep:start">开始计时</button>' +
         '<button class="btn primary" data-act="ep:save">修改</button>'
       : '<button class="btn" data-act="ep:more">继续添加</button>' +

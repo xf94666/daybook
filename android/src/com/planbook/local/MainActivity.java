@@ -1186,6 +1186,18 @@ public class MainActivity extends Activity {
             if (act instanceof MainActivity) ((MainActivity) act).lanCommit();
         }
 
+        /** 预检之后按方向执行：push / pull / both */
+        @JavascriptInterface
+        public void lanApply(String mode) {
+            if (act instanceof MainActivity) ((MainActivity) act).lanApply(mode);
+        }
+
+        /** 被动接收时本机用户的确认结果 */
+        @JavascriptInterface
+        public void lanImportAllow(String id, boolean allow) {
+            if (act instanceof MainActivity) ((MainActivity) act).lanImportAllow(id, allow);
+        }
+
         /** 扫码用：相机权限现在有没有 */
         @JavascriptInterface
         public String cameraState() {
@@ -1230,6 +1242,12 @@ public class MainActivity extends Activity {
     }
     void lanCommit() {
         if (lan != null) lan.commit();
+    }
+    void lanApply(String mode) {
+        if (lan != null) lan.apply(mode);
+    }
+    void lanImportAllow(String id, boolean allow) {
+        if (lan != null) lan.answerImport(id, allow);
     }
     String lanStatus() {
         return lan == null ? "{\"state\":\"idle\"}" : lan.status();

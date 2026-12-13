@@ -105,6 +105,8 @@
     lanScan: function () { return call('lanScan'); },
     lanDevices: function () { return json('lanDevices', []); },
     lanSync: function (host, port, code) { return call('lanSync', host, port, code); },
+    lanApply: function (mode) { return call('lanApply', String(mode || 'push')); },
+    lanImportAllow: function (id, allow) { return call('lanImportAllow', String(id || ''), !!allow); },
     lanPreview: function (host, port, code) { return call('lanPreview', host, port, code); },
     lanCommit: function () { return call('lanCommit'); },
     lanSetSnapshot: function (text) { return call('lanSetSnapshot', text); },

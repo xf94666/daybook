@@ -881,6 +881,14 @@ html[data-theme="dark"] .qb2-card { background: rgba(255, 255, 255, .06); }
 .tl-side-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-side-v { color: var(--sub); font-size: var(--font-xs); margin-left: auto; }
 .tl-side-tip { padding: 4px 14px 12px; font-size: 11px; color: var(--dim); }
+
+/* ── 局域网同步：方向选择与写入确认 ── */
+.fm-row.col { align-items: flex-start; flex-direction: column; gap: 8px; }
+.segbar { display: flex; gap: 6px; flex-wrap: wrap; }
+.seg { height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--card);
+  color: var(--sub); font-family: inherit; font-size: 13px; }
+.seg.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+.lan-confirm { font-size: 13.5px; line-height: 1.65; color: var(--text); }
 .tl-side-bar { height: 5px; margin: 0 14px 4px; border-radius: 3px; background: var(--chip); overflow: hidden; }
 .tl-side-bar i { display: block; height: 100%; border-radius: 3px; }
 .tl-side .tdy-empty { padding: 8px 14px 14px; }
@@ -1105,4 +1113,26 @@ html[data-theme="dark"] .qb2-card { background: rgba(255, 255, 255, .06); }
   .tdy-wrap { gap: 16px; }
   .today-layout { gap: 24px; }
   .tdy-live { border-radius: 14px; }
+}
+
+/* ── 日历选择面板（此前缺样式，日期格子会挤成一串数字） ── */
+.sheet-body.cal { padding: 6px 14px 14px; }
+.cal-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 0 8px; }
+.cal-t { font-size: 15px; font-weight: 600; color: var(--text); }
+.cal-w { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding-bottom: 4px; }
+.cal-w span { text-align: center; font-size: 12px; color: var(--dim); }
+.cal-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-x { height: 38px; }
+.cal-d { height: 38px; border-radius: 10px; font-size: 14px; color: var(--text);
+  display: flex; align-items: center; justify-content: center; }
+.cal-d.today { color: var(--primary); font-weight: 600; }
+.cal-d.on { background: var(--primary); color: #fff; font-weight: 600; }
+.cal-f { display: flex; justify-content: center; padding-top: 10px; }
+.cal-f .btn { height: 38px; padding: 0 20px; font-size: 14px; }
+@media (min-width: 900px) {
+  .cal-x, .cal-d { height: 42px; }
+  .cal-d { font-size: 15px; }
+}
+@media (max-width: 599px) {
+  .cal-x, .cal-d { height: 36px; }
 }
