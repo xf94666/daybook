@@ -382,7 +382,9 @@ function startStatic() {
     'return Math.abs((r.left+r.right)/2 - innerWidth/2) <= 2 && r.bottom < innerHeight - 8})()'));
   check('卡片顶部有 ✓ 保存与 ✕ 关闭', await js('!!document.querySelector(\'.hd-act .ok[data-act="td:save"]\')') &&
     (await js('!!document.querySelector(\'.hd-act .x[data-act="sheet:close"]\')')));
-  check('底部按钮在滚动内容里', await js('!!document.querySelector(".sheet-body .sheet-foot")'));
+  check('底部按钮固定在内容区之外', await js('!!document.querySelector(".tdcard > .sheet-foot") && !document.querySelector(".sheet-body .sheet-foot")'));
+  check('固定底栏始终可见', await js('(function(){var f=document.querySelector(".tdcard > .sheet-foot").getBoundingClientRect();' +
+    'var s=document.getElementById("sheet").getBoundingClientRect();return f.bottom <= s.bottom + 1 && f.height > 30})()'));
   check('卡片内容区可滚动', (await js('getComputedStyle(document.querySelector(".sheet-body")).overflowY')) === 'auto');
   await shot('08a-todo-add.png');
   for (let i = 0; i < 6; i++) await act('td:kid:add');
@@ -717,10 +719,15 @@ function startStatic() {
   console.log('\n[12] 平板横屏布局');
   await send('Emulation.setDeviceMetricsOverride', { width: 1152, height: 720, deviceScaleFactor: 1, mobile: false });
   await sleep(500);
-  const geo = await js('(function(){var a=document.querySelector(".app").getBoundingClientRect();return {w:Math.round(a.width),l:Math.round(a.left),r:Math.round(window.innerWidth-a.right)}})()');
-  check('内容列最大 540 且居中', geo.w <= 541 && Math.abs(geo.l - geo.r) <= 2, JSON.stringify(geo));
+  const geo = await js('(function(){var a=document.querySelector(".app").getBoundingClientRect();return {w:Math.round(a.width),l:Math.round(a.left),r:Math.round(window.innerWidth-a.right),hx:document.documentElement.scrollWidth>window.innerWidth}})()');
+  check('平板内容列铺满视口且无横向滚动', geo.w >= 1151 && !geo.hx, JSON.stringify(geo));
+  const two = await js('(function(){TJ.state.page=null;TJ.state.tab="today";TJ.render();var el=document.querySelector(".today-layout");return el?getComputedStyle(el).gridTemplateColumns.split(" ").length:0})()');
+  check('今天页平板双栏', two === 2, String(two));
+  await shot('17a-tablet-today.png');
   await act('tab:go', 'timeline');
   await shot('17-tablet-timeline.png');
+  await act('tab:go', 'todo');
+  await shot('17b-tablet-todo.png');
   await act('tab:go', 'stats');
   await shot('18-tablet-stats.png');
   await send('Emulation.clearDeviceMetricsOverride', {});

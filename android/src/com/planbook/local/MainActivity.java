@@ -43,7 +43,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * 极简外壳：把 index.html 从 assets 里通过 https://app.local 这个虚拟域名喂给 WebView。
@@ -192,7 +194,12 @@ public class MainActivity extends Activity {
                 if ("sw.js".equals(p)) return empty();
                 try {
                     InputStream in = getAssets().open(p);
-                    return new WebResourceResponse(mime(p), "utf-8", in);
+                    WebResourceResponse res = new WebResourceResponse(mime(p), "utf-8", in);
+                    // 资源都在 APK 里，禁用缓存以免升级后仍拿到旧样式
+                    Map<String, String> hd = new HashMap<>();
+                    hd.put("Cache-Control", "no-cache, no-store, must-revalidate");
+                    res.setResponseHeaders(hd);
+                    return res;
                 } catch (IOException e) {
                     return empty();
                 }

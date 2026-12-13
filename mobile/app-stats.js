@@ -180,7 +180,12 @@
     const restRow = st.remaining ? '<div class="dt-row"><span class="dot" style="background:#F0F2F5"></span><span class="dt-n">剩余时间</span>' +
       '<span class="dt-c"></span><span class="dt-p"></span><span class="dt-bar"><i style="width:0%"></i></span>' +
       '<span class="dt-v">' + TJ.durShort(st.remaining) + '</span></div>' : '';
-    return clockCard + sumCard + '<div class="card"><div class="cd-h"><span>明细</span></div>' +
+    const metricCard = '<div class="stats-metrics">' +
+      '<div class="card st-metric"><b>' + TJ.durShort(st.recorded) + '</b><span>有效记录时长</span></div>' +
+      '<div class="card st-metric"><b>' + TJ.durShort(st.unrecorded) + '</b><span>未记录时长</span></div>' +
+      '<div class="card st-metric"><b>' + st.items.reduce((a, it) => a + it.count, 0) + '</b><span>记录次数</span></div></div>';
+    return metricCard + '<div class="stats-charts">' + clockCard + sumCard + '</div>' +
+      '<div class="card stats-detail"><div class="cd-h"><span>明细</span></div>' +
       (rows || '<div class="dim pad">范围内没有记录</div>') + unRow + restRow + '</div>';
   }
 

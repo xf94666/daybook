@@ -149,6 +149,16 @@
     }).join('') + '</div>';
   }
 
+  /** 顶部快速统计：未完成 / 已完成 / 已放弃 */
+  function quickStatsHtml() {
+    const tops = (TJ.db.todos || []).filter((t) => !t.parentId && !t.archived);
+    const n = (st) => tops.filter((t) => (t.status || 'open') === st).length;
+    return '<div class="todo-stats">' +
+      '<div class="todo-stat"><b>' + n('open') + '</b><span>未完成</span></div>' +
+      '<div class="todo-stat"><b>' + n('done') + '</b><span>已完成</span></div>' +
+      '<div class="todo-stat"><b>' + n('abandoned') + '</b><span>已放弃</span></div></div>';
+  }
+
   TJ.views.todo = {
     fab: true,
     fabAct: 'td:new',
@@ -161,14 +171,14 @@
         '<button class="tb-btn' + (TJ.state.todoShowArchived ? ' on' : '') + '" data-act="td:archive" title="归档">' + TJ.icon('archive') + '</button>' +
         '<button class="tb-btn" data-act="td:new" title="新建">' + TJ.icon('plus') + '</button>' +
         '<button class="tb-btn" data-act="td:menu" title="更多">' + TJ.icon('more') + '</button></div></div>';
-      const body = s.todoView === 'board' ? boardHtml() : listHtml();
+      const body = s.todoView === 'board' ? boardHtml() : '<div class="todo-groups">' + listHtml() + '</div>';
       const batch = TJ.state.todoBatchMode ? '<div class="td-batch"><span>已选 ' + selCount + ' 项</span>' +
         (selCount ? '<button class="btn-mini" data-act="td:batch" data-arg="done">完成</button>' +
         '<button class="btn-mini" data-act="td:batch" data-arg="abandon">放弃</button>' +
         '<button class="btn-mini" data-act="td:batch" data-arg="archive">归档</button>' +
         '<button class="btn-mini" data-act="td:batch" data-arg="del">删除</button>' : '') +
         '<button class="btn-mini" data-act="td:batch" data-arg="clear">取消</button></div>' : '';
-      return head + '<div class="tl-body todo">' + body + '</div>' + batch;
+      return head + '<div class="tl-body todo">' + quickStatsHtml() + body + '</div>' + batch;
     },
   };
 
@@ -250,7 +260,7 @@
       '<button class="tool" data-act="td:group">' + TJ.icon('folder', 16) + '<span>' + TJ.esc(groupName(t.groupId)) + '</span></button>' +
       (canGiveUp ? '<button class="tool' + (t.status === 'abandoned' ? ' on' : '') + '" data-act="td:sheet:abandon" data-arg="' + t.id + '">' +
         TJ.icon(t.status === 'abandoned' ? 'check' : 'flag', 16) + '<span>' + (t.status === 'abandoned' ? '恢复' : '放弃') + '</span></button>' : '') +
-      '</div>' + (child ? '' : kidRows(t)) + dateBlock + foot + '</div>',
+      '</div>' + (child ? '' : kidRows(t)) + dateBlock + '</div>' + foot,
     { cls: 'tdsheet tdcard' + (full ? ' fullsheet' : ''), onMount: function (el) {
       if (noFocus) return;
       const i = TJ.$('#tdTitle', el);
@@ -599,6 +609,7 @@
     TJ.openSheet(
       '<div class="qb2-head"><span>' + TJ.esc(t.title || '待办') + '</span>' +
       '<button class="x" data-act="qb:close">' + TJ.icon('close', 20) + '</button></div>' +
+      '<div class="qb2-sec">常用</div>' +
       '<div class="qb2-icos">' +
       ico('td:menu:edit', 'edit', '编辑', id) +
       ico('td:movegroup', 'folder', '换分组', id) +
@@ -606,11 +617,13 @@
       (kids.length ? ico('td:child:batch', 'all', '批量', id)
         : ico('td:qabandon', t.status === 'abandoned' ? 'check' : 'flag', t.status === 'abandoned' ? '恢复' : '放弃', id)) +
       '</div>' +
+      '<div class="qb2-sec">排序</div>' +
       '<div class="qb2-mainrow">' +
-      main('td:move', '', '上移', id + '|-1') +
-      main('td:move', '', '下移', id + '|1') +
-      main('td:menu:del', ' danger', '删除', id) +
+      main('td:move', '', '↑ 上移', id + '|-1') +
+      main('td:move', '', '↓ 下移', id + '|1') +
       '</div>' +
+      '<div class="qb2-danger">' + main('td:menu:del', ' danger', '删除这个待办', id) + '</div>' +
+      '<div class="qb2-sec">统计</div>' +
       '<div class="qb2-card">' +
       '<div class="qb2-heat"><span>周热力图</span><div class="qb2-dots">' + dots + '</div></div>' +
       '<div class="qb2-nums">' +

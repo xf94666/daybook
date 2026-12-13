@@ -118,7 +118,13 @@
   function summaryHtml(day) {
     const all = tops().filter((t) => t.planDay === day);
     const done = all.filter((t) => t.status === 'done').length;
-    return '<div class="tdy-sum"><span>完成 <b>' + done + '</b> / <b>' + all.length + '</b></span><i>·</i><span>专注</span><b class="focus">' + TJ.prettyDur(focusMs(day)) + '</b></div>';
+    const pct = all.length ? Math.round(done / all.length * 100) : 0;
+    return '<div class="tdy-sum tdy-progress"><div class="tdy-prog-line">' +
+      '<span class="tdy-prog-t">今日进度</span>' +
+      '<span class="tdy-prog-n">完成 <b>' + done + '</b> / <b>' + all.length + '</b></span></div>' +
+      '<div class="tdy-prog-bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="tdy-sum"><span>专注</span><b class="focus">' + TJ.prettyDur(focusMs(day)) + '</b>' +
+      '<i>·</i><span>完成率</span><b class="focus">' + pct + '%</b></div></div>';
   }
 
   TJ.views.today = {
@@ -130,12 +136,14 @@
       return '<div class="topbar tdy-top"><div class="tb-l"><span class="tb-title">今天</span></div>' +
         '<div class="tb-r"><button class="tb-btn" data-act="pf:go" data-arg="personal">' + TJ.icon('gear') + '</button>' +
         '<button class="tb-btn bell" data-act="pf:go" data-arg="notify">' + TJ.icon('bell') + '</button></div></div>' +
-        '<div class="tdy-wrap">' + dateHtml(day) + weekHtml(day) + summaryHtml(day) +
-        card('plan', '今日计划', p, day, { empty: '暂无' }) +
-        card('due', '最近截止', d, day, { empty: '暂无' }) +
-        card('long', '长期计划', l, day, { empty: '暂无' }) +
+        '<div class="tdy-wrap"><div class="today-layout">' +
+        '<section class="today-main">' + dateHtml(day) + weekHtml(day) + summaryHtml(day) +
+        card('plan', '今日计划', p, day, { empty: '今天还没有计划' }) + '</section>' +
+        '<aside class="today-side">' +
+        card('due', '最近截止', d, day, { empty: '暂时没有即将截止的任务' }) +
+        card('long', '长期计划', l, day, { empty: '还没有长期计划' }) +
         (dn.length ? card('done', '已完成', dn, day, { done: true }) : '') +
-        '</div>';
+        '</aside></div></div>';
     },
   };
 

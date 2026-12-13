@@ -315,6 +315,37 @@
       '</div></div>';
   }
 
+  /** 当天统计侧栏（平板右栏）：段数、专注时长、当前状态、分类分布 */
+  function timelineSideHtml() {
+    const day = TJ.state.day;
+    const now = Date.now();
+    const evs = M.eventsOfDay(TJ.db, day);
+    const counted = evs.filter((e) => e.status === 'done' || e.status === 'running');
+    const focus = counted.reduce((sum, e) => sum + Math.max(0, M.evEnd(e, now) - e.start), 0);
+    const running = evs.find((e) => e.status === 'running');
+    const byCat = {};
+    counted.forEach((e) => {
+      const k = e.catId || '';
+      byCat[k] = (byCat[k] || 0) + Math.max(0, M.evEnd(e, now) - e.start);
+    });
+    const rows = Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a]).map((k) => {
+      const name = k ? M.catName(TJ.db, k) : '无分类';
+      const color = k ? M.catColor(TJ.db, k) : '#C9CED6';
+      const pct = focus ? Math.round(byCat[k] / focus * 100) : 0;
+      return '<div class="tl-side-row"><span class="dot" style="background:' + color + '"></span>' +
+        '<span class="tl-side-n">' + TJ.esc(name) + '</span>' +
+        '<span class="tl-side-v">' + TJ.durShort(byCat[k]) + '</span></div>' +
+        '<div class="tl-side-bar"><i style="width:' + pct + '%;background:' + color + '"></i></div>';
+    }).join('') || '<div class="tdy-empty">这天还没有记录</div>';
+    return '<aside class="tl-side">' +
+      '<section class="tdy-card"><div class="tl-side-h">当天统计</div><div class="tl-side-metrics">' +
+      '<div class="tl-metric"><b>' + evs.length + '</b><span>段记录</span></div>' +
+      '<div class="tl-metric"><b>' + TJ.prettyDur(focus) + '</b><span>专注时长</span></div>' +
+      '<div class="tl-metric"><b>' + (running ? '进行中' : '空闲') + '</b><span>当前状态</span></div>' +
+      '</div></section>' +
+      '<section class="tdy-card"><div class="tl-side-h">分类分布</div>' + rows + '</section></aside>';
+  }
+
   TJ.views.timeline = {
     fab: true,
     fabAct: 'tl:add',
@@ -327,7 +358,10 @@
       else if (v === 'schedule') body = gridHtml('schedule');
       else body = flowHtml();
       const sub = TJ.state.viewBar ? viewBarHtml() : (v === 'axis' ? '' : weekBarHtml());
-      return topbarHtml() + dateNavHtml() + sub + '<div class="tl-body">' + body + '</div>';
+      const wrapped = v === 'axis'
+        ? '<div class="timeline-layout"><div class="timeline-main">' + body + '</div>' + timelineSideHtml() + '</div>'
+        : body;
+      return topbarHtml() + dateNavHtml() + sub + '<div class="tl-body">' + wrapped + '</div>';
     },
     after: function () {
       const v = TJ.db.settings.view;
