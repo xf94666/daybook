@@ -96,9 +96,9 @@
 
   function card(key, title, list, day, opts) {
     opts = opts || {};
-    const collapsed = opts.done
+    const collapsed = (opts.done && !list.length) || (opts.done
       ? !TJ.db.settings.todayDoneOpen
-      : !!(TJ.db.settings.todayCollapsed || {})[key];
+      : !!(TJ.db.settings.todayCollapsed || {})[key]);
     const count = list.length;
     let body;
     if (list.length) body = list.map((t) => rowHtml(t, day, false)).join('');
@@ -109,14 +109,17 @@
           TJ.icon('plus', 14) + TJ.esc(opts.addText || '添加一项') + '</button>' : '') + '</div>';
     } else body = emptyHtml(opts.empty);
     // 空数据的「最近截止」降级成一条紧凑信息行，不占整张卡片
-    if (opts.compact && !count && !collapsed) {
+    if (opts.compact && !count) {
       return '<section class="tdy-card compact"><div class="tdy-head static">' +
         '<span class="tdy-card-t">' + title + '</span>' +
         '<span class="tdy-inline-empty">· ' + TJ.esc(opts.empty) + '</span></div></section>';
     }
-    return '<section class="tdy-card"><button class="tdy-head" data-act="' + (opts.done ? 'today:done' : 'today:collapse') + '" data-arg="' + key + '">' +
+    return '<section class="tdy-card"><div class="tdy-head">' +
+      '<button class="tdy-head-main" data-act="' + (opts.done ? 'today:done' : 'today:collapse') + '" data-arg="' + key + '">' +
       '<span class="tdy-card-t">' + title + '</span><span class="tdy-count">' + count + '</span>' +
       '<span class="tdy-chev">' + TJ.icon(collapsed ? 'down' : 'up', 16) + '</span></button>' +
+      (opts.headAdd && count ? '<button class="tdy-head-add" data-act="' + opts.headAdd + '" data-arg="today">' + TJ.icon('plus', 16) + '</button>' : '') +
+      '</div>' +
       (collapsed ? '' : '<div class="tdy-list">' + body + '</div>') +
       '</section>';
   }
@@ -158,8 +161,7 @@
   }
 
   TJ.views.today = {
-    fab: true,
-    fabAct: 'td:new:today',
+    fab: false,
     render: function () {
       const day = curDay();
       const p = plans(day), d = dues(day), l = longs(), dn = dones(day);
@@ -168,7 +170,7 @@
         '<button class="tb-btn bell" data-act="pf:go" data-arg="notify">' + TJ.icon('bell') + '</button></div></div>' +
         '<div class="tdy-wrap">' + runningHtml() + '<div class="today-layout">' +
         '<section class="today-main">' + dateHtml(day) + weekHtml(day) + summaryHtml(day) +
-        card('plan', '今日计划', p, day, { emptyTitle: '今天还没有安排', emptySub: '添加一项计划，开始安排今天的时间', addAct: 'td:new:today', addText: '添加今日计划' }) + '</section>' +
+        card('plan', '今日计划', p, day, { headAdd: 'td:new:today', emptyTitle: '今天还没有安排', emptySub: '添加一项计划，开始安排今天的时间', addAct: 'td:new:today', addText: '添加今日计划' }) + '</section>' +
         '<aside class="today-side">' +
         card('due', '最近截止', d, day, { compact: true, empty: '暂时没有即将到期的任务' }) +
         card('long', '长期计划', l, day, { emptyTitle: '还没有长期计划', emptySub: '在待办里添加没有日期的任务，会出现在这里' }) +
