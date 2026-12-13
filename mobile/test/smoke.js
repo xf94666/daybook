@@ -271,7 +271,7 @@ function startStatic() {
   check('进行中行有实时时长', await has('[data-live]'));
   await shot('06-running.png');
   await act('tab:go', 'today');
-  check('今天页显示进行中的记录', await has('.tdy-live.on'));
+  check('今天页回到 2.2.7 版面（进度行 + 三卡）', await has('.tdy-sum') && (await js('document.querySelectorAll(".tdy-card").length')) >= 2 && !(await has('.tdy-live')));
   await shot('06b-today-running.png');
   await act('tab:go', 'timeline');
   await act('ev:finish', ev2.id);
@@ -815,7 +815,7 @@ function startStatic() {
   const geo = await js('(function(){var a=document.querySelector(".app").getBoundingClientRect();return {w:Math.round(a.width),l:Math.round(a.left),r:Math.round(window.innerWidth-a.right),hx:document.documentElement.scrollWidth>window.innerWidth}})()');
   check('平板内容列铺满视口且无横向滚动', geo.w >= 1151 && !geo.hx, JSON.stringify(geo));
   const two = await js('(function(){TJ.state.page=null;TJ.state.tab="today";TJ.render();var el=document.querySelector(".today-layout");return el?getComputedStyle(el).gridTemplateColumns.split(" ").length:0})()');
-  check('今天页平板双栏', two === 2, String(two));
+  check('今天页按 2.2.7 单栏铺满（不再双栏）', two === 0 && await has('.tdy-wrap'));
   await shot('17a-tablet-today.png');
   await act('tab:go', 'timeline');
   await shot('17-tablet-timeline.png');

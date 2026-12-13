@@ -99,10 +99,10 @@
   function flowTitle(ev) {
     const raw = String(ev.note || '').trim();
     const lines = raw ? raw.split(/\n+/) : [];
-    return { title: lines[0] || (ev.catId ? M.catName(TJ.db, ev.catId) : '未命名记录'), note: lines.slice(1).join('\n') };
+    return { title: lines[0] || (ev.catId ? M.catName(TJ.db, ev.catId) : '未命名'), note: lines.slice(1).join('\n') };
   }
 
-  function flowEvent(ev, seq) {
+  function flowEvent(ev) {
     const now = Date.now();
     const st = ev.status;
     const tt = flowTitle(ev);
@@ -110,24 +110,18 @@
     const color = ev.catId ? M.catColor(TJ.db, ev.catId) : '#A9AFBA';
     const tag = cat ? '<span class="tlf-tag" style="' + TJ.catStyle(color) + '">' + TJ.esc(cat) + '</span>' : '';
     const range = M.fmtClock(ev.start) + (ev.end ? ' – ' + endClock(ev) : '');
-    const title = TJ.esc(tt.title) + (seq ? ' · 第 ' + seq + ' 段' : '');
-    // 三态：待开始 / 记录中 / 已完成，文字、颜色、按钮各不相同
-    const state = st === 'todo' ? '<span class="tlf-state todo">待开始</span>'
-      : (st === 'running' ? '<span class="tlf-state run">记录中</span>' : '<span class="tlf-state done">已完成</span>');
+    let dur = '';
+    if (st === 'running') dur = '<span class="tlf-live" data-live="' + ev.id + '">' + TJ.prettyDur(Math.max(0, M.evEnd(ev, now) - ev.start)) + '</span>';
+    else if (st === 'done') dur = TJ.prettyDur(M.evDuration(ev, now));
     const act = st === 'todo'
-      ? '<button class="tlf-act go" data-act="ev:start" data-arg="' + ev.id + '">开始</button>'
-      : (st === 'running' ? '<button class="tlf-act stop" data-act="ev:finish" data-arg="' + ev.id + '">完成</button>' : '');
-    let extra = '';
-    if (st === 'running') extra = '<b class="tlf-live" data-live="' + ev.id + '">' + TJ.prettyDur(Math.max(0, M.evEnd(ev, now) - ev.start)) + '</b>';
-    else if (st === 'done') extra = '<b class="tlf-dur">用时 ' + TJ.prettyDur(M.evDuration(ev, now)) + '</b>';
-    else extra = '<i class="tlf-pending">尚未计时</i>';
-    return '<div class="tlf-item' + (st === 'running' ? ' running' : '') + (st === 'done' ? ' done-item' : '') + '">' +
+      ? '<button class="tlf-act" data-act="ev:start" data-arg="' + ev.id + '">开始</button>'
+      : (st === 'running' ? '<button class="tlf-act" data-act="ev:finish" data-arg="' + ev.id + '">完成</button>' : '');
+    return '<div class="tlf-item' + (st === 'running' ? ' running' : '') + '">' +
       '<div class="tlf-time"><b>' + M.fmtClock(ev.start) + '</b><i>' + (ev.end ? endClock(ev) : '') + '</i></div>' +
-      '<div class="tlf-rail"><span class="tlf-dot' + (st === 'todo' ? ' hollow' : (st === 'done' ? ' finished' : '')) + '"' +
-      (st === 'running' ? ' style="background:#16A085"' : '') + '></span></div>' +
+      '<div class="tlf-rail"><span class="tlf-dot' + (st === 'todo' ? ' hollow' : '') + '"' + (st === 'todo' ? '' : ' style="background:' + color + '"') + '></span></div>' +
       '<div class="tlf-card" data-act="ev:edit" data-arg="' + ev.id + '">' +
-      '<div class="tlf-head"><span class="tlf-title">' + title + '</span>' + state + act + '</div>' +
-      '<div class="tlf-meta">' + tag + '<span>' + range + '</span>' + extra + '</div>' +
+      '<div class="tlf-head"><span class="tlf-title">' + TJ.esc(tt.title) + '</span><span class="tlf-right">' + dur + act + '</span></div>' +
+      '<div class="tlf-meta">' + tag + '<span>' + range + '</span></div>' +
       (tt.note ? '<div class="tlf-note">' + TJ.esc(tt.note) + '</div>' : '') +
       '</div></div>';
   }
@@ -144,8 +138,8 @@
     return '<div class="tlf-item tlf-now"><div class="tlf-time"><b>' + M.fmtClock(now) + '</b><i>现在</i></div>' +
       '<div class="tlf-rail"><span class="tlf-dot"></span></div>' +
       '<div class="tlf-card"><span class="tlf-now-ico">' + TJ.icon('plus', 16) + '</span>' +
-      '<div class="tlf-now-main"><div class="tlf-now-t">添加下一段记录</div><div class="tlf-now-s">计划从 ' + M.fmtClock(now) + ' 开始</div></div>' +
-      '<button class="tlf-now-add" data-act="tl:add">添加记录 →</button></div></div>';
+      '<div class="tlf-now-main"><div class="tlf-now-t">记录下一段</div><div class="tlf-now-s">从 ' + M.fmtClock(now) + ' 开始</div></div>' +
+      '<button class="tlf-now-add" data-act="tl:add">添加</button></div></div>';
   }
 
   function flowHtml() {
@@ -158,15 +152,7 @@
     const gaps = s.showUnrecorded && evs.length
       ? M.gapsOfRange(TJ.db, M.parseDay(day), M.parseDay(day) + M.DAY)
         .filter((g) => g.start >= first && g.end <= last) : [];
-    // 同名记录（含未命名）按时间顺序加「第 N 段」，仅用于展示，不写库
-    const titleCount = {}, seenTitle = {};
-    evs.forEach((e) => { const t = flowTitle(e).title; titleCount[t] = (titleCount[t] || 0) + 1; });
-    const merged = evs.map((e) => {
-      const t = flowTitle(e).title;
-      seenTitle[t] = (seenTitle[t] || 0) + 1;
-      const seq = titleCount[t] > 1 ? seenTitle[t] : 0;
-      return { t: e.start, html: flowEvent(e, seq) };
-    })
+    const merged = evs.map((e) => ({ t: e.start, html: flowEvent(e) }))
       .concat(gaps.map((g) => ({ t: g.start, html: flowGap(g) })))
       .sort((a, b) => a.t - b.t);
     if (s.reverse) merged.reverse();
@@ -324,50 +310,9 @@
     return '<div class="topbar"><div class="tb-l"><span class="tb-title">时间线</span></div><div class="tb-r">' +
       '<button class="tb-btn" data-act="tl:date" title="日期">' + TJ.icon('calendar') + '</button>' +
       '<button class="tb-btn tint-blue" data-act="tl:search" title="搜索">' + TJ.icon('search') + '</button>' +
-      '<button class="tb-btn" data-act="tl:viewbar" title="视图">' + TJ.icon('sort') + '</button>' +
+      '<button class="tb-btn tint-red" data-act="tl:viewbar" title="视图">' + TJ.icon('sort') + '</button>' +
       '<button class="tb-btn tint-blue" data-act="tl:more" title="更多">' + TJ.icon('more') + '</button>' +
       '</div></div>';
-  }
-
-  /** 当天统计侧栏（平板右栏）：段数、专注时长、当前状态、分类分布 */
-  function timelineSideHtml() {
-    const day = TJ.state.day;
-    const now = Date.now();
-    const evs = M.eventsOfDay(TJ.db, day);
-    const counted = evs.filter((e) => e.status === 'done' || e.status === 'running');
-    const focus = counted.reduce((sum, e) => sum + Math.max(0, M.evEnd(e, now) - e.start), 0);
-    const running = evs.find((e) => e.status === 'running');
-    const byCat = {};
-    counted.forEach((e) => {
-      const k = e.catId || '';
-      const ms = Math.max(0, M.evEnd(e, now) - e.start);
-      if (!byCat[k]) byCat[k] = { ms: 0, n: 0 };
-      byCat[k].ms += ms;
-      byCat[k].n += 1;
-    });
-    const catRows = Object.keys(byCat).sort((a, b) => byCat[b].ms - byCat[a].ms).map((k) => {
-      const name = k ? M.catName(TJ.db, k) : '未分类';
-      const color = k ? M.catColor(TJ.db, k) : '#C9CED6';
-      const pct = focus ? Math.round(byCat[k].ms / focus * 100) : 0;
-      return '<div class="tl-side-row"><span class="dot" style="background:' + color + '"></span>' +
-        '<span class="tl-side-n">' + TJ.esc(name) + '</span>' +
-        '<span class="tl-side-v">' + byCat[k].n + ' 段 · ' + TJ.prettyDur(byCat[k].ms) + '</span></div>' +
-        '<div class="tl-side-bar"><i style="width:' + pct + '%;background:' + color + '"></i></div>';
-    }).join('');
-    // 有记录但还没开始计时的，单独提示，不混进分类统计
-    const pending = evs.length - counted.length;
-    const pendingTip = pending > 0
-      ? '<div class="tl-side-tip">另有 ' + pending + ' 段记录尚未计时</div>' : '';
-    // 空状态分三种：当天没记录 / 有记录但都还没计时 / 有可统计的数据
-    const rows = catRows ? catRows + pendingTip : '<div class="tdy-empty">' +
-      (evs.length ? '这些记录还没有计时，暂时无法统计' : '这天还没有记录') + '</div>';
-    return '<aside class="tl-side">' +
-      '<section class="tdy-card"><div class="tl-side-h">当天统计</div><div class="tl-side-metrics">' +
-      '<div class="tl-metric"><b>' + evs.length + '</b><span>段记录</span></div>' +
-      '<div class="tl-metric"><b>' + TJ.prettyDur(focus) + '</b><span>专注时长</span></div>' +
-      '<div class="tl-metric"><b>' + (running ? '进行中' : '空闲') + '</b><span>当前状态</span></div>' +
-      '</div></section>' +
-      '<section class="tdy-card"><div class="tl-side-h">分类分布</div>' + rows + '</section></aside>';
   }
 
   TJ.views.timeline = {
@@ -382,10 +327,7 @@
       else if (v === 'schedule') body = gridHtml('schedule');
       else body = flowHtml();
       const sub = TJ.state.viewBar ? viewBarHtml() : (v === 'axis' ? '' : weekBarHtml());
-      const wrapped = v === 'axis'
-        ? '<div class="timeline-layout"><div class="timeline-main">' + body + '</div>' + timelineSideHtml() + '</div>'
-        : body;
-      return topbarHtml() + dateNavHtml() + sub + '<div class="tl-body">' + wrapped + '</div>';
+      return topbarHtml() + dateNavHtml() + sub + '<div class="tl-body">' + body + '</div>';
     },
     after: function () {
       const v = TJ.db.settings.view;
