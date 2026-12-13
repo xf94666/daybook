@@ -19,10 +19,22 @@
       return true;
     });
     const fc = db.settings.fontColor === 'black' ? '#1b1d21' : '#fff';
-    const chips = cats.map((c) => {
+    // 类型只先露最常用的 3 个，其余收在「更多」里，点了才展开
+    const use = catUsage(db);
+    const order = cats.slice().sort((a, b) => {
+      const ua = use[a.id], ub = use[b.id];
+      const na = ua ? ua.n : 0, nb = ub ? ub.n : 0;
+      if (nb !== na) return nb - na;
+      return (ub ? ub.at : 0) - (ua ? ua.at : 0);
+    });
+    const moreOpen = !!TJ.state.epCatMore;
+    const shown = moreOpen ? order : order.slice(0, 3);
+    const chips = shown.map((c) => {
       const on = st.catId === c.id;
       return '<button class="cat-chip' + (on ? ' on' : '') + (c.parentId ? ' sub' : '') + '" data-act="ep:cat:set" data-arg="' + c.id + '" style="' + TJ.catStyle(c.color) + '">' + TJ.esc(c.name) + '</button>';
-    }).join('') + '<button class="cat-chip gear" data-act="ep:cat:manage">' + TJ.icon('gear', 16) + '管理</button>';
+    }).join('') +
+      (order.length > 3 ? '<button class="cat-chip more" data-act="ep:catmore">' + (moreOpen ? '收起' : '更多 ' + (order.length - 3)) + '</button>' : '') +
+      '<button class="cat-chip gear" data-act="ep:cat:manage">' + TJ.icon('gear', 16) + '管理</button>';
     const dur = st.end ? Math.max(0, st.end - st.start) : 0;
     const statusText = st.status === 'running' ? '进行中' : (st.status === 'done' ? '已完成' : '未开始');
     const wheels = '<div class="ep-wheels">' +
@@ -95,6 +107,7 @@
       durMode: 'start',
     };
     if (!ev && preset.start && preset.planned) TJ.ep.end = preset.start + 3600000;
+    TJ.state.epCatMore = false;   // 每次打开都只露最常用的三个
     renderPanel();
   };
 
@@ -158,6 +171,7 @@
   };
   TJ.ACT['ep:note'] = (v) => { if (TJ.ep) TJ.ep.note = v; };
   TJ.ACT['ep:cat:set'] = (arg) => { TJ.ep.catId = arg; renderPanel(); };
+  TJ.ACT['ep:catmore'] = () => { TJ.state.epCatMore = !TJ.state.epCatMore; renderPanel(); };
   TJ.ACT['ep:cat'] = () => TJ.openCatPicker(TJ.ep.catId, (id) => { TJ.ep.catId = id; renderPanel(); });
   TJ.ACT['ep:cat:manage'] = () => { TJ.closeSheet(); TJ.pushPage('catManage'); };
   TJ.ACT['ep:tags'] = () => TJ.openTagPicker(TJ.ep.tagIds, (ids) => { TJ.ep.tagIds = ids; renderPanel(); });
@@ -176,16 +190,42 @@
   };
 
   // ── 分类选择器 ──
+  /** 每个分类用了多少次、最近一次什么时候，用来决定先露哪几个 */
+  function catUsage(db) {
+    const st = {};
+    (db.events || []).forEach((e) => {
+      if (!e || !e.catId) return;
+      const s = st[e.catId] || (st[e.catId] = { n: 0, at: 0 });
+      s.n++;
+      if ((e.start || 0) > s.at) s.at = e.start || 0;
+    });
+    return st;
+  }
+
   TJ.openCatPicker = function (currentId, onPick, modal) {
     const db = TJ.db;
+    TJ._catCurrent = currentId;
     const mode = TJ.state.catPickMode || 'grid';
     const kw = TJ.state.catPickKw || '';
     const roots = M.catRoots(db);
     let body = '';
     if (mode === 'grid') {
       const cats = M.catFlat(db).filter((c) => !(db.settings.hideParentCategory && M.catChildren(db, c.id).length));
-      body = '<div class="cat-grid pick">' + cats.map((c) =>
-        '<button class="cat-chip' + (c.id === currentId ? ' on' : '') + (c.parentId ? ' sub' : '') + '" data-act="cp:pick" data-arg="' + c.id + '" style="' + TJ.catStyle(c.color) + '">' + TJ.esc(c.name) + '</button>').join('') + '</div>';
+      const use = catUsage(db);
+      // 常用优先：次数多的在前，同样次数看最近一次使用
+      const order = cats.slice().sort((a, b) => {
+        const ua = use[a.id], ub = use[b.id];
+        const na = ua ? ua.n : 0, nb = ub ? ub.n : 0;
+        if (nb !== na) return nb - na;
+        return (ub ? ub.at : 0) - (ua ? ua.at : 0);
+      });
+      const chipOf = (c) => '<button class="cat-chip' + (c.id === currentId ? ' on' : '') + (c.parentId ? ' sub' : '') + '" data-act="cp:pick" data-arg="' + c.id + '" style="' + TJ.catStyle(c.color) + '">' + TJ.esc(c.name) + '</button>';
+      const top = order.slice(0, 3);
+      const rest = order.slice(3);
+      const more = !!TJ.state.cpMore;
+      body = '<div class="cat-grid pick">' + top.map(chipOf).join('') +
+        (more ? rest.map(chipOf).join('') : '') + '</div>' +
+        (rest.length ? '<button class="cp-more" data-act="cp:more">' + (more ? '收起' : '更多 ' + rest.length + ' 个分类') + '</button>' : '');
     } else {
       const rows = [];
       roots.forEach((r) => {
@@ -214,6 +254,11 @@
     TJ._catPickModal = !!modal;
   };
   TJ.ACT['cp:mode'] = (arg) => { TJ.state.catPickMode = arg; TJ.openCatPicker(TJ._catCurrent || null, TJ._catPick, TJ._catPickModal); };
+  /** 展开/收起剩下的分类 */
+  TJ.ACT['cp:more'] = () => {
+    TJ.state.cpMore = !TJ.state.cpMore;
+    TJ.openCatPicker(TJ._catCurrent || null, TJ._catPick, TJ._catPickModal);
+  };
   TJ.ACT['cp:kw'] = (v) => {
     TJ.state.catPickKw = v;
     TJ.state.catPickMode = 'list';

@@ -249,8 +249,9 @@ public class LanSync {
             if ("/import".equals(path) && "POST".equals(method)) {
                 String payload = new String(body, "UTF-8");
                 String from = param(query, "from");
+                String op = param(query, "op");
                 // 静默覆盖属于危险操作：先在本机弹出确认，用户点了才写入
-                if (!askImport(payload, from)) {
+                if (!askImport(payload, from, op)) {
                     reply(s, 403, "{\"ok\":false,\"err\":\"rejected\"}");
                     return;
                 }
@@ -285,6 +286,12 @@ public class LanSync {
         }
         String s = bos.toString("UTF-8");
         return s.contains("\r\n\r\n") ? s : null;
+    }
+
+    /** URL 参数里的中文设备名要先解码，否则确认框会显示成 %E5… */
+    private static String decode(String s) {
+        if (s == null || s.length() == 0) return "";
+        try { return java.net.URLDecoder.decode(s, "UTF-8"); } catch (Exception e) { return s; }
     }
 
     private static String param(String query, String key) {
@@ -344,15 +351,16 @@ public class LanSync {
     }
 
     /** 把收到的数据挂起，等本机用户确认；最多等 28 秒，超时按拒绝处理 */
-    private boolean askImport(String payload, String from) {
+    private boolean askImport(String payload, String from, String op) {
         int[] cnt = previewCount(payload);
         String id = String.valueOf(System.currentTimeMillis());
         pendingId = id;
-        pendingFrom = from == null ? "" : from;
+        pendingFrom = decode(from == null ? "" : from);
         pendingAdded = cnt[0];
         pendingChanged = cnt[1];
         pendingDecision = "";
         status = "{\"state\":\"awaiting\",\"pending\":{\"id\":\"" + id + "\",\"from\":" + JSONObject.quote(pendingFrom) +
+            ",\"op\":" + JSONObject.quote(op == null ? "" : op) +
             ",\"added\":" + pendingAdded + ",\"changed\":" + pendingChanged + "}}";
         long end = System.currentTimeMillis() + 28000;
         while (System.currentTimeMillis() < end) {
@@ -587,7 +595,7 @@ public class LanSync {
                         String from = "";
                         try { from = java.net.URLEncoder.encode(deviceName(), "UTF-8"); } catch (Exception ignored) {}
                         // 对方会弹确认，最长等 28 秒，这里读超时给到 35 秒
-                        String res = httpPost("http://" + host + ":" + prt + "/import?code=" + code + "&from=" + from, out, 35000);
+                        String res = httpPost("http://" + host + ":" + prt + "/import?code=" + code + "&from=" + from + "&op=" + mode, out, 35000);
                         if (res == null) {
                             status = "{\"state\":\"fail\",\"err\":\"push\"}";
                             return;

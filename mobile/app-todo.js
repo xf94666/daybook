@@ -73,6 +73,17 @@
   }
 
   function childOpen(id) { return TJ.state.todoChildOpen[id] !== false; }
+
+  /** 备注：默认只露前 60 字（两行），点一下才展开全文 */
+  const NOTE_CLAMP = 60;
+  function noteHtml(t) {
+    const s = String(t.desc || '').trim();
+    if (!s) return '';
+    const long = s.replace(/\s+/g, ' ').length > NOTE_CLAMP || /\n/.test(s);
+    const open = !!(TJ.state.noteOpen && TJ.state.noteOpen[t.id]);
+    return '<div class="td-note' + (long ? ' clamp' : '') + (open ? ' open' : '') + '"' +
+      (long ? ' data-act="td:note" data-arg="' + t.id + '"' : '') + '>' + TJ.esc(s) + '</div>';
+  }
   function selBox(on, act, arg) {
     if (!TJ.state.todoBatchMode) return '';
     return '<button class="td-selbox' + (on ? ' on' : '') + '" data-act="' + act + '" data-arg="' + arg + '">' +
@@ -84,7 +95,7 @@
     return '<div class="td-item td-child' + (t.status === 'done' ? ' done' : '') + (sel ? ' sel' : '') + '" data-act="' + (TJ.state.todoBatchMode ? 'td:select' : 'td:open') + '" data-arg="' + t.id + '" data-long="td:imenu">' +
       '<button class="td-check' + (t.status === 'done' ? ' on' : '') + '" data-act="td:toggle" data-arg="' + t.id + '">' + (t.status === 'done' ? TJ.icon('check', 13) : '') + '</button>' +
       '<div class="td-main"><div class="td-t">' + TJ.esc(t.title || '') + '</div>' +
-      (t.desc ? '<div class="td-s">' + TJ.esc(t.desc) + '</div>' : '') +
+      noteHtml(t) +
       (dateText(t) ? '<div class="td-meta">' + dueHtml(t) + '</div>' : '') +
       photoStrip(t, true) +
       '</div>' +
@@ -103,7 +114,7 @@
         '<div class="td-item td-parent' + (t.status === 'done' ? ' done' : '') + (sel ? ' sel' : '') + '" data-act="' + (TJ.state.todoBatchMode ? 'td:select' : 'td:open') + '" data-arg="' + t.id + '" data-long="td:imenu">' +
         '<span class="td-parent-ico">' + TJ.icon('list', 18) + '</span>' +
         '<div class="td-main"><div class="td-t">' + TJ.esc(t.title || '') + '</div>' +
-        (t.desc ? '<div class="td-s">' + TJ.esc(t.desc) + '</div>' : '') +
+        noteHtml(t) +
         '<div class="td-meta">' + dueHtml(t) + '<span class="td-kids">' + p.done + '/' + p.total + ' 项</span></div></div>' +
         selBox(sel, 'td:select', t.id) +
         '<span class="td-chev" data-act="td:parent" data-arg="' + t.id + '">' + TJ.icon(open ? 'up' : 'down', 16) + '</span></div>' +
@@ -114,7 +125,7 @@
     }
 
     const due = dueHtml(t);
-    const desc = t.desc ? '<div class="td-s">' + TJ.esc(t.desc) + '</div>' : '';
+    const desc = noteHtml(t);
     return '<div class="td-item' + (t.status === 'done' ? ' done' : '') + (sel ? ' sel' : '') +
       '" data-act="' + (TJ.state.todoBatchMode ? 'td:select' : 'td:open') + '" data-arg="' + t.id + '" data-long="td:imenu">' +
       '<button class="td-check' + (t.status === 'done' ? ' on' : '') + '" data-act="td:toggle" data-arg="' + t.id + '">' + (t.status === 'done' ? TJ.icon('check', 14) : '') + '</button>' +
@@ -199,42 +210,45 @@
     return M.todoChildren(TJ.db, t.id).map((k) => ({ id: k.id, title: k.title || '', orig: k.title || '' }));
   }
 
-  /** 子待办：默认折叠成一行设置项，展开后才显示列表 */
-  function kidRows(t) {
+  /** 小节内容：只在点了图标后才渲染进面板 */
+  function kidsBody(t) {
     const list = t.kids || [];
-    const open = !!TJ.state.kidOpen;
     const rows = list.map((k, i) =>
       '<div class="tdlg-kid"><span class="tdlg-kid-i">' + (i + 1) + '</span>' +
       '<input class="tdlg-kid-in" data-chg="td:kid" data-arg="' + i + '" value="' + TJ.esc(k.title || '') + '" maxlength="200" placeholder="子待办内容">' +
       '<button class="tdlg-kid-del" data-act="td:kid:del" data-arg="' + i + '">' + TJ.icon('close', 14) + '</button></div>').join('');
-    return '<div class="tdlg-set">' +
-      '<button class="tdlg-row" data-act="td:kid:toggle">' +
-      '<span class="tdlg-ic">' + TJ.icon('all', 16) + '</span>' +
-      '<span class="tdlg-txt"><b>子待办</b><i>' + list.length + ' 项</i></span>' +
-      '<span class="tdlg-chev">' + (open ? '⌃' : '⌄') + '</span></button>' +
-      (open ? '<div class="tdlg-sub">' + (rows || '<div class="tdlg-hint">还没有子待办</div>') +
-        '<button class="tdlg-add-sub" data-act="td:kid:add">＋ 添加子待办</button></div>' : '') +
-      '</div>';
+    return '<div class="td-sec-body">' + (rows || '<div class="tdlg-hint">还没有子待办</div>') +
+      '<button class="tdlg-add-sub" data-act="td:kid:add">＋ 添加子待办</button></div>';
   }
 
-  /** 图片附件：无图时只占一行设置项，有图才铺缩略图 */
-  function photoGrid(t) {
+  function photoBody(t) {
     const list = t.photos || [];
     const n = list.length;
     const thumbs = list.map((p, i) =>
       '<div class="tdlg-ph"><img src="' + p.data + '" alt=""><button data-act="td:photo:del" data-arg="' + i + '">' +
       TJ.icon('close', 12) + '</button></div>').join('');
-    return '<div class="tdlg-set">' +
-      '<div class="tdlg-row static">' +
-      '<span class="tdlg-ic">' + TJ.icon('grid', 16) + '</span>' +
-      '<span class="tdlg-txt"><b>图片附件</b><i>' + (n ? n + ' / ' + PHOTO_MAX : '未添加') + '</i></span>' +
-      (n >= PHOTO_MAX ? '' : '<label class="tdlg-add-img">＋ 添加' +
+    return '<div class="td-sec-body"><div class="tdlg-imgs">' +
+      (thumbs || '<div class="tdlg-hint">还没有图片</div>') +
+      (n >= PHOTO_MAX ? '' : '<label class="tdlg-add-ph">＋' +
         '<input type="file" accept="image/*" multiple class="td-ph-input" data-chg="td:photo:file"></label>') +
-      '</div>' + (n ? '<div class="tdlg-imgs">' + thumbs + '</div>' : '') + '</div>';
+      '</div><div class="tdlg-hint">最多 ' + PHOTO_MAX + ' 张，已用 ' + n + ' 张</div></div>';
+  }
+
+  function groupBody(t) {
+    const groups = (TJ.db.todoGroups || []).filter((g) => g.id !== 'done' && g.id !== 'abandon');
+    const chip = (id, name) => '<button class="tdlg-chip' + ((t.groupId || '') === id ? ' on' : '') +
+      '" data-act="td:group:set" data-arg="' + TJ.esc(id) + '">' + TJ.esc(name) + '</button>';
+    return '<div class="td-sec-body"><div class="tdlg-chips">' + chip('', '未分组') +
+      groups.map((g) => chip(g.id, g.name)).join('') + '</div>' +
+      '<div class="tp-add"><input id="tdNewGroup" placeholder="新建分组"><button class="btn-mini" data-act="td:group:new">添加</button></div></div>';
   }
   function todoSheet(td, full, noFocus) {
     const db = TJ.db;
-    if (!noFocus && !TJ.state.kidAutoOpen) TJ.state.kidOpen = false;
+    if (!noFocus) {
+      // 打开面板时默认全部收起；从「子待办」入口进来时例外
+      if (!TJ.state.kidAutoOpen) { TJ.state.kidOpen = false; TJ.state.tdSec = null; }
+      TJ.state.tdKeepSec = false;
+    }
     TJ.state.kidAutoOpen = false;
     TJ.td = blankTodo(td || {});
     const t = TJ.td;
@@ -243,7 +257,11 @@
     const editing = !!t.id;
     const child = !!t.parentId;
     const mode = dateMode(t);
+    const openSec = TJ.state.tdSec || null;
     const title = editing ? '编辑待办' : (child ? '添加子待办' : '添加待办');
+    const dateValue = mode === 'today' ? '今天'
+      : (mode === 'due' ? ((t.due || todayKey()).slice(5).replace('-', '/') + ' ' + (t.dueTime || '24:00'))
+        : (t.planDay ? M.fmtDateTitle(t.planDay, 'md') : '长期'));
     const chip = (m, label) => '<button class="tdlg-chip' + (mode === m ? ' on' : '') + '" data-act="td:date" data-arg="' + m + '">' + label + '</button>';
     const dueInput = mode === 'due'
       ? '<div class="tdlg-due">' +
@@ -252,35 +270,43 @@
         '<input type="time" id="tdDueTime" class="tdlg-time-native" value="' + TJ.esc(t.dueTime || '') + '" data-chg="td:date:dueTime">' +
         '</div>'
       : '';
+    const datePanel = '<div class="td-sec-body"><div class="tdlg-chips">' +
+      chip('today', '今天') + chip('none', '长期') + chip('due', '截止日期') + '</div>' + dueInput +
+      '<div class="tdlg-hint">长期 = 没有具体日期的待办，只在未分组和长期提醒里出现</div></div>';
     const canGiveUp = editing && !(t.kids || []).length;
     const foot = editing
       ? '<div class="tdlg-foot"><button class="tdlg-btn ghost danger" data-act="td:sheet:del" data-arg="' + t.id + '">删除</button>' +
         '<button class="tdlg-btn primary" data-act="td:save">保存修改</button></div>'
       : '<div class="tdlg-foot"><button class="tdlg-btn ghost" data-act="td:save:continue">保存并继续添加</button>' +
         '<button class="tdlg-btn primary" data-act="td:save">添加并关闭</button></div>';
-    const dateBlock = '<section class="tdlg-sec"><div class="tdlg-sec-h">日期安排</div>' +
-      '<div class="tdlg-chips">' + chip('today', '今天') + chip('none', '无日期') + chip('due', '截止日期') + '</div>' + dueInput + '</section>';
+    // 四个设置入口挤在一行图标里，默认全部收起，点哪个展开哪个
+    const barBtn = (k, ic, label, value) =>
+      '<button class="td-bar-b' + (openSec === k ? ' on' : '') + '" data-act="td:sec" data-arg="' + k + '">' +
+      '<span class="td-bar-ic">' + TJ.icon(ic, 18) + '</span>' +
+      '<span class="td-bar-t">' + label + '</span><span class="td-bar-v">' + TJ.esc(value) + '</span></button>';
+    const bar = '<div class="td-bar">' +
+      barBtn('date', 'calendar', '日期', dateValue) +
+      barBtn('group', 'folder', '分组', groupName(t.groupId)) +
+      (child ? '' : barBtn('kids', 'all', '子待办', ((t.kids || []).length ? (t.kids || []).length + ' 项' : '无'))) +
+      barBtn('photo', 'grid', '图片', ((t.photos || []).length ? (t.photos || []).length + ' 张' : '无')) +
+      '</div>';
+    const panel = !openSec ? ''
+      : openSec === 'date' ? '<div class="td-sec">' + datePanel + '</div>'
+        : openSec === 'group' ? '<div class="td-sec">' + groupBody(t) + '</div>'
+          : openSec === 'kids' ? '<div class="td-sec">' + kidsBody(t) + '</div>'
+            : '<div class="td-sec">' + photoBody(t) + '</div>';
 
     TJ.openSheet('<div class="sheet-head tdlg-head"><span>' + title + '</span>' +
       '<button class="x" data-act="sheet:close" aria-label="关闭">' + TJ.icon('close', 20) + '</button></div>' +
-      '<div class="sheet-body tdlg-body"><div class="tdlg-grid">' +
-      '<section class="tdlg-main">' +
-      '<label class="tdlg-label" for="tdTitle">任务标题<span class="tdlg-must">必填</span></label>' +
-      '<input id="tdTitle" class="tdlg-title" value="' + TJ.esc(t.title) + '" maxlength="200" autocomplete="off" placeholder="输入待办名称">' +
+      '<div class="sheet-body tdlg-body">' +
+      '<div class="td-box">' +
+      '<input id="tdTitle" class="tdlg-title" value="' + TJ.esc(t.title) + '" maxlength="200" autocomplete="off" placeholder="任务标题（必填）">' +
       '<p class="tdlg-err" id="tdTitleError" hidden>请先填写待办标题</p>' +
-      '<label class="tdlg-label" for="tdDesc">备注<span class="tdlg-opt">选填</span></label>' +
-      '<textarea id="tdDesc" class="tdlg-desc" maxlength="2000" placeholder="填写任务描述或补充信息……">' + TJ.esc(t.desc) + '</textarea>' +
-      dateBlock +
-      '</section>' +
-      '<aside class="tdlg-setbox"><div class="tdlg-sec-h">任务设置</div>' +
-      '<div class="tdlg-set"><button class="tdlg-row" data-act="td:group">' +
-      '<span class="tdlg-ic">' + TJ.icon('folder', 16) + '</span>' +
-      '<span class="tdlg-txt"><b>所属分组</b><i>' + TJ.esc(groupName(t.groupId)) + '</i></span>' +
-      '<span class="tdlg-chev">›</span></button></div>' +
-      (child ? '' : kidRows(t)) + photoGrid(t) +
+      '<textarea id="tdDesc" class="tdlg-desc" maxlength="2000" placeholder="备注（选填），写点细节或补充信息">' + TJ.esc(t.desc) + '</textarea>' +
+      '</div>' + bar + panel +
       (canGiveUp ? '<button class="tdlg-abandon' + (t.status === 'abandoned' ? ' on' : '') + '" data-act="td:sheet:abandon" data-arg="' + t.id + '">' +
         TJ.icon(t.status === 'abandoned' ? 'check' : 'flag', 16) + '<span>' + (t.status === 'abandoned' ? '恢复此待办' : '放弃此待办') + '</span></button>' : '') +
-      '</aside></div></div>' + foot,
+      '</div>' + foot,
     { cls: 'tdsheet tdcard tdlg' + (full ? ' fullsheet' : ''), onMount: function (el) {
       const ti = TJ.$('#tdTitle', el);
       const err = TJ.$('#tdTitleError', el);
@@ -294,9 +320,20 @@
   }
   /** 折叠状态的兄弟待办，防止切换分组等操作把它重置 */
   TJ.state.kidOpen = false;
+  /** 编辑面板里当前展开的小节（null = 全部收起） */
+  TJ.state.tdSec = null;
+  TJ.state.tdKeepSec = false;
+  /** 列表里哪条备注被手动展开 */
+  TJ.state.noteOpen = {};
+  /** 点图标展开/收起对应小节 */
+  TJ.ACT['td:sec'] = (arg) => {
+    syncTodoInputs();
+    TJ.state.tdSec = (TJ.state.tdSec === arg) ? null : arg;
+    redrawSheet();
+  };
   TJ.ACT['td:kid:toggle'] = () => {
     syncTodoInputs();
-    TJ.state.kidOpen = !TJ.state.kidOpen;
+    TJ.state.tdSec = (TJ.state.tdSec === 'kids') ? null : 'kids';
     redrawSheet();
   };
   /** 标题为空时给内联校验，而不是只弹 toast */
@@ -457,6 +494,12 @@
     TJ.state.todoSel[arg] = !TJ.state.todoSel[arg];
     TJ.render();
   };
+  /** 展开/收起这条待办的完整备注 */
+  TJ.ACT['td:note'] = (arg) => {
+    if (!TJ.state.noteOpen) TJ.state.noteOpen = {};
+    TJ.state.noteOpen[arg] = !TJ.state.noteOpen[arg];
+    TJ.render();
+  };
   TJ.ACT['td:parent'] = (arg) => {
     if (TJ.state.todoBatchMode) { TJ.ACT['td:select'](arg); return; }
     TJ.state.todoChildOpen[arg] = !childOpen(arg);
@@ -468,6 +511,7 @@
     // 打开父级面板，展开子待办区并补一行空白子待办
     TJ.state.kidOpen = true;
     TJ.state.kidAutoOpen = true;
+    TJ.state.tdSec = 'kids';
     TJ.ACT['td:open'](p.id);
     TJ.ACT['td:kid:add']();
   };
@@ -485,7 +529,7 @@
     if (arg === 'today') { t.planDay = todayKey(); t.due = null; t.dueTime = null; }
     else if (arg === 'none') { t.planDay = null; t.due = null; t.dueTime = null; }
     else if (arg === 'due') { t.planDay = null; t.due = t.due || todayKey(); }
-    todoSheet(t, false);
+    redrawSheet();
   };
   TJ.ACT['td:date:due'] = (v) => {
     const t = TJ.td; if (!t) return;
@@ -504,27 +548,16 @@
     try { if (el.showPicker) { el.showPicker(); return; } } catch (e) { }
     el.focus(); el.click();
   };
-  TJ.ACT['td:group'] = () => {
-    syncTodoInputs();
-    const t = TJ.td;
-    const groups = (TJ.db.todoGroups || []);
-    const rows = [TJ.rowHtml({ title: '未分组', right: !t.groupId ? TJ.icon('check', 18) : '', act: 'td:group:set', arg: '' })]
-      .concat(groups.map((g) => TJ.rowHtml({ title: g.name, right: t.groupId === g.id ? TJ.icon('check', 18) : '', act: 'td:group:set', arg: g.id })));
-    TJ.openSheet('<div class="sheet-head"><span>分组</span><button class="x" data-act="td:back">' + TJ.icon('close', 20) + '</button></div>' +
-      '<div class="sheet-body">' + rows.join('') +
-      '<div class="tp-add"><input id="tdNewGroup" placeholder="分组名称"><button class="btn-mini" data-act="td:group:new">添加</button></div></div>',
-    { cls: 'menu' });
-  };
-  TJ.ACT['td:group:set'] = (arg) => { TJ.td.groupId = arg || null; todoSheet(TJ.td, false); };
+  TJ.ACT['td:group:set'] = (arg) => { syncTodoInputs(); TJ.td.groupId = arg || null; redrawSheet(); };
   TJ.ACT['td:group:new'] = () => {
     const i = TJ.$('#tdNewGroup');
     const name = i ? i.value.trim() : '';
     if (!name) { TJ.toast('请输入分组名称'); return; }
+    syncTodoInputs();
     const g = M.addTodoGroup(TJ.db, name);
     TJ.td.groupId = g.id;
-    todoSheet(TJ.td, false);
+    redrawSheet();
   };
-  TJ.ACT['td:back'] = () => todoSheet(TJ.td, false);
 
   // ── 子待办批量 ──
   function childBatchSheet(parentId) {

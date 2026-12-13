@@ -161,7 +161,8 @@
   }
 
   TJ.views.today = {
-    fab: false,
+    fab: true,
+    fabAct: 'td:new:today',
     render: function () {
       const day = curDay();
       const p = plans(day), d = dues(day), l = longs(), dn = dones(day);

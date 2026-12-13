@@ -211,7 +211,12 @@ function startStatic() {
   check('事件面板打开', await has('.ev-panel') && (await count('.wheel')) === 4);
   const epNow = await js('({s:TJ.ep.start,e:TJ.ep.end})');
   check('加号默认开始与结束都是当前时刻', Math.abs(epNow.s - tNow) < 5000 && Math.abs(epNow.e - tNow) < 5000, JSON.stringify(epNow));
-  check('分类芯片 16 个 + 管理', (await count('.cat-grid .cat-chip')) === 17);
+  check('类型默认只露 3 个 + 更多 + 管理', (await count('.cat-grid .cat-chip')) === 5 && await has('[data-act="ep:catmore"]'));
+  await act('ep:catmore');
+  await sleep(200);
+  check('点更多后展开全部分类', (await js('TJ.state.epCatMore')) === true && (await count('.cat-grid .cat-chip')) > 5);
+  await act('ep:catmore');
+  check('可以再收起', (await js('TJ.state.epCatMore')) === false && (await count('.cat-grid .cat-chip')) === 5);
   const minLoop = await js('(function(){' +
     'var w=document.querySelector(\'[data-wheel="epSM"]\');if(!w)return "no-wheel";' +
     'var seq=[];' +
@@ -339,8 +344,12 @@ function startStatic() {
   check('待办行渲染', (await text()).indexOf('冒烟待办') >= 0);
   await act('td:new');
   check('新建面板没有优先级入口', !(await has('[data-act="td:prio"]')));
-  check('新建面板有图片与子待办位', (await has('.tdlg-add-img')) && (await has('[data-act="td:kid:toggle"]')));
-  check('新建面板底部只有分组工具', (await js('Array.from(document.querySelectorAll(".tdlg-setbox [data-act=\\"td:group\\"]")).length')) === 1);
+  check('四个设置图标排成一行', (await js('document.querySelectorAll(".td-bar .td-bar-b").length')) === 4);
+  check('设置区默认全部收起', (await js('document.querySelectorAll(".td-sec").length')) === 0);
+  await act('td:sec', 'kids');
+  check('点子待办图标展开子待办', await has('[data-act="td:kid:add"]'));
+  await act('td:sec', 'photo');
+  check('图片区可加图', await has('.tdlg-add-ph'));
   await act('sheet:close');
   const tid = await js('TJ.db.todos[0].id');
   await act('td:toggle', tid);
@@ -362,15 +371,17 @@ function startStatic() {
   check('多选出现勾选框', (await js('document.querySelectorAll(".td-selbox").length')) > 0);
   await act('td:batch', 'clear');
   check('退出多选后勾选框消失', (await js('document.querySelectorAll(".td-selbox").length')) === 0);
-  await act('td:group');
-  check('分组选择器', await has('.sheet'));
+  await act('td:new');
+  await act('td:sec', 'group');
+  check('分组也收在图标里', (await js('document.querySelectorAll(".td-sec [data-act=\\"td:group:set\\"]").length')) > 0);
   await act('sheet:close');
 
   console.log('\n[7.1] 待办添加与子待办');
   await act('tab:go', 'todo');
   await act('td:new');
   check('添加面板标题自动聚焦', (await js('document.activeElement && document.activeElement.id')) === 'tdTitle');
-  check('日期只有三个直白选项', (await js('Array.from(document.querySelectorAll(".tdlg-chip")).map(function(x){return x.textContent}).join("|")')) === '今天|无日期|截止日期');
+  await act('td:sec', 'date');
+  check('日期只有三个直白选项', (await js('Array.from(document.querySelectorAll(".tdlg-chip")).map(function(x){return x.textContent}).join("|")')) === '今天|长期|截止日期');
   await act('td:date', 'due');
   check('截止日期有时间可选', await has('#tdDue') && await has('#tdDueTime'));
   check('不选时间默认显示 24:00', (await js('(document.getElementById("tdTimeBtn")||{}).textContent || ""')) === '24:00');
@@ -392,8 +403,9 @@ function startStatic() {
   check('卡片内容区可滚动', (await js('getComputedStyle(document.querySelector(".sheet-body")).overflowY')) === 'auto');
   await shot('08a-todo-add.png');
   await act('td:kid:toggle');
-  for (let i = 0; i < 6; i++) await act('td:kid:add');
-  check('长内容时内容区真的溢出', await js('(function(){var b=document.querySelector(".tdlg-body");return b.scrollHeight > b.clientHeight + 4})()'));
+  for (let i = 0; i < 16; i++) await act('td:kid:add');
+  check('长内容时内容区真的溢出', await js('(function(){var b=document.querySelector(".tdlg-body");return b.scrollHeight > b.clientHeight + 4})()'),
+    await js('(function(){var b=document.querySelector(".tdlg-body");return b.scrollHeight + "/" + b.clientHeight + "/" + innerHeight})()'));
   await js('(function(){var k=document.querySelectorAll(".tdlg-kid-in");k[k.length-1].focus();return true})()');
   await sleep(620);
   check('聚焦靠下的输入框会自动滚进可视区', await js('(function(){var b=document.querySelector(".tdlg-body");var el=document.activeElement;' +
@@ -462,11 +474,20 @@ function startStatic() {
   await act('td:imenu', childId);
   check('子待办长按也有放弃', (await has('.qbar')) && (await text()).indexOf('放弃') >= 0);
   await act('sheet:close');
-  check('编辑面板里有子待办入口', await js('(function(){TJ.ACT["td:menu:edit"](' + JSON.stringify(parentId) + ');var ok=!!document.querySelector(\'[data-act="td:kid:toggle"]\');TJ.closeSheet();return ok})()'));
+  check('编辑面板里有子待办入口', await js('(function(){TJ.ACT["td:menu:edit"](' + JSON.stringify(parentId) + ');var ok=!!document.querySelector(\'[data-act="td:sec"][data-arg="kids"]\');TJ.closeSheet();return ok})()'));
   check('待办图片字段就绪', (await js('Array.isArray(TJ.db.todos[0].photos)')) === true && (await js('typeof TJ.ACT["td:photo:file"]')) === 'function');
   await act('sheet:close');
-  check('父级没有勾选框', (await js('!!document.querySelector(\'[data-act="td:open"][data-arg="' + parentId + '"] .td-check\')')) === false);
-  check('子项默认展开', await has('.td-children'));
+  console.log('\n[7.16] 分类选择器只先露常用');
+  await js('(function(){TJ.openCatPicker(null,function(){},false);return true})()');
+  await sleep(260);
+  check('分类选择器默认只露 3 个', (await js('document.querySelectorAll(".cat-grid.pick .cat-chip").length')) === 3);
+  check('其余收在「更多」里', await has('.cp-more'));
+  await act('cp:more');
+  await sleep(260);
+  check('展开后能看到全部分类', (await js('document.querySelectorAll(".cat-grid.pick .cat-chip").length')) > 3);
+  await js('(function(){TJ.state.cpMore=false;return true})()');
+  await act('sheet:close');
+  check('父级没有勾选框', (await js('!!document.querySelector(\'[data-act="td:open"][data-arg="' + parentId + '"] .td-check\')')) === false);  check('子项默认展开', await has('.td-children'));
   await act('td:parent', parentId);
   check('收起后子待办区消失', !(await has('.td-children')));
   await act('td:parent', parentId);
@@ -510,6 +531,7 @@ function startStatic() {
   await act('tab:go', 'todo');
   await act('td:new');
   await js('(function(){var i=document.getElementById("tdTitle");i.value="带图待办";i.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
+  await act('td:sec', 'photo');
   await js('(function(){var inp=document.querySelector(".td-ph-input");if(!inp)return false;' +
     'var cv=document.createElement("canvas");cv.width=40;cv.height=40;' +
     'var cx=cv.getContext("2d");cx.fillStyle="#3b82f6";cx.fillRect(0,0,40,40);' +
@@ -529,6 +551,20 @@ function startStatic() {
   await act('sheet:close');
   await shot('08d-todo-photo.png');
 
+  console.log('\n[7.17] 备注框默认截断，点开看全文');
+  await act('td:new');
+  await js('(function(){var i=document.getElementById("tdTitle");i.value="长备注待办";i.dispatchEvent(new Event("input",{bubbles:true}));' +
+    'var d=document.getElementById("tdDesc");d.value="这是一段很长的备注，用来确认列表里会先截断成两行，点一下才展开全文。" +' +
+    '"再补一点内容让它的长度明显超过六十个字，这样一定能触发截断逻辑，而不是刚好卡在边界上。";' +
+    'd.dispatchEvent(new Event("input",{bubbles:true}));return d.value.length})()');
+  await act('td:save');
+  const noteTodo = await js('(function(){var t=TJ.db.todos.filter(function(x){return x.title==="长备注待办"});return t.length?t[t.length-1]:null})()');
+  check('列表备注是独立的小框', noteTodo && (await js('!!document.querySelector(\'[data-act="td:note"][data-arg="' + noteTodo.id + '"]\')')));
+  check('长备注默认截断', await js('!!document.querySelector(\'[data-act="td:note"][data-arg="' + noteTodo.id + '"]\').classList.contains("clamp")') );
+  await act('td:note', noteTodo.id);
+  check('点一下展开全文', await js('!!document.querySelector(\'[data-act="td:note"][data-arg="' + noteTodo.id + '"]\').classList.contains("open")'));
+  await shot('08f-todo-note.png');
+
   console.log('\n[7.2] 今天页三块与默认今天');
   const todayKey = await js('TJ.M.dayKey(Date.now())');
   await js('(function(){var d=TJ.state.day;TJ.M.addTodo(TJ.db,{title:"今日计划A",planDay:d});var dd=TJ.M.dayKey(TJ.M.addDays(TJ.M.parseDay(d),2));TJ.M.addTodo(TJ.db,{title:"截止B",due:dd});TJ.render();return true})()');
@@ -544,6 +580,7 @@ function startStatic() {
   await act('today:done');
   await shot('08c-today-data.png');
   await act('td:new:today');
+  await act('td:sec', 'date');
   check('今天页添加默认选中今天', (await js('(document.querySelector(".tdlg-chip.on")||{}).textContent || ""')) === '今天');
   await js('(function(){var i=document.getElementById("tdTitle");i.value="今天默认日期";i.dispatchEvent(new Event("input",{bubbles:true}));return true})()');
   await act('td:save');
@@ -603,8 +640,13 @@ function startStatic() {
   check('入口文案改成运行日志', (await text()).indexOf('运行日志') >= 0 && (await text()).indexOf('本机操作记录') < 0);
   check('我的页有导出快捷入口', (await js('!!document.querySelector(\'[data-act="dm:export"]\')')));
   await act('pf:go', 'lanSync');
+  await sleep(300);
   check('局域网同步页接回', (await js('TJ.state.page')) === 'lanSync' && await has('[data-act="lan:toggle"]'));
-  check('局域网页有配对码与附近设备', (await text()).indexOf('配对码') >= 0 && (await text()).indexOf('附近设备') >= 0);
+  check('进入即自动开启允许被发现', (await js('TJ.db.settings.discover')) === true);
+  check('局域网页没有配对码', (await text()).indexOf('配对码') < 0);
+  check('局域网页有附近设备', (await text()).indexOf('附近设备') >= 0);
+  await act('lan:toggle');
+  check('手动关掉后不再自动开启', (await js('TJ.db.settings.discover')) === false && (await js('TJ.state.lanArm')) === false);
   await act('page:back');
   await act('pf:go', 'catManage');
   check('分类管理页', (await js('TJ.state.page')) === 'catManage' && await has('.cm-row'));

@@ -1136,3 +1136,60 @@ html[data-theme="dark"] .qb2-card { background: rgba(255, 255, 255, .06); }
 @media (max-width: 599px) {
   .cal-x, .cal-d { height: 36px; }
 }
+
+/* ══════════════════════════════════════════════════════════════
+   待办编辑面板 v2 · 标题+备注一个框，其余设置收成一行图标
+   手机优先：四个入口的高度固定，点开才占纵向空间
+   ══════════════════════════════════════════════════════════════ */
+.td-box { padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.td-box .tdlg-title { height: 34px; padding: 0; border: 0; border-radius: 0; background: transparent; font-size: 16px; font-weight: 600; }
+.td-box .tdlg-title:focus { border: 0; background: transparent; }
+.td-box .tdlg-desc {
+  height: auto; min-height: 40px; margin-top: 6px; padding: 8px 0 0;
+  border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent;
+  font-size: 13.5px; line-height: 1.55;
+}
+.td-box .tdlg-desc:focus { border: 0; border-top: 1px solid var(--primary); background: transparent; }
+.td-box .tdlg-err { margin: 2px 0 0; }
+
+.td-bar { display: flex; gap: 6px; margin-top: 10px; }
+.td-bar-b {
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 8px 4px 6px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); font-family: inherit;
+}
+.td-bar-b.on { border-color: var(--primary); background: var(--primary-soft); }
+.td-bar-ic { line-height: 0; color: var(--sub); }
+.td-bar-b.on .td-bar-ic { color: var(--primary); }
+.td-bar-t { font-size: 11px; color: var(--sub); }
+.td-bar-v { max-width: 100%; font-size: 11px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.td-sec { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.td-sec .tdlg-imgs { padding: 0; }
+.td-sec .tdlg-add-sub { margin-top: 8px; background: var(--primary-soft); color: var(--primary); }
+.td-sec .tdlg-add-ph {
+  width: 64px; height: 64px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px dashed var(--line); border-radius: 10px; color: var(--sub); font-size: 20px;
+}
+.td-sec .tdlg-add-ph input { display: none; }
+
+/* 列表备注：浅框 + 两行截断，点一下展开全文 */
+.td-note {
+  margin-top: 4px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg);
+  font-size: 12.5px; line-height: 1.5; color: var(--sub); white-space: pre-wrap; word-break: break-word;
+}
+.td-note.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.td-note.clamp.open { display: block; }
+.cp-more { display: block; width: 100%; margin-top: 10px; padding: 9px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--sub); font-size: 12.5px; font-family: inherit; }
+
+/* 局域网方向选择 */
+.lan-dirs { display: flex; flex-direction: column; gap: 8px; }
+.lan-dir { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-family: inherit; text-align: left; }
+.lan-dir.on { border-color: var(--primary); background: var(--primary-soft); }
+.lan-dir-ic { flex: none; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9px; background: var(--chip); color: var(--sub); }
+.lan-dir.on .lan-dir-ic { background: var(--card); color: var(--primary); }
+.lan-dir-m { flex: 1; min-width: 0; }
+.lan-dir-m b { display: block; font-size: 14px; color: var(--text); }
+.lan-dir-m i { display: block; margin-top: 2px; font-size: 12px; font-style: normal; line-height: 1.45; color: var(--sub); }
+.lan-dir-ck { flex: none; width: 18px; line-height: 0; color: var(--primary); opacity: 0; }
+.lan-dir.on .lan-dir-ck { opacity: 1; }
