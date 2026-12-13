@@ -1193,3 +1193,14 @@ html[data-theme="dark"] .qb2-card { background: rgba(255, 255, 255, .06); }
 .lan-dir-m i { display: block; margin-top: 2px; font-size: 12px; font-style: normal; line-height: 1.45; color: var(--sub); }
 .lan-dir-ck { flex: none; width: 18px; line-height: 0; color: var(--primary); opacity: 0; }
 .lan-dir.on .lan-dir-ck { opacity: 1; }
+
+/* 局域网连接方式（配对码 / 对方确认） */
+.lan-sec-h { margin: 14px 0 8px; font-size: 12.5px; font-weight: 600; color: var(--sub); }
+.lan-ways { display: flex; gap: 8px; }
+.lan-way { flex: 1 1 0; min-width: 0; padding: 10px 10px 9px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); font-family: inherit; text-align: left; }
+.lan-way.on { border-color: var(--primary); background: var(--primary-soft); }
+.lan-way b { display: block; font-size: 13px; color: var(--text); }
+.lan-way.on b { color: var(--primary); }
+.lan-way i { display: block; margin-top: 3px; font-size: 11.5px; font-style: normal; line-height: 1.45; color: var(--sub); }
+.lan-nocode { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--sub); font-size: 12.5px; line-height: 1.5; }
+.lan-nocode svg { flex: none; margin-top: 1px; }

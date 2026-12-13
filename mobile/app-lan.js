@@ -102,6 +102,17 @@
       .reduce((s, k) => s + ((db[k] || []).length), 0);
   }
 
+  /** 本机配对码：只在「用配对码连接」这种方式里用，没有码也能连 */
+  function code() {
+    let c = String((TJ.db.meta && TJ.db.meta.lanCode) || '');
+    if (!/^\d{6}$/.test(c)) {
+      c = String(Math.floor(100000 + Math.random() * 900000));
+      TJ.db.meta.lanCode = c;
+      M.commit(TJ.db, ['meta']);
+    }
+    return c;
+  }
+
   /** 三个方向：默认「我向它传」，也就是单向发送 */
   const DIRS = [
     { key: 'push', name: '我向它传', icon: 'send', sub: '把本机的数据发给它，本机不改动。它要自己点允许才会写入。' },
@@ -131,7 +142,7 @@
     let ok = true;
     // 浏览器预览里没有原生桥，就只把开关记下来
     if (P && P.has && P.has('lanStart')) {
-      try { ok = !!P.lanStart(''); } catch (e) { ok = false; }
+      try { ok = !!P.lanStart(code()); } catch (e) { ok = false; }
     }
     if (!ok) return false;
     s.discover = true;
@@ -152,6 +163,7 @@
       const body = '<div class="tl-body">' +
         '<div class="card"><div class="cd-h"><span>本机</span></div>' +
         TJ.rowHtml({ title: '允许被发现', sub: on ? '同一 Wi-Fi 下的设备现在可以搜到本机' : '关掉后其他设备搜不到本机', right: TJ.switchHtml(on, 'lan:toggle') }) +
+        TJ.rowHtml({ title: '配对码', sub: '只有对方选「用配对码连接」时才需要，也可以不用码直接连', value: code(), act: 'lan:newcode' }) +
         TJ.rowHtml({ title: '本机地址', value: (me.ip || '未连接 Wi-Fi') + (me.port ? ':' + me.port : '') }) +
         '</div>' +
         '<div class="card"><div class="cd-h"><span>附近设备</span><button class="btn-mini" data-act="lan:scan">搜索</button></div>' +
@@ -163,7 +175,7 @@
             '<div class="row-t">' + TJ.esc(p.name || p.host || '设备') + '</div>' +
             '<div class="row-s">' + TJ.esc((p.host || '') + (p.port ? ':' + p.port : '')) + '</div></div>' +
             '<button class="btn-mini" data-act="lan:peer:del" data-arg="' + TJ.esc(p.host || '') + '">移除</button></div>').join('') + '</div>' : '') +
-        '<div class="dim pad">默认是单向发送；不管哪个方向，只要会写进本机，本机都会先弹出确认，并告诉你有多少条会受影响。删除操作暂不同步。</div>' +
+        '<div class="dim pad">两种连法：选「配对码」就核对本机显示的 6 位数字；选「对方确认」不需要码，对方会在自己设备上弹确认。默认单向发送；只要会写进本机，一定会先让你确认并说明影响多少条。删除操作暂不同步。</div>' +
         '</div>';
       return TJ.pageHead('局域网同步') + body;
     },
@@ -218,20 +230,43 @@
     M.commit(TJ.db, ['meta']);
   }
 
+  /** 换一个配对码；正在被发现就重启服务，让 /info 公布新码 */
+  TJ.ACT['lan:newcode'] = () => {
+    TJ.db.meta.lanCode = String(Math.floor(100000 + Math.random() * 900000));
+    M.commit(TJ.db, ['meta']);
+    if (TJ.db.settings.discover) {
+      try { P.lanStop(); P.lanStart(TJ.db.meta.lanCode); } catch (e) { }
+    }
+    TJ.toast('已换配对码');
+    TJ.render();
+  };
+
   function dirOf(key) { return DIRS.filter((d) => d.key === key)[0] || DIRS[0]; }
 
-  /** 连上设备后选方向：默认单向发送，不填任何码 */
+  /** 连上设备后：选方向 + 选连接方式（配对码 / 对方确认），默认单向发送、默认用码 */
   function openPickSheet() {
     const pick = TJ.state.lanPick || {};
     const dir = TJ.state.lanDir || 'push';
+    const way = TJ.state.lanWay || 'code';
+    const kept = TJ.state.lanCodeInput || '';
     const list = DIRS.map((d) =>
       '<button class="lan-dir' + (dir === d.key ? ' on' : '') + '" data-act="lan:dir" data-arg="' + d.key + '">' +
       '<span class="lan-dir-ic">' + TJ.icon(d.icon, 18) + '</span>' +
       '<span class="lan-dir-m"><b>' + d.name + '</b><i>' + d.sub + '</i></span>' +
       '<span class="lan-dir-ck">' + TJ.icon('check', 16) + '</span></button>').join('');
+    const ways = '<div class="lan-ways">' +
+      '<button class="lan-way' + (way === 'code' ? ' on' : '') + '" data-act="lan:way" data-arg="code">' +
+      '<b>用配对码连接</b><i>核对对方设备上显示的 6 位数字</i></button>' +
+      '<button class="lan-way' + (way === 'confirm' ? ' on' : '') + '" data-act="lan:way" data-arg="confirm">' +
+      '<b>不用码，对方确认</b><i>直接连，对方在自己设备上点允许才写入</i></button></div>';
+    const codeBox = way === 'code'
+      ? '<div class="fm-row"><label>配对码</label><input id="lanCode" inputmode="numeric" maxlength="6" placeholder="对方设备上的 6 位数字" value="' + TJ.esc(kept) + '"></div>'
+      : '<div class="lan-nocode">' + TJ.icon('info', 16) + '<span>不需要配对码。对方会在自己的设备上看到确认框，点了允许才写入。</span></div>';
+    const hint = dir === 'push' ? '本机数据只发出去、不改动。' : '先读出对方数据、算清影响多少条，再让你确认。';
     TJ.openSheet('<div class="sheet-head"><span>连接到「' + TJ.esc(pick.name || '设备') + '」</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
       '<div class="sheet-body"><div class="lan-dirs">' + list + '</div>' +
-      '<div class="dim pad">' + (dir === 'push' ? '本机数据只发出去、不改动；对方会自己确认。' : '接下来会先读出对方数据、算清影响多少条，再让你确认。') + '</div></div>' +
+      '<div class="lan-sec-h">连接方式</div>' + ways + codeBox +
+      '<div class="dim pad">' + hint + '</div></div>' +
       '<div class="sheet-foot"><button class="btn primary" data-act="lan:go">继续</button></div>', { cls: 'picker' });
   }
 
@@ -265,6 +300,7 @@
     const p = String(arg).split('|');
     TJ.state.lanPick = { host: p[0], port: +p[1] || 0, name: p[2] || p[0] };
     TJ.state.lanDir = TJ.state.lanDir || 'push';
+    TJ.state.lanWay = TJ.state.lanWay || 'code';
     openPickSheet();
   };
 
@@ -273,17 +309,33 @@
     openPickSheet();
   };
 
+  TJ.ACT['lan:way'] = (arg) => {
+    const inp = TJ.$('#lanCode');
+    if (inp) TJ.state.lanCodeInput = String(inp.value || '');
+    TJ.state.lanWay = arg;
+    openPickSheet();
+  };
+
   TJ.ACT['lan:go'] = () => {
     const pick = TJ.state.lanPick;
     if (!pick) { TJ.toast('请先选择设备'); return; }
     const dir = TJ.state.lanDir || 'push';
+    const way = TJ.state.lanWay || 'code';
+    const inp = TJ.$('#lanCode');
+    if (inp) TJ.state.lanCodeInput = String(inp.value || '').trim();
+    const c = way === 'code' ? String(TJ.state.lanCodeInput || '') : '';
+    if (way === 'code' && !/^\d{6}$/.test(c)) { TJ.toast('请输入对方设备上的 6 位配对码'); return; }
     TJ.closeSheet();
-    if (dir === 'push') { confirmSheet(dir, 0, 0); return; }
-    // 要接收就先拉一份对方快照，算清楚新增/更新多少再让用户确认
-    TJ.toast('正在读取对方数据…');
-    try { P.lanPreview(pick.host, pick.port, ''); } catch (e) { TJ.toast('无法发起预检'); return; }
+    // 不管哪个方向都先预检：用码时顺便核对配对码，单向发送也借此把码带进后续请求
+    TJ.toast(way === 'code' ? '正在核对配对码…' : '正在读取对方数据…');
+    try { P.lanPreview(pick.host, pick.port, c); } catch (e) { TJ.toast('无法发起连接'); return; }
     waitDone((st) => {
-      if (st.state !== 'previewed' || !st.json) { TJ.toast('读取失败：' + (st.err || '网络错误')); return; }
+      if (st.state !== 'previewed' || !st.json) {
+        const err = st.err || '';
+        TJ.toast(err === 'code' ? '配对码不对，请核对对方设备上显示的数字'
+          : (err === 'net' ? '连不上对方设备，确认同一 Wi-Fi 且已开启同步' : ('连接失败：' + (err || '网络错误'))));
+        return;
+      }
       let cnt = { added: 0, changed: 0 };
       try { cnt = JSON.parse(window.__lanPreview(st.json)); } catch (e) { }
       confirmSheet(dir, cnt.added || 0, cnt.changed || 0);
@@ -366,7 +418,7 @@
   TJ.lanBoot = function () {
     push(TJ.db);
     if (TJ.db.settings.discover) {
-      try { P.lanStart(''); } catch (e) { }
+      try { P.lanStart(code()); } catch (e) { }
     }
   };
 })();

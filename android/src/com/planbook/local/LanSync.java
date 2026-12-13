@@ -235,13 +235,12 @@ public class LanSync {
             String code = param(query, "code");
 
             if ("/info".equals(path)) {
-                reply(s, 200, "{\"app\":\"" + APP + "\",\"name\":" + JSONObject.quote(deviceName()) + ",\"port\":" + port + "}");
+                reply(s, 200, "{\"app\":\"" + APP + "\",\"name\":" + JSONObject.quote(deviceName()) +
+                        ",\"port\":" + port + ",\"code\":" + JSONObject.quote(pairingCode) + "}");
                 return;
             }
-            if (!pairingCode.isEmpty() && !pairingCode.equals(code)) {
-                reply(s, 403, "{\"ok\":false,\"err\":\"code\"}");
-                return;
-            }
+            // 不再在服务端拦配对码：本机自己就是「允许被发现」，
+            // 带码连接由发起方比对 /info 里的 code 来判断，不带码则完全靠本机弹窗确认。
             if ("/export".equals(path) && "GET".equals(method)) {
                 reply(s, 200, snapshot);
                 return;
@@ -493,6 +492,24 @@ public class LanSync {
         Thread t = new Thread(new Runnable() {
             public void run() {
                 try {
+                    // 走「配对码」方式时，先比对对方 /info 里公布的码；不带码就直接读快照
+                    if (code != null && code.length() > 0) {
+                        String info = httpGet("http://" + host + ":" + prt + "/info", 5000);
+                        if (info == null || info.length() == 0) {
+                            status = "{\"state\":\"fail\",\"err\":\"net\"}";
+                            return;
+                        }
+                        String remoteCode;
+                        try {
+                            remoteCode = new JSONObject(info).optString("code", "");
+                        } catch (Exception e) {
+                            remoteCode = "";
+                        }
+                        if (!code.equals(remoteCode)) {
+                            status = "{\"state\":\"fail\",\"err\":\"code\"}";
+                            return;
+                        }
+                    }
                     String remote = httpGet("http://" + host + ":" + prt + "/export?code=" + code, 8000);
                     if (remote == null || remote.length() == 0) {
                         status = "{\"state\":\"fail\",\"err\":\"pull\"}";
