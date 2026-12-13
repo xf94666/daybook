@@ -1174,10 +1174,10 @@ public class MainActivity extends Activity {
             return ((MainActivity) act).lanSelf();
         }
 
-        /** 扫码后先预检：只拉对方数据算差异 */
+        /** 扫码后先预检：只拉对方数据算差异；mode=push 时只核对码，不碰 /export */
         @JavascriptInterface
-        public void lanPreview(String host, int port, String code) {
-            if (act instanceof MainActivity) ((MainActivity) act).lanPreview(host, port, code);
+        public void lanPreview(String host, int port, String code, String mode) {
+            if (act instanceof MainActivity) ((MainActivity) act).lanPreview(host, port, code, mode);
         }
 
         /** 用户在确认弹层点了「同步」 */
@@ -1237,8 +1237,8 @@ public class MainActivity extends Activity {
     void lanSync(String host, int port, String code) {
         if (lan != null) lan.sync(host, port, code);
     }
-    void lanPreview(String host, int port, String code) {
-        if (lan != null) lan.preview(host, port, code);
+    void lanPreview(String host, int port, String code, String mode) {
+        if (lan != null) lan.preview(host, port, code, mode);
     }
     void lanCommit() {
         if (lan != null) lan.commit();

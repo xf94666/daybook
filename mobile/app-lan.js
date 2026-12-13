@@ -116,8 +116,8 @@
   /** 三个方向：默认「我向它传」，也就是单向发送 */
   const DIRS = [
     { key: 'push', name: '我向它传', icon: 'send', sub: '把本机的数据发给它，本机不改动。它要自己点允许才会写入。' },
-    { key: 'pull', name: '它向我传', icon: 'down', sub: '只把它的数据合并到本机，本机数据不会发出去。' },
-    { key: 'both', name: '双向同步', icon: 'sort', sub: '先接收它的数据，再把合并结果发回去；两边各确认一次。' },
+    { key: 'pull', name: '它向我传', icon: 'down', sub: '只把它的数据合并到本机，本机数据不会发出去。它那边会先弹「允许读取」。' },
+    { key: 'both', name: '双向同步', icon: 'sort', sub: '先请它允许读取，合并后再请它允许写入；两边各确认一次。' },
   ];
 
   function status() { try { return P.lanStatus() || {}; } catch (e) { return {}; } }
@@ -176,7 +176,7 @@
             '<div class="row-t">' + TJ.esc(p.name || p.host || '设备') + '</div>' +
             '<div class="row-s">' + TJ.esc((p.host || '') + (p.port ? ':' + p.port : '')) + '</div></div>' +
             '<button class="btn-mini" data-act="lan:peer:del" data-arg="' + TJ.esc(p.host || '') + '">移除</button></div>').join('') + '</div>' : '') +
-        '<div class="dim pad">两种连法：选「配对码」就核对本机显示的 6 位数字；选「对方确认」不需要码，对方会在自己设备上弹确认。默认单向发送；只要会写进本机，一定会先让你确认并说明影响多少条。删除操作暂不同步。</div>' +
+        '<div class="dim pad">两种连法：选「配对码」就核对本机显示的 6 位数字；选「对方确认」不需要码，对方会在自己设备上弹确认。读写都要确认：读走整份数据前、写入本机前，都会先问你。删除操作暂不同步。</div>' +
         '</div>';
       return TJ.pageHead('局域网同步') + body;
     },
@@ -277,13 +277,13 @@
     const total = localCount();
     let body, yes, danger;
     if (dir === 'push') {
-      body = '把本机的 ' + total + ' 项数据单向发给「' + pick.name + '」。\n\n本机不会被改动；对方要在它自己的设备上点「允许写入」才会生效。';
+      body = '把本机的 ' + total + ' 项数据发给「' + pick.name + '」。\n\n本机不改动；它要点允许才写入。';
       yes = '发送'; danger = false;
     } else if (dir === 'pull') {
-      body = '从「' + pick.name + '」接收数据并合并：新增 ' + added + ' 项，更新 ' + changed + ' 项，共 ' + (added + changed) + ' 项会受到影响。\n\n更新是用对方的数据覆盖本机同一条记录，属于危险操作。本机数据不会发出去。';
+      body = '从「' + pick.name + '」接收：新增 ' + added + ' 项、更新 ' + changed + ' 项，共 ' + (added + changed) + ' 项受影响。\n\n更新会覆盖本机同一条记录。本机数据不会发出去。';
       yes = '确认接收'; danger = true;
     } else {
-      body = '双向同步：先接收对方数据（新增 ' + added + '，更新 ' + changed + '），再把合并结果（本机 ' + total + ' 项）发回去。\n\n本机这里会写入，对方那边也要再确认一次。';
+      body = '双向同步：先接收（新增 ' + added + '，更新 ' + changed + '），再把本机 ' + total + ' 项发回去。\n\n发回去那一步它还会再确认一次。';
       yes = '确认双向同步'; danger = true;
     }
     TJ.dialog({
@@ -327,20 +327,22 @@
     const c = way === 'code' ? String(TJ.state.lanCodeInput || '') : '';
     if (way === 'code' && !/^\d{6}$/.test(c)) { TJ.toast('请输入对方设备上的 6 位配对码'); return; }
     TJ.closeSheet();
-    // 不管哪个方向都先预检：用码时顺便核对配对码，单向发送也借此把码带进后续请求
-    TJ.toast(way === 'code' ? '正在核对配对码…' : '正在读取对方数据…');
-    try { P.lanPreview(pick.host, pick.port, c); } catch (e) { TJ.toast('无法发起连接'); return; }
+    // 不管哪个方向都先预检：用码时顺便核对配对码；要读数据的两个方向会先请对方在它设备上点「允许读取」
+    const readDir = dir !== 'push';
+    TJ.toast(way === 'code' ? (readDir ? '正在核对配对码，对方设备上会弹「允许读取」' : '正在核对配对码…') : (readDir ? '已在对方设备上请求读取，等对方点允许…' : '正在连接对方设备…'));
+    try { P.lanPreview(pick.host, pick.port, c, dir); } catch (e) { TJ.toast('无法发起连接'); return; }
     waitDone((st) => {
-      if (st.state !== 'previewed' || !st.json) {
+      if (st.state !== 'previewed') {
         const err = st.err || '';
         TJ.toast(err === 'code' ? '配对码不对，请核对对方设备上显示的数字'
-          : (err === 'net' ? '连不上对方设备，确认同一 Wi-Fi 且已开启同步' : ('连接失败：' + (err || '网络错误'))));
+          : (err === 'reject' ? '对方拒绝读取，或没有在它设备上点「允许读取」'
+            : (err === 'net' ? '连不上对方设备，确认同一 Wi-Fi 且已开启同步' : ('连接失败：' + (err || '网络错误')))));
         return;
       }
       let cnt = { added: 0, changed: 0 };
-      try { cnt = JSON.parse(window.__lanPreview(st.json)); } catch (e) { }
+      try { cnt = JSON.parse(window.__lanPreview(st.json || '{}')); } catch (e) { }
       confirmSheet(dir, cnt.added || 0, cnt.changed || 0);
-    }, 60, ['previewed']);
+    }, 100, ['previewed']);
   };
 
   TJ.ACT['lan:apply'] = (arg) => {
@@ -363,14 +365,7 @@
     }, 130);
   };
 
-  /** 对方在做什么 */
-  function opText(op) {
-    if (op === 'both') return '想和你双向同步，会先拉取你的数据，再把合并结果发过来';
-    if (op === 'pull') return '想读取你的数据';
-    return '想把数据单向发送给你';
-  }
-
-  /* 被动接收：原生收到数据会先挂起，这里轮询到 pending 就弹确认 */
+  /* 被动接收：原生收到数据会先挂起；读和写都要本机点一下 */
   let lanPendingSeen = '';
   function pollPending() {
     if (!TJ.state || !TJ.state.bootReady) return;
@@ -382,14 +377,28 @@
     const from = pd.from || '另一台设备';
     const added = pd.added || 0, changed = pd.changed || 0;
     const affected = added + changed;
+    const isRead = pd.kind === 'read';
+    if (isRead) {
+      TJ.dialog({
+        title: '「' + from + '」想读取你的数据',
+        html: '<div class="lan-confirm">' +
+          '它会把你这边的记录整份读走：事件、待办、分类、标签、计划。不改动内容。' +
+          (pd.op === 'both' ? '<br>双向同步先读后写，写入前会再问你一次。' : '') +
+          '</div>',
+        buttons: [
+          { text: '拒绝', act: 'lan:import:deny', arg: pd.id },
+          { text: '允许读取', act: 'lan:import:allow', arg: pd.id, primary: true },
+        ],
+      });
+      return;
+    }
     TJ.dialog({
-      title: '「' + from + '」请求同步',
+      title: '「' + from + '」请求写入',
       danger: true,
       html: '<div class="lan-confirm">' +
-        '对方正在做的事：' + TJ.esc(opText(pd.op)) + '。<br><br>' +
-        '如果允许，本机会新增 <b>' + added + '</b> 项、更新 <b>' + changed + '</b> 项，共 ' + affected + ' 项受影响。' +
-        (changed ? '<br>更新是用对方的数据覆盖本机同一条记录。' : '') +
-        '<br><br>在你点允许之前，不会写入任何内容。</div>',
+        '受影响 ' + affected + ' 项：新增 <b>' + added + '</b>、更新 <b>' + changed + '</b>。' +
+        (changed ? '<br>更新是拿对方的数据覆盖同一条记录。' : '') +
+        '</div>',
       buttons: [
         { text: '拒绝', act: 'lan:import:deny', arg: pd.id },
         { text: '允许写入', act: 'lan:import:allow', arg: pd.id, danger: true },

@@ -58,9 +58,11 @@ public class LanSync {
     private final List<String> devices = Collections.synchronizedList(new ArrayList<String>());
     private volatile String status = "{\"state\":\"idle\"}";
 
-    /* 被动接收确认：别的设备 POST /import 时先挂起，等本机用户点确认 */
+    /* 被动接收确认：别的设备 POST /import 或 GET /export 时先挂起，等本机用户点确认 */
+    private final Object pendLock = new Object();
     private volatile String pendingId = "";
     private volatile String pendingFrom = "";
+    private volatile String pendingKind = "";
     private volatile int pendingAdded = 0;
     private volatile int pendingChanged = 0;
     private volatile String pendingDecision = "";
@@ -241,7 +243,14 @@ public class LanSync {
             }
             // 不再在服务端拦配对码：本机自己就是「允许被发现」，
             // 带码连接由发起方比对 /info 里的 code 来判断，不带码则完全靠本机弹窗确认。
+            // 读也一样：别人要拉走整份数据，本机必须先确认，否则同一 Wi-Fi 下谁都能静默读走。
             if ("/export".equals(path) && "GET".equals(method)) {
+                String from = param(query, "from");
+                String op = param(query, "op");
+                if (!askRead(from, op)) {
+                    reply(s, 403, "{\"ok\":false,\"err\":\"rejected\"}");
+                    return;
+                }
                 reply(s, 200, snapshot);
                 return;
             }
@@ -352,32 +361,48 @@ public class LanSync {
     /** 把收到的数据挂起，等本机用户确认；最多等 28 秒，超时按拒绝处理 */
     private boolean askImport(String payload, String from, String op) {
         int[] cnt = previewCount(payload);
-        String id = String.valueOf(System.currentTimeMillis());
-        pendingId = id;
-        pendingFrom = decode(from == null ? "" : from);
-        pendingAdded = cnt[0];
-        pendingChanged = cnt[1];
-        pendingDecision = "";
-        status = "{\"state\":\"awaiting\",\"pending\":{\"id\":\"" + id + "\",\"from\":" + JSONObject.quote(pendingFrom) +
-            ",\"op\":" + JSONObject.quote(op == null ? "" : op) +
-            ",\"added\":" + pendingAdded + ",\"changed\":" + pendingChanged + "}}";
-        long end = System.currentTimeMillis() + 28000;
-        while (System.currentTimeMillis() < end) {
-            if ("allow".equals(pendingDecision)) {
-                pendingId = "";
-                status = "{\"state\":\"idle\"}";
-                return true;
+        return ask("write", from, op, cnt[0], cnt[1]);
+    }
+
+    /** 别人要 GET /export 拉走整份数据：同样先让本机用户点一下 */
+    private boolean askRead(String from, String op) {
+        return ask("read", from, op, 0, 0);
+    }
+
+    private boolean ask(String kind, String from, String op, int added, int changed) {
+        synchronized (pendLock) {
+            String id = String.valueOf(System.currentTimeMillis());
+            pendingId = id;
+            pendingFrom = decode(from == null ? "" : from);
+            pendingKind = kind;
+            pendingAdded = added;
+            pendingChanged = changed;
+            pendingDecision = "";
+            status = "{\"state\":\"awaiting\",\"pending\":{\"id\":\"" + id + "\",\"from\":" + JSONObject.quote(pendingFrom) +
+                ",\"op\":" + JSONObject.quote(op == null ? "" : op) +
+                ",\"kind\":" + JSONObject.quote(kind) +
+                ",\"added\":" + pendingAdded + ",\"changed\":" + pendingChanged + "}}";
+            long end = System.currentTimeMillis() + 28000;
+            while (System.currentTimeMillis() < end) {
+                if ("allow".equals(pendingDecision)) {
+                    pendingId = "";
+                    pendingKind = "";
+                    status = "{\"state\":\"idle\"}";
+                    return true;
+                }
+                if ("deny".equals(pendingDecision)) {
+                    pendingId = "";
+                    pendingKind = "";
+                    status = "{\"state\":\"idle\",\"err\":\"rejected\"}";
+                    return false;
+                }
+                try { Thread.sleep(150); } catch (InterruptedException ignored) {}
             }
-            if ("deny".equals(pendingDecision)) {
-                pendingId = "";
-                status = "{\"state\":\"idle\",\"err\":\"rejected\"}";
-                return false;
-            }
-            try { Thread.sleep(150); } catch (InterruptedException ignored) {}
+            pendingId = "";
+            pendingKind = "";
+            status = "{\"state\":\"idle\",\"err\":\"timeout\"}";
+            return false;
         }
-        pendingId = "";
-        status = "{\"state\":\"idle\",\"err\":\"timeout\"}";
-        return false;
     }
 
     /** 页面里点了「允许写入 / 拒绝」 */
@@ -487,7 +512,7 @@ public class LanSync {
     private volatile String previewCode = "";
 
     /** 预检：只把对方快照拉回来交给页面算「会新增多少」，不写入、不推回 */
-    public void preview(final String host, final int prt, final String code) {
+    public void preview(final String host, final int prt, final String code, final String mode) {
         status = "{\"state\":\"previewing\"}";
         Thread t = new Thread(new Runnable() {
             public void run() {
@@ -510,9 +535,27 @@ public class LanSync {
                             return;
                         }
                     }
-                    String remote = httpGet("http://" + host + ":" + prt + "/export?code=" + code, 8000);
+                    // 单向发送用不到对方的数据，就不去碰 /export，免得对面白弹一次读确认
+                    if ("push".equals(mode)) {
+                        previewJson = "";
+                        previewHost = host;
+                        previewPort = prt;
+                        previewCode = code;
+                        status = "{\"state\":\"previewed\",\"json\":\"\"}";
+                        return;
+                    }
+                    String from = "";
+                    try { from = java.net.URLEncoder.encode(deviceName(), "UTF-8"); } catch (Exception ignored) {}
+                    // 对面要先点「允许读取」，读超时给到 35 秒；拒了会回 403
+                    int[] codeOut = new int[1];
+                    String remote = httpGetCode("http://" + host + ":" + prt + "/export?code=" + code +
+                            "&from=" + from + "&op=" + (mode == null ? "pull" : mode), 35000, codeOut);
+                    if (codeOut[0] == 403) {
+                        status = "{\"state\":\"fail\",\"err\":\"reject\"}";
+                        return;
+                    }
                     if (remote == null || remote.length() == 0) {
-                        status = "{\"state\":\"fail\",\"err\":\"pull\"}";
+                        status = "{\"state\":\"fail\",\"err\":\"net\"}";
                         return;
                     }
                     previewJson = remote;
@@ -634,9 +677,17 @@ public class LanSync {
         Thread t = new Thread(new Runnable() {
             public void run() {
                 try {
-                    String remote = httpGet("http://" + host + ":" + prt + "/export?code=" + code, 8000);
+                    String from = "";
+                    try { from = java.net.URLEncoder.encode(deviceName(), "UTF-8"); } catch (Exception ignored) {}
+                    int[] codeOut = new int[1];
+                    String remote = httpGetCode("http://" + host + ":" + prt + "/export?code=" + code +
+                            "&from=" + from + "&op=both", 35000, codeOut);
+                    if (codeOut[0] == 403) {
+                        status = "{\"state\":\"fail\",\"err\":\"reject\"}";
+                        return;
+                    }
                     if (remote == null || remote.length() == 0) {
-                        status = "{\"state\":\"fail\",\"err\":\"pull\"}";
+                        status = "{\"state\":\"fail\",\"err\":\"net\"}";
                         return;
                     }
                     status = "{\"state\":\"merging\"}";
@@ -653,7 +704,7 @@ public class LanSync {
                         return;
                     }
                     status = "{\"state\":\"pushing\",\"added\":" + added + "}";
-                    String res = httpPost("http://" + host + ":" + prt + "/import?code=" + code, out, 8000);
+                    String res = httpPost("http://" + host + ":" + prt + "/import?code=" + code + "&from=" + from + "&op=both", out, 35000);
                     if (res == null) {
                         status = "{\"state\":\"fail\",\"err\":\"push\"}";
                         return;
@@ -666,6 +717,26 @@ public class LanSync {
         }, "lan-sync");
         t.setDaemon(true);
         t.start();
+    }
+
+    /** GET，但把状态码带出来：403 表示对面拒绝了读取，要能和「连不上」分开提示 */
+    private static String httpGetCode(String url, int timeout, int[] codeOut) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(3000);
+            c.setReadTimeout(timeout);
+            c.setRequestMethod("GET");
+            int code = c.getResponseCode();
+            codeOut[0] = code;
+            if (code != 200) return null;
+            return readAll(c.getInputStream());
+        } catch (Exception e) {
+            codeOut[0] = codeOut[0] == 0 ? -1 : codeOut[0];
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
     }
 
     private static String httpGet(String url, int timeout) {

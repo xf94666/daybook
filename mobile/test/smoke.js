@@ -673,6 +673,18 @@ function startStatic() {
   check('码位数不对会拦下', await has('#lanCode'));
   await shot('09b-lan-sheet.png');
   await act('sheet:close');
+  // 被动确认：读、写两类都要弹，文案只说影响
+  await js('window.__lanStatusOrig = TJ.P.lanStatus; TJ.P.lanStatus = function () { return window.__lanPend || {}; };');
+  await js('window.__lanPend = {pending:{id:"t1",from:"另一台",kind:"read",op:"pull",added:0,changed:0}}');
+  await sleep(1500);
+  check('别人读取会先弹确认', (await text()).indexOf('想读取你的数据') >= 0 && (await text()).indexOf('允许读取') >= 0);
+  check('读取弹窗不提条数', (await text()).indexOf('受影响') < 0);
+  await act('dlg:close');
+  await js('window.__lanPend = {pending:{id:"t2",from:"另一台",kind:"write",op:"push",added:3,changed:1}}');
+  await sleep(1500);
+  check('写入弹窗写明受影响条数', (await text()).indexOf('受影响 4 项') >= 0 && (await text()).indexOf('允许写入') >= 0);
+  await act('dlg:close');
+  await js('window.__lanPend = null; TJ.P.lanStatus = window.__lanStatusOrig;');
   await act('lan:toggle');
   check('手动关掉后不再自动开启', (await js('TJ.db.settings.discover')) === false && (await js('TJ.state.lanArm')) === false);
   await act('page:back');
