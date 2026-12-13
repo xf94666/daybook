@@ -57,7 +57,7 @@
     statsRange: 'day',
     tabbar: ['today', 'timeline', 'todo', 'stats', 'profile'],
     todayCollapsed: {},
-    todayDoneOpen: true,
+    todayDoneOpen: false,
     lastTab: 'today',
   };
 

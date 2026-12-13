@@ -76,6 +76,22 @@
       '</div>';
   }
 
+  /** 今天页顶部「正在进行」：有记录显示任务和实时计时，没有就给一个轻量入口 */
+  function runningHtml() {
+    const ev = M.runningEvent(TJ.db);
+    if (!ev) {
+      return '<button class="tdy-live idle" data-act="tab:go" data-arg="timeline">' +
+        '<span class="tdy-live-txt"><b>当前没有进行中的记录</b><i>开始记录，让时间有迹可循</i></span>' +
+        '<span class="tdy-live-go">开始记录 →</span></button>';
+    }
+    const name = (ev.note || '').trim() || (ev.catId ? M.catName(TJ.db, ev.catId) : '') || '未命名记录';
+    return '<button class="tdy-live on" data-act="tab:go" data-arg="timeline">' +
+      '<span class="tdy-live-dot"></span>' +
+      '<span class="tdy-live-txt"><b>' + TJ.esc(name) + '</b><i>记录中 · ' + M.fmtClock(ev.start) + ' 开始</i></span>' +
+      '<span class="tdy-live-time" data-live="' + ev.id + '">' +
+      TJ.prettyDur(Math.max(0, M.evEnd(ev, Date.now()) - ev.start)) + '</span></button>';
+  }
+
   function emptyHtml(text) { return '<div class="tdy-empty">' + TJ.esc(text || '暂无') + '</div>'; }
 
   function card(key, title, list, day, opts) {
@@ -84,7 +100,20 @@
       ? !TJ.db.settings.todayDoneOpen
       : !!(TJ.db.settings.todayCollapsed || {})[key];
     const count = list.length;
-    const body = list.length ? list.map((t) => rowHtml(t, day, false)).join('') : emptyHtml(opts.empty);
+    let body;
+    if (list.length) body = list.map((t) => rowHtml(t, day, false)).join('');
+    else if (opts.empty || opts.emptyTitle) {
+      body = '<div class="tdy-empty-box"><b>' + TJ.esc(opts.emptyTitle || opts.empty) + '</b>' +
+        (opts.emptySub ? '<span>' + TJ.esc(opts.emptySub) + '</span>' : '') +
+        (opts.addAct ? '<button class="tdy-empty-add" data-act="' + opts.addAct + '" data-arg="' + (opts.addArg || '') + '">' +
+          TJ.icon('plus', 14) + TJ.esc(opts.addText || '添加一项') + '</button>' : '') + '</div>';
+    } else body = emptyHtml(opts.empty);
+    // 空数据的「最近截止」降级成一条紧凑信息行，不占整张卡片
+    if (opts.compact && !count && !collapsed) {
+      return '<section class="tdy-card compact"><div class="tdy-head static">' +
+        '<span class="tdy-card-t">' + title + '</span>' +
+        '<span class="tdy-inline-empty">· ' + TJ.esc(opts.empty) + '</span></div></section>';
+    }
     return '<section class="tdy-card"><button class="tdy-head" data-act="' + (opts.done ? 'today:done' : 'today:collapse') + '" data-arg="' + key + '">' +
       '<span class="tdy-card-t">' + title + '</span><span class="tdy-count">' + count + '</span>' +
       '<span class="tdy-chev">' + TJ.icon(collapsed ? 'down' : 'up', 16) + '</span></button>' +
@@ -118,13 +147,14 @@
   function summaryHtml(day) {
     const all = tops().filter((t) => t.planDay === day);
     const done = all.filter((t) => t.status === 'done').length;
-    const pct = all.length ? Math.round(done / all.length * 100) : 0;
-    return '<div class="tdy-sum tdy-progress"><div class="tdy-prog-line">' +
+    const total = all.length;
+    const pct = total ? Math.round(done / total * 100) : 0;
+    return '<div class="tdy-progress"><div class="tdy-prog-line">' +
       '<span class="tdy-prog-t">今日进度</span>' +
-      '<span class="tdy-prog-n">完成 <b>' + done + '</b> / <b>' + all.length + '</b></span></div>' +
+      '<span class="tdy-prog-n">' + (total ? '<b>' + done + '</b> / ' + total + ' 项完成' : '今天还没有计划') + '</span></div>' +
       '<div class="tdy-prog-bar"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="tdy-sum"><span>专注</span><b class="focus">' + TJ.prettyDur(focusMs(day)) + '</b>' +
-      '<i>·</i><span>完成率</span><b class="focus">' + pct + '%</b></div></div>';
+      '<div class="tdy-prog-sub"><span>专注 <b>' + TJ.prettyDur(focusMs(day)) + '</b></span>' +
+      (total ? '<span>完成率 <b>' + pct + '%</b></span>' : '') + '</div></div>';
   }
 
   TJ.views.today = {
@@ -136,13 +166,13 @@
       return '<div class="topbar tdy-top"><div class="tb-l"><span class="tb-title">今天</span></div>' +
         '<div class="tb-r"><button class="tb-btn" data-act="pf:go" data-arg="personal">' + TJ.icon('gear') + '</button>' +
         '<button class="tb-btn bell" data-act="pf:go" data-arg="notify">' + TJ.icon('bell') + '</button></div></div>' +
-        '<div class="tdy-wrap"><div class="today-layout">' +
+        '<div class="tdy-wrap">' + runningHtml() + '<div class="today-layout">' +
         '<section class="today-main">' + dateHtml(day) + weekHtml(day) + summaryHtml(day) +
-        card('plan', '今日计划', p, day, { empty: '今天还没有计划' }) + '</section>' +
+        card('plan', '今日计划', p, day, { emptyTitle: '今天还没有安排', emptySub: '添加一项计划，开始安排今天的时间', addAct: 'td:new:today', addText: '添加今日计划' }) + '</section>' +
         '<aside class="today-side">' +
-        card('due', '最近截止', d, day, { empty: '暂时没有即将截止的任务' }) +
-        card('long', '长期计划', l, day, { empty: '还没有长期计划' }) +
-        (dn.length ? card('done', '已完成', dn, day, { done: true }) : '') +
+        card('due', '最近截止', d, day, { compact: true, empty: '暂时没有即将到期的任务' }) +
+        card('long', '长期计划', l, day, { emptyTitle: '还没有长期计划', emptySub: '在待办里添加没有日期的任务，会出现在这里' }) +
+        card('done', '已完成', dn, day, { done: true, empty: '还没有完成的任务' }) +
         '</aside></div></div>';
     },
   };

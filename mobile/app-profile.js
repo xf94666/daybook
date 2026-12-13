@@ -363,7 +363,7 @@
         '<input type="file" id="dmFile" accept=".json,.bak,application/json,text/plain" hidden data-chg="dm:file:pick"></div>' +
         '<div class="card"><div class="cd-h"><span>其他</span></div>' +
         TJ.rowHtml({ title: '自动备份', sub: '每 ' + (db.settings.backupIntervalHours || 24) + ' 小时备份一次，保留最近 5 份', right: TJ.switchHtml(!!db.settings.autoBackup, 'dm:autotoggle') }) +
-        TJ.rowHtml({ title: '清空全部数据', sub: '不可恢复，建议先导出备份', act: 'dm:clear' }) +
+        TJ.rowHtml({ title: '清空全部数据', sub: '不可恢复，建议先导出备份', act: 'dm:clear', danger: true }) +
         '</div></div>';
     },
   };

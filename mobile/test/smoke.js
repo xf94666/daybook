@@ -265,6 +265,10 @@ function startStatic() {
   await sleep(1200);
   check('进行中行有实时时长', await has('[data-live]'));
   await shot('06-running.png');
+  await act('tab:go', 'today');
+  check('今天页显示进行中的记录', await has('.tdy-live.on'));
+  await shot('06b-today-running.png');
+  await act('tab:go', 'timeline');
   await act('ev:finish', ev2.id);
   const after = await js('TJ.db.events.length');
   check('完成后自动生成下一条未开始', after === 3, String(after));
@@ -532,7 +536,12 @@ function startStatic() {
   check('今天页四块（含统一已完成）', (await count('.tdy-card')) === 4);
   check('今日计划进入第一块', (await text()).indexOf('今日计划A') >= 0);
   check('最近截止进入第二块', (await text()).indexOf('截止B') >= 0);
+  check('已完成默认折叠', await has('[data-act="today:done"]'));
+  check('折叠时看不到已完成明细', (await text()).indexOf('父任务') < 0);
+  await act('today:done');
   check('统一已完成包含完成项', (await text()).indexOf('父任务') >= 0);
+  await shot('08c-today-done-open.png');
+  await act('today:done');
   await shot('08c-today-data.png');
   await act('td:new:today');
   check('今天页添加默认选中今天', (await js('(document.querySelector(".tdlg-chip.on")||{}).textContent || ""')) === '今天');

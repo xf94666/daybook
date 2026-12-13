@@ -251,17 +251,20 @@
   };
   TJ.dialog = function (o) {
     const btns = (o.buttons || [{ text: '确定', act: 'dlg:ok' }]).map((b) =>
-      '<button class="btn ' + (b.primary ? 'primary' : 'ghost') + '" data-act="' + (b.act || 'dlg:close') + '"' +
+      '<button class="btn ' + (b.danger ? 'danger-solid' : (b.primary ? 'primary' : 'ghost')) + '" data-act="' + (b.act || 'dlg:close') + '"' +
       (b.arg != null ? ' data-arg="' + TJ.esc(b.arg) + '"' : '') + '>' + TJ.esc(b.text) + '</button>').join('');
-    TJ.openSheet('<div class="dialog"><div class="dlg-t">' + TJ.esc(o.title || '提示') + '</div>' +
+    TJ.openSheet('<div class="dialog' + (o.danger ? ' is-danger' : '') + '"><div class="dlg-t">' + TJ.esc(o.title || '提示') + '</div>' +
       '<div class="dlg-b">' + (o.html || TJ.esc(o.body || '')) + '</div><div class="dlg-f">' + btns + '</div></div>',
     { cls: 'center', onMount: o.onMount });
     TJ.state.sheet.dlg = o;
   };
-  TJ.confirm = function (text, onYes, yesText) {
+  /** 确认框：默认按危险操作渲染，确认按钮为红色 */
+  TJ.confirm = function (text, onYes, yesText, opts) {
+    const o = opts || {};
     TJ._yes = onYes;
-    TJ.dialog({ title: '确认', body: text, buttons: [
-      { text: '取消', act: 'dlg:close' }, { text: yesText || '确定', act: 'dlg:yes', primary: true }] });
+    TJ.dialog({ title: o.title || '确认', body: text, danger: o.danger !== false, buttons: [
+      { text: o.cancelText || '取消', act: 'dlg:close' },
+      { text: yesText || '确定', act: 'dlg:yes', danger: o.danger !== false, primary: o.danger === false }] });
   };
   TJ.toast = function (msg, ms) {
     const t = TJ.$('#toast');
@@ -292,7 +295,7 @@
     return '<button class="switch' + (on ? ' on' : '') + '" data-act="' + act + '" data-arg="' + TJ.esc(arg || '') + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '"><i></i></button>';
   };
   TJ.rowHtml = function (o) {
-    return '<div class="row' + (o.act ? ' tap' : '') + '"' + (o.act ? ' data-act="' + o.act + '" data-arg="' + TJ.esc(o.arg || '') + '"' : '') + '>' +
+    return '<div class="row' + (o.act ? ' tap' : '') + (o.danger ? ' danger' : '') + '"' + (o.act ? ' data-act="' + o.act + '" data-arg="' + TJ.esc(o.arg || '') + '"' : '') + '>' +
       '<div class="row-m"><div class="row-t">' +
       (o.icon ? '<span class="row-ico">' + o.icon + '</span>' : '') + TJ.esc(o.title) + '</div>' +
       (o.sub ? '<div class="row-s">' + TJ.esc(o.sub) + '</div>' : '') + '</div>' +

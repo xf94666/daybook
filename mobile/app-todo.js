@@ -176,7 +176,7 @@
         (selCount ? '<button class="btn-mini" data-act="td:batch" data-arg="done">完成</button>' +
         '<button class="btn-mini" data-act="td:batch" data-arg="abandon">放弃</button>' +
         '<button class="btn-mini" data-act="td:batch" data-arg="archive">归档</button>' +
-        '<button class="btn-mini" data-act="td:batch" data-arg="del">删除</button>' : '') +
+        '<button class="btn-mini danger" data-act="td:batch" data-arg="del">删除</button>' : '') +
         '<button class="btn-mini" data-act="td:batch" data-arg="clear">取消</button></div>' : '';
       return head + '<div class="tl-body todo">' + quickStatsHtml() + body + '</div>' + batch;
     },
