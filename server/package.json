@@ -1,0 +1,14 @@
+{
+  "name": "daily-plan-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "每日计划：多用户账号 + 每账号最新快照/哈希 + 设备记录的零依赖服务器",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

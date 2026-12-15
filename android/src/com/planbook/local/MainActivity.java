@@ -165,6 +165,9 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
+        // 页面从 https://app.local 加载，可选的云同步服务器一般是局域网 http 地址；
+        // 不开这个开关，WebView 会把 fetch 当成混合内容直接拦掉。
+        try { s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW); } catch (Throwable ignored) {}
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setBuiltInZoomControls(false);

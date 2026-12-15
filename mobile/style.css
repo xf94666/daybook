@@ -1297,3 +1297,20 @@ html[data-theme="dark"] .qb2-card { background: rgba(255, 255, 255, .06); }
 .tlf-now-s { font-size: 10.5px; color: var(--dim); margin-top: 2px; }
 .tlf-now-add { color: var(--primary); font-size: 12px; font-weight: 600; }
 .tlf-empty { text-align: center; color: var(--dim); font-size: 12px; padding: 34px 0 12px; }
+
+/* ── 账户与云同步 ── */
+.cloud-state { border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; background: var(--chip); color: var(--sub); margin-bottom: 8px; }
+.cloud-state.ok { background: #E7F8EE; color: #17914A; }
+.cloud-state.warn { background: #FFF4E5; color: #A65C00; }
+.cloud-state.err { background: #FDECEC; color: #C0392B; }
+html[data-theme="dark"] .cloud-state.ok { background: #14301F; color: #6BDB9A; }
+html[data-theme="dark"] .cloud-state.warn { background: #33240F; color: #F3B45E; }
+html[data-theme="dark"] .cloud-state.err { background: #3A1D1D; color: #F08A82; }
+.cloud-kv { display: flex; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.cloud-kv:last-of-type { border-bottom: 0; }
+.cloud-kv > span:first-child { width: 76px; flex: none; color: var(--sub); }
+.cloud-kv > span:last-child { flex: 1; min-width: 0; }
+.cloud-hash { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; color: var(--text); }
+.cloud-me, .cloud-latest { font-size: 11px; line-height: 1; padding: 3px 6px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-weight: 500; }
+.cloud-latest { background: #E7F8EE; color: #17914A; }
+html[data-theme="dark"] .cloud-latest { background: #14301F; color: #6BDB9A; }

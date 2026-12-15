@@ -17,6 +17,7 @@
       todoGroups: db.todoGroups || [],
       plans: db.plans || [],
       chains: db.chains || [],
+      analyses: db.analyses || [],
       noteHistory: db.noteHistory || [],
     });
   }
@@ -62,6 +63,7 @@
     take(addMissing(db.todoGroups = db.todoGroups || [], remote.todoGroups, 'id'));
     take(addMissing(db.plans = db.plans || [], remote.plans, 'id'));
     take(addMissing(db.chains = db.chains || [], remote.chains, 'id'));
+    take(addMissing(db.analyses = db.analyses || [], remote.analyses, 'id'));
 
     const nh = db.noteHistory = db.noteHistory || [];
     (remote.noteHistory || []).forEach((x) => {
@@ -93,6 +95,7 @@
     count(db.todoGroups, remote.todoGroups, 'id');
     count(db.plans, remote.plans, 'id');
     count(db.chains, remote.chains, 'id');
+    count(db.analyses, remote.analyses, 'id');
     return JSON.stringify({ added: added, changed: changed });
   };
 
@@ -165,7 +168,7 @@
         TJ.rowHtml({ title: '允许被发现', sub: on ? '同一 Wi-Fi 下的设备现在可以搜到本机' : '关掉后其他设备搜不到本机', right: TJ.switchHtml(on, 'lan:toggle') }) +
         TJ.rowHtml({ title: '配对码', sub: '只有对方选「用配对码连接」时才需要，也可以不用码直接连', value: code(), act: 'lan:newcode' }) +
         TJ.rowHtml({ title: '本机地址', value: (me.ip || '未连接 Wi-Fi') + (me.port ? ':' + me.port : '') }) +
-        TJ.rowHtml({ title: '对外显示名称', sub: '别的设备搜到你时看到的名字，改「账户」里的账户名即可', value: TJ.accName() }) +
+        TJ.rowHtml({ title: '对外显示名称', sub: '点这里修改；登录云同步后跟随账号名称', value: TJ.accName(), act: 'ac:open' }) +
         '</div>' +
         '<div class="card"><div class="cd-h"><span>附近设备</span><button class="btn-mini" data-act="lan:scan">搜索</button></div>' +
         (devices.length ? devices.map(devRow).join('')

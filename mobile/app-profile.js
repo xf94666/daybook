@@ -46,7 +46,7 @@
         TJ.rowHtml({ icon: TJ.icon('note', 18), title: '运行日志', sub: '启动耗时与异常，留最近两周', value: (db.logs || []).length + ' 条', act: 'pf:go', arg: 'logs' }) +
         '</div>' +
         '<div class="card"><div class="cd-h"><span>数据与同步</span></div>' +
-        TJ.rowHtml({ icon: TJ.icon('profile', 18), title: '账户', sub: '账户名会在局域网同步里显示给另一台设备', value: TJ.accName(), act: 'ac:open' }) +
+        TJ.rowHtml({ icon: TJ.icon('profile', 18), title: '账户与云同步', sub: (TJ.cloud && TJ.cloud.loggedIn()) ? '已登录 · 同一账号可多台设备同步' : '登录后可在多台设备间同步；不登录只用本机', value: (TJ.cloud && TJ.cloud.loggedIn()) ? TJ.cloud.username() : '', act: 'pf:go', arg: 'account' }) +
         TJ.rowHtml({ icon: TJ.icon('link', 18), title: '局域网同步', sub: '同一 Wi-Fi 下和另一台设备互传', act: 'pf:go', arg: 'lanSync' }) +
         TJ.rowHtml({ icon: TJ.icon('archive', 18), title: '导出备份', sub: '导出到下载目录', act: 'dm:export' }) +
         TJ.rowHtml({ icon: TJ.icon('save', 18), title: '导入 / 恢复', sub: '从备份文件恢复', act: 'pf:go', arg: 'dataManage' }) +
@@ -74,15 +74,23 @@
   /* 账户：目前只有账户名，先让同一个账户能在多台手机上用同一个身份，
      这个名称同时是本机在局域网里的对外名字（另一台设备看到的就叫这个）。 */
   TJ.ACT['ac:open'] = () => {
-    TJ.openSheet('<div class="sheet-head"><span>账户</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
+    if (TJ.cloud && TJ.cloud.loggedIn()) {
+      TJ.dialog({
+        title: '账号名称',
+        body: '已登录云同步时，账号名称跟随云端账号「' + TJ.cloud.username() + '」。需要改本机账户名的话，先退出登录。',
+        buttons: [{ text: '知道了', act: 'dlg:close', primary: true }],
+      });
+      return;
+    }
+    TJ.openSheet('<div class="sheet-head"><span>账号名称</span><button class="x" data-act="sheet:close">' + TJ.icon('close', 20) + '</button></div>' +
       '<div class="sheet-body">' +
-      '<div class="fm-row"><label>账户名</label><input id="acName" maxlength="16" value="' + TJ.esc(TJ.accName()) + '" placeholder="给这个账户起个名字"></div>' +
-      '<div class="dim pad">同一个账户可以在多台手机上用。这个名字会作为本机在局域网里的名字显示给另一台设备，也是备份文件名的前缀。最多 16 个字。</div>' +
+      '<div class="fm-row"><label>账号名称</label><input id="acName" maxlength="16" value="' + TJ.esc(TJ.accName()) + '" placeholder="给你的账号起个名字"></div>' +
+      '<div class="dim pad">这个名字同时用于「我的」页、局域网里给对方看、备份文件名前缀。登录云同步后会自动跟随云端账号名。最多 16 个字。</div>' +
       '</div><div class="sheet-foot"><button class="btn primary" data-act="ac:save">保存</button></div>', { cls: 'picker' });
   };
   TJ.ACT['ac:save'] = () => {
     const raw = String((TJ.$('#acName') || {}).value || '').replace(/\s+/g, ' ').trim();
-    if (!raw) { TJ.toast('账户名不能为空'); return; }
+    if (!raw) { TJ.toast('账号名称不能为空'); return; }
     const v = raw.slice(0, 16);
     TJ.db.meta.accountName = v;
     M.commit(TJ.db, ['meta']);
@@ -90,7 +98,7 @@
     try { if (P.has && P.has('setDeviceName')) P.setDeviceName(v); } catch (e) { }
     TJ.closeSheet();
     TJ.render();
-    TJ.toast('账户名已更新，局域网里会显示这个名字');
+    TJ.toast('账号名称已更新，局域网里会显示这个名字');
   };
 
   TJ.ACT['pf:name:ok'] = () => {    TJ.db.meta.nickname = (TJ.$('#pfNick') || {}).value || '';

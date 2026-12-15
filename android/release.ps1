@@ -52,7 +52,7 @@ $body = @{
   tag_name         = $tag
   target_commitish = $sha
   name       = "每日计划 $versionName"
-  body       = "版本 $versionName`n`n- 界面重做：蓝白 tokens、行式列表、一周条、已完成分组、常驻输入条`n- 倒计时改为右侧数字列，补「已完成」分组`n- 平板适配：内容列 640、统计卡 2×2`n- 修复本地预览 style.css 未被加载、热力图月份标签错位`n`n由 release.ps1 自动发布。"
+  body       = "版本 $versionName`n`n- 新增多用户账号与云同步服务器（server/，零依赖 Node）`n- 同一账号多台设备同步：按 id 合并，设备列表显示最近在线与同步时间`n- 新增端到端加密：手机加密后才上传，服务器只存密文，换设备用恢复码`n- 账号名称直接复用「我的」账户名，服务器地址支持纯 IP:端口`n- Android 壳允许 http 明文请求，便于局域网/内网访问`n`n由 release.ps1 自动发布。"
   draft      = [bool]$Draft
   prerelease = $false
 } | ConvertTo-Json -Compress
