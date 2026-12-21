@@ -1314,3 +1314,79 @@ html[data-theme="dark"] .cloud-state.err { background: #3A1D1D; color: #F08A82; 
 .cloud-me, .cloud-latest { font-size: 11px; line-height: 1; padding: 3px 6px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font-weight: 500; }
 .cloud-latest { background: #E7F8EE; color: #17914A; }
 html[data-theme="dark"] .cloud-latest { background: #14301F; color: #6BDB9A; }
+
+/* ── 今天 · 素页（A 素页）── */
+.main.tab-today, .main.tab-today + #fab + .tabbar {
+  --tday-bg:#F7F6F2; --tday-text:#1A1A18; --tday-sub:#6F6C64; --tday-dim:#A6A299;
+  --tday-line:#E7E4DC; --tday-soft:#ECE9E1; --tday-accent:#1A1A18; --tday-on:#FFFFFF; --tday-tab-bg:#F7F6F2;
+}
+html[data-theme="dark"] .main.tab-today, html[data-theme="dark"] .main.tab-today + #fab + .tabbar {
+  --tday-bg:#161615; --tday-text:#F0EEE8; --tday-sub:#A6A299; --tday-dim:#77746C;
+  --tday-line:#2C2B28; --tday-soft:#262521; --tday-accent:#F0EEE8; --tday-on:#1A1A18; --tday-tab-bg:#161615;
+}
+.main.tab-today { background: var(--tday-bg); color: var(--tday-text); padding-bottom: 20px; }
+
+/* 底栏：纸面令牌，隐藏红点（节点保留，仅 CSS 隐藏） */
+.main.tab-today + #fab + .tabbar { background: var(--tday-tab-bg); border-top: 1px solid var(--tday-line); }
+.main.tab-today + #fab + .tabbar .tab { color: var(--tday-dim); }
+.main.tab-today + #fab + .tabbar .tab.on { color: var(--tday-accent); font-weight: 600; }
+.main.tab-today + #fab + .tabbar .badge { display: none; }
+
+/* 布局与头部 */
+.tday-wrap { max-width: 560px; margin: 0 auto; padding: 0 18px 20px; }
+.tday-head { display: flex; align-items: center; justify-content: space-between; height: 58px; }
+.tday-date { display: flex; align-items: baseline; gap: 8px; min-width: 0; background: transparent; border: 0; padding: 0; color: inherit; cursor: pointer; }
+.tday-date b { font-size: 19px; font-weight: 650; letter-spacing: -.3px; }
+.tday-date span { font-size: 12px; color: var(--tday-sub); }
+.tday-date em { font-style: normal; font-size: 10.5px; line-height: 1; padding: 4px 7px; border-radius: 999px; background: var(--tday-soft); color: var(--tday-accent); font-weight: 600; transform: translateY(-1px); }
+.tday-arrows { display: flex; align-items: center; gap: 0; }
+.tday-arrow { width: 44px; height: 44px; border: 0; background: transparent; color: var(--tday-dim); display: grid; place-items: center; padding: 0; cursor: pointer; }
+.tday-arrow svg { width: 18px; height: 18px; }
+
+/* 焦点区 */
+.tday-focus { padding-top: 30px; }
+.tday-kicker { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--tday-sub); letter-spacing: .2px; }
+.tday-kicker i { width: 6px; height: 6px; border-radius: 50%; background: var(--tday-accent); flex: none; }
+.tday-focus-title { margin: 10px 0 0; font-size: 29px; line-height: 1.28; font-weight: 700; letter-spacing: -.6px; word-break: break-all; }
+.tday-focus-title.soft { color: var(--tday-sub); font-size: 18px; font-weight: 500; letter-spacing: 0; line-height: 1.5; margin-top: 14px; }
+/* 覆盖全局 .empty 的居中/大内边距，保持素页空态同左对齐 */
+.tday-focus.empty { text-align: left; padding: 30px 0 4px; color: inherit; }
+.tday-acts { display: flex; align-items: center; gap: 10px; margin-top: 22px; }
+.tday-btn { height: 48px; border: 0; border-radius: 999px; font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; cursor: pointer; }
+.tday-btn.primary { flex: 1; background: var(--tday-accent); color: var(--tday-on); padding: 0 24px; }
+.tday-btn.ghost { background: transparent; color: var(--tday-sub); padding: 0 10px; font-weight: 500; }
+.tday-btn svg { width: 12px; height: 12px; flex: none; }
+
+/* 清单区 */
+.tday-list { margin-top: 26px; border-top: 1px solid var(--tday-line); padding-top: 14px; }
+.tday-list-head { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; color: var(--tday-sub); font-weight: 550; padding: 0 2px 4px; }
+.tday-list-head b { color: var(--tday-text); font-weight: 650; }
+.tday-row { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 0 2px; border-top: 1px solid var(--tday-line); }
+.tday-row:first-of-type { border-top: 0; }
+.tday-check { position: relative; width: 22px; height: 22px; border-radius: 50%; border: 1.7px solid #C9CDD4; background: transparent; flex: none; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--tday-on); }
+.tday-check::after { content: ""; position: absolute; inset: -11px; }
+html[data-theme="dark"] .tday-check { border-color: #5A5852; }
+.tday-parent-ico { width: 22px; height: 22px; flex: none; display: flex; align-items: center; justify-content: center; color: var(--tday-sub); }
+.tday-row-title { flex: 1; min-width: 0; font-size: 16px; line-height: 1.35; word-break: break-all; }
+.tday-dots { width: 32px; height: 44px; display: grid; place-items: center; color: var(--tday-dim); font-size: 17px; letter-spacing: 1px; flex: none; background: transparent; border: 0; cursor: pointer; }
+
+/* 输入行 */
+.tday-add { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 0 2px; border-top: 1px solid var(--tday-line); color: var(--tday-sub); }
+.tday-list > .tday-add:first-child { border-top: 0; }
+.tday-add-plus { width: 22px; height: 22px; border-radius: 50%; background: var(--tday-soft); color: var(--tday-accent); display: grid; place-items: center; font-size: 15px; line-height: 1; flex: none; }
+.tday-add-input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font-size: 14.5px; color: var(--tday-text); }
+.tday-add-input::placeholder { color: var(--tday-sub); }
+.tday-add-btn { display: none; color: var(--tday-accent); font-size: 13px; font-weight: 600; padding: 0 4px; background: transparent; border: 0; cursor: pointer; }
+.tday-add.has-val .tday-add-btn { display: inline-flex; }
+
+/* 页脚「其他」 */
+.tday-foot { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 50px; margin-top: 0; padding: 0 2px; border: 0; border-top: 1px solid var(--tday-line); background: transparent; font: inherit; font-size: 12.5px; color: var(--tday-sub); cursor: pointer; }
+.tday-foot-chev { color: var(--tday-dim); font-size: 16px; line-height: 1; }
+
+/* 运行态：克制的绿点 / 绿字 */
+.tday-focus.running .tday-kicker i { background: #2E9E6B; }
+.tday-focus.running .tday-kicker { color: #1F8A5B; }
+
+/* 其他 sheet 分段标题 */
+.tday-other-sec + .tday-other-sec { margin-top: 14px; }
+.tday-other-t { font-size: 12.5px; font-weight: 550; color: var(--sub); padding: 0 2px 6px; }
